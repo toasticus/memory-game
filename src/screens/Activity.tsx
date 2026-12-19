@@ -7,12 +7,14 @@ import { Meet } from './Meet';
 import { Sprint } from './Sprint';
 import { Facts } from './Facts';
 import { Result } from './Result';
+import { shuffle } from '../logic/rng';
 
 type Phase =
   | { k: 'intro' }
   | { k: 'meet'; queue: Identity[] }
   | { k: 'play'; round: Person[]; startedAt: number; key: number }
-  | { k: 'result'; answers: Answer[]; points: number; startedAt: number; endedAt: number };
+  | { k: 'recap'; round: Person[]; answers: Answer[]; points: number; startedAt: number; key: number }
+  | { k: 'result'; answers: Answer[]; points: number; startedAt: number; endedAt: number; recap?: Answer[] };
 
 const SIZE: Record<string, number> = { sprint: 10, facts: 8 };
 
@@ -44,15 +46,16 @@ export function ActivityScreen({ id, onExit }: { id: ActivityId; onExit: () => v
   }
 
   const stopped = phase.k === 'result' ? phase.endedAt : undefined;
+  const timed = phase.k === 'play' || phase.k === 'recap' || phase.k === 'result';
 
   return (
-    <div class={`screen activity${phase.k === 'play' && phase.round.length ? ' recall' : ''}`}>
+    <div class={`screen activity${(phase.k === 'play' && phase.round.length) || phase.k === 'recap' ? ' recall' : ''}`}>
       <div class="deco activity-card">
         <button type="button" class="back-box" aria-label="Back to menu" onClick={onExit}>
           <svg width="16" height="24" viewBox="0 0 16 24" aria-hidden="true"><path d="M12 3L4 12L12 21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
         </button>
         <h1>{info.title}</h1>
-        {phase.k === 'play' || phase.k === 'result'
+        {timed
           ? <Timer startedAt={phase.startedAt} stopped={stopped} />
           : <span style={{ width: '62px' }} />}
       </div>
@@ -97,8 +100,13 @@ export function ActivityScreen({ id, onExit }: { id: ActivityId; onExit: () => v
         </>
       )}
 
+      {phase.k === 'recap' && (
+        <Sprint key={phase.key} recap round={phase.round}
+          onDone={(recap) => setPhase({ k: 'result', answers: phase.answers, points: phase.points, startedAt: phase.startedAt, endedAt: Date.now(), recap })} />
+      )}
+
       {phase.k === 'result' && (
-        <Result activity={id} points={phase.points} answers={phase.answers} onAgain={() => setPhase(startPlay())} onMenu={onExit} />
+        <Result activity={id} points={phase.points} answers={phase.answers} recap={phase.recap} onAgain={() => setPhase(startPlay())} onMenu={onExit} />
       )}
     </div>
   );
@@ -108,7 +116,11 @@ export function ActivityScreen({ id, onExit }: { id: ActivityId; onExit: () => v
     const raw = answers.reduce((s, a) => s + a.points, 0);
     const points = Math.round(id === 'facts' ? raw / Math.max(1, answers.length) : raw);
     app.addRound({ activity: id, day: app.day, startedAt, durationMs: endedAt - startedAt, input: 'typing', points, answers });
-    setPhase({ k: 'result', answers, points, startedAt, endedAt });
+    // Second try on everyone missed or skipped: a spaced second look after the instant correction.
+    const missedIds = [...new Set(answers.filter((a) => !a.correct).map((a) => a.personId))];
+    const missed = missedIds.map((pid) => app.people.find((p) => p.id === pid)!).filter(Boolean);
+    if (missed.length) setPhase({ k: 'recap', round: shuffle(missed), answers, points, startedAt, key: Date.now() });
+    else setPhase({ k: 'result', answers, points, startedAt, endedAt });
   }
 }
 

@@ -4,8 +4,8 @@ import { labelFor } from '../logic/scoring';
 import { useApp } from '../store/app';
 import type { ActivityId, Answer } from '../model/types';
 
-export function Result({ activity, points, answers, onAgain, onMenu }: {
-  activity: ActivityId; points: number; answers: Answer[]; onAgain: () => void; onMenu: () => void;
+export function Result({ activity, points, answers, recap, onAgain, onMenu }: {
+  activity: ActivityId; points: number; answers: Answer[]; recap?: Answer[]; onAgain: () => void; onMenu: () => void;
 }) {
   const { rounds } = useApp();
   // Bests stay hidden unless this round beats one. `rounds` already includes this round (the last one).
@@ -27,6 +27,9 @@ export function Result({ activity, points, answers, onAgain, onMenu }: {
       <span class="sc big-label">{labelFor(points).toLowerCase()}</span>
       <span class="pts">{points} points</span>
       <span class="muted" style={{ fontSize: '17px' }}>{right} of {answers.length} named</span>
+      {recap && recap.length > 0 && (
+        <span class="muted" style={{ fontSize: '16px' }}>Second try: {recap.filter((a) => a.correct).length} of {recap.length} named</span>
+      )}
       {note && <span class="best-note">{note}</span>}
       {tip && <span class="muted" style={{ fontSize: '15px', fontStyle: 'italic' }}>{tip}</span>}
       <div class="result-actions">

@@ -9,7 +9,8 @@ import { Diamonds, factText, recordAppearance } from './recall';
 
 interface Feedback { answer: Answer; newFact?: Fact }
 
-export function Sprint({ round, onDone }: { round: Person[]; onDone: (a: Answer[]) => void }) {
+/** Face to name. With `recap`, it's the end-of-round second try on missed people: no points, no fact reveals. */
+export function Sprint({ round, onDone, recap = false }: { round: Person[]; onDone: (a: Answer[]) => void; recap?: boolean }) {
   const app = useApp();
   const [i, setI] = useState(0);
   const [answers, setAnswers] = useState<Answer[]>([]);
@@ -39,8 +40,8 @@ export function Sprint({ round, onDone }: { round: Person[]; onDone: (a: Answer[
     const ms = Date.now() - shownAt.current;
     const m = skip ? { correct: false, close: false, lastName: false } : matchName(value, identity, knownNames);
     const a: Answer = { personId: person.id, correct: m.correct, close: m.close, lastNameBonus: m.lastName, skipped: skip || undefined, ms, given: skip ? '' : value.trim(), points: 0 };
-    a.points = sprintPoints({ ...m, ms });
-    const newFact = recordAppearance(app, person);
+    a.points = recap ? 0 : sprintPoints({ ...m, ms });
+    const newFact = recap ? undefined : recordAppearance(app, person);
     const all = [...answers, a];
     setAnswers(all);
     setFb({ answer: a, newFact });
@@ -57,12 +58,12 @@ export function Sprint({ round, onDone }: { round: Person[]; onDone: (a: Answer[
       <div class="slot-row">
         {!fb ? (
           <div class="question compact">
-            <h2>Who is this? <span class="sc count">{i + 1} of {round.length}</span></h2>
+            <h2>{recap ? 'Second try' : 'Who is this?'} <span class="sc count">{i + 1} of {round.length}</span></h2>
           </div>
         ) : (
           <div class="feedback compact" aria-live="polite">
             {fb.answer.correct
-              ? <span class="right">{full}{fb.answer.close ? ' (close enough)' : ''}</span>
+              ? <span class="right">{full}{fb.answer.close ? ' (close enough)' : ''}{recap ? ', got it this time' : ''}</span>
               : <><span class="wrong">This is {full} {hook ?? ''}</span>{fb.answer.given && <span class="muted">You said {fb.answer.given}</span>}</>}
             {fb.newFact && <span class="newfact">New fact: <b>{factText(app.bank, fb.newFact)}</b></span>}
           </div>
