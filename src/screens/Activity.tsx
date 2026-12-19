@@ -1,0 +1,115 @@
+import { useState } from 'preact/hooks';
+import { ACTIVITIES, REGION_NAMES, useApp } from '../store/app';
+import { ActivityIcon, Chevron } from '../components/icons';
+import { Timer } from '../components/Timer';
+import { pickNewPeople, pickRoundPeople } from '../logic/schedule';
+import type { ActivityId, Answer, Identity, Person, RegionId } from '../model/types';
+import { Meet } from './Meet';
+import { Sprint } from './Sprint';
+import { Facts } from './Facts';
+import { Result } from './Result';
+
+type Phase =
+  | { k: 'intro' }
+  | { k: 'meet'; queue: Identity[] }
+  | { k: 'play'; round: Person[]; startedAt: number; key: number }
+  | { k: 'result'; answers: Answer[]; points: number; startedAt: number; endedAt: number };
+
+const SIZE: Record<string, number> = { sprint: 10, facts: 8 };
+
+export function ActivityScreen({ id, onExit }: { id: ActivityId; onExit: () => void }) {
+  const app = useApp();
+  const info = ACTIVITIES.find((a) => a.id === id)!;
+  const metToday = app.people.filter((p) => p.metDay === app.day).length;
+  const pending = info.people ? Math.max(0, app.settings.newPerDay - metToday) : 0;
+
+  const startPlay = (people = app.people): Phase => ({
+    k: 'play', startedAt: Date.now(), key: Date.now(),
+    round: pickRoundPeople(people, app.day, SIZE[id] ?? 10, id === 'sprint'),
+  });
+  const [phase, setPhase] = useState<Phase>(() => (pending > 0 ? { k: 'intro' } : startPlay()));
+  const [regions, setRegions] = useState<RegionId[]>(app.settings.meetRegions);
+
+  if (phase.k === 'meet') {
+    return (
+      <Meet
+        queue={phase.queue}
+        onBack={onExit}
+        onPersonDone={(p) => app.upsertPeople([p])}
+        onFinish={(met) => {
+          const all = [...app.people.filter((p) => !met.some((m) => m.id === p.id)), ...met];
+          setPhase(startPlay(all));
+        }}
+      />
+    );
+  }
+
+  const stopped = phase.k === 'result' ? phase.endedAt : undefined;
+  const total = phase.k === 'play' ? phase.round.length : 1;
+
+  return (
+    <div class="screen activity">
+      <button type="button" class="back sc" onClick={onExit}><Chevron />menu</button>
+      <div class="deco activity-card">
+        <ActivityIcon id={id} />
+        <h1>{info.title}</h1>
+        {phase.k === 'play' || phase.k === 'result'
+          ? <Timer startedAt={phase.startedAt} stopped={stopped} />
+          : <span style={{ width: '62px' }} />}
+      </div>
+
+      {phase.k === 'intro' && (
+        <div class="fade-in-late" style={{ display: 'flex', flexDirection: 'column', gap: '18px', paddingTop: '18px' }}>
+          <div class="question">
+            <h2>New faces first</h2>
+            <span class="hint center">Meet {pending} new {pending === 1 ? 'person' : 'people'} before the round. Pick where they're from.</span>
+          </div>
+          <div class="region-pick" role="group" aria-label="Regions for new people">
+            {app.bank.raw.regions.map((r) => {
+              const on = regions.includes(r);
+              return (
+                <button type="button" aria-pressed={on} onClick={() => {
+                  const next = on ? regions.filter((x) => x !== r) : [...regions, r];
+                  if (next.length) setRegions(next);
+                }}>{REGION_NAMES[r]}</button>
+              );
+            })}
+          </div>
+          <p class="muted center" style={{ margin: 0, fontSize: '15px', fontStyle: 'italic' }}>
+            Choosing several spreads new people evenly. People you've already met stay in rotation either way.
+          </p>
+          <button type="button" class="btn-ink btn-wide" onClick={() => {
+            app.setSettings({ meetRegions: regions });
+            const queue = pickNewPeople(app.bank, app.people, regions, pending);
+            setPhase(queue.length ? { k: 'meet', queue } : startPlay());
+          }}>Meet them</button>
+        </div>
+      )}
+
+      {phase.k === 'play' && (
+        <>
+          {phase.round.length === 0 && <p class="center muted">Meet some people first.</p>}
+          {id === 'sprint' && phase.round.length > 0 && (
+            <Sprint key={phase.key} round={phase.round} onDone={(answers) => finish(answers, phase.startedAt)} total={total} />
+          )}
+          {id === 'facts' && phase.round.length > 0 && (
+            <Facts key={phase.key} round={phase.round} onDone={(answers) => finish(answers, phase.startedAt)} />
+          )}
+        </>
+      )}
+
+      {phase.k === 'result' && (
+        <Result activity={id} points={phase.points} answers={phase.answers} onAgain={() => setPhase(startPlay())} onMenu={onExit} />
+      )}
+    </div>
+  );
+
+  function finish(answers: Answer[], startedAt: number) {
+    const endedAt = Date.now();
+    const raw = answers.reduce((s, a) => s + a.points, 0);
+    const points = Math.round(id === 'facts' ? raw / Math.max(1, answers.length) : raw);
+    app.addRound({ activity: id, day: app.day, startedAt, durationMs: endedAt - startedAt, input: 'typing', points, answers });
+    setPhase({ k: 'result', answers, points, startedAt, endedAt });
+  }
+}
+

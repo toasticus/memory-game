@@ -1,0 +1,99 @@
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { loadBank, type Bank } from './data/bank';
+import { loadAll, saveRound, saveSettings, savePeople } from './store/db';
+import { AppCtx, type AppApi } from './store/app';
+import { dayKey } from './logic/day';
+import { lifetimePoints, retireDue, summarizeDays } from './logic/schedule';
+import { applyTheme } from './logic/themes';
+import type { ActivityId, Person, RoundResult, Settings } from './model/types';
+import { Menu, type Page } from './screens/Menu';
+import { ActivityScreen } from './screens/Activity';
+import { Rewards } from './screens/Rewards';
+import { Placeholder } from './screens/Placeholder';
+
+const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** Where the activity header card sits: screen padding (22) + back link (32) + gap (12). */
+const HEADER_TOP = 66;
+
+type View = { k: 'page'; page: Page } | { k: 'activity'; id: ActivityId };
+
+export function App() {
+  const [bank, setBank] = useState<Bank | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [people, setPeople] = useState<Person[]>([]);
+  const [rounds, setRounds] = useState<RoundResult[]>([]);
+  const [settings, setSettingsState] = useState<Settings | null>(null);
+  const [day, setDay] = useState(dayKey());
+
+  const [view, setView] = useState<View>({ k: 'page', page: 'menu' });
+  const [opening, setOpening] = useState<{ id: ActivityId; dy: number } | null>(null);
+  const [leaving, setLeaving] = useState(false);
+  const [enterKey, setEnterKey] = useState(0);
+  const timers = useRef<number[]>([]);
+
+  useEffect(() => {
+    Promise.all([loadBank(), loadAll()]).then(([b, data]) => {
+      const retired = retireDue(b, data.people, dayKey());
+      if (retired.length) savePeople(retired);
+      setBank(b); setPeople(data.people); setRounds(data.rounds); setSettingsState(data.settings);
+      applyTheme(data.settings.scheme, data.settings.pattern);
+    }).catch((e) => setError(String(e?.message ?? e)));
+    // Keep the day current if the app stays open past 4 AM.
+    const t = setInterval(() => setDay(dayKey()), 60_000);
+    return () => { clearInterval(t); timers.current.forEach(clearTimeout); };
+  }, []);
+
+  const days = useMemo(() => summarizeDays(rounds), [rounds]);
+  if (error) return <div class="app"><div class="screen"><p>Something went wrong loading the app: {error}</p></div></div>;
+  if (!bank || !settings) return <div class="app" />;
+
+  const api: AppApi = {
+    bank, people, rounds, settings, day, days, lifetime: lifetimePoints(days),
+    upsertPeople(ps) {
+      setPeople((cur) => {
+        const m = new Map(cur.map((p) => [p.id, p]));
+        for (const p of ps) m.set(p.id, p);
+        return [...m.values()];
+      });
+      savePeople(ps);
+    },
+    addRound(r) {
+      setRounds((cur) => [...cur, r]);
+      saveRound(r);
+    },
+    setSettings(s) {
+      const next = { ...settings, ...s };
+      setSettingsState(next);
+      saveSettings(next);
+      applyTheme(next.scheme, next.pattern);
+    },
+  };
+
+  const later = (ms: number, f: () => void) => { timers.current.push(window.setTimeout(f, reduceMotion() ? 0 : ms)); };
+
+  const open = (id: ActivityId, cardTop: number) => {
+    if (opening) return;
+    setOpening({ id, dy: HEADER_TOP - cardTop });
+    later(600, () => { window.scrollTo(0, 0); setView({ k: 'activity', id }); setOpening(null); });
+  };
+  const exit = () => {
+    if (leaving) return;
+    setLeaving(true);
+    later(350, () => { window.scrollTo(0, 0); setView({ k: 'page', page: 'menu' }); setLeaving(false); setEnterKey((k) => k + 1); });
+  };
+  const goPage = (page: Page) => { window.scrollTo(0, 0); setView({ k: 'page', page }); setEnterKey((k) => k + 1); };
+
+  return (
+    <AppCtx.Provider value={api}>
+      <div class="app">
+        {view.k === 'activity'
+          ? <div class={leaving ? 'fading-out' : ''}><ActivityScreen id={view.id} onExit={exit} /></div>
+          : view.page === 'menu'
+            ? <div key={`m${enterKey}`} class={enterKey ? 'fade-in' : ''}><Menu opening={opening} onOpen={open} onNav={goPage} /></div>
+            : view.page === 'rewards'
+              ? <div key={`r${enterKey}`} class="fade-in"><Rewards onNav={goPage} /></div>
+              : <div key={`p${enterKey}`} class="fade-in"><Placeholder page={view.page} onNav={goPage} /></div>}
+      </div>
+    </AppCtx.Provider>
+  );
+}

@@ -1,0 +1,40 @@
+{
+  "name": "memory-game",
+  "version": "1.0.0",
+  "description": "Personal memory-training PWA: names and faces",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p . && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc -p .",
+    "content": "tsx tools/identities/generate.ts",
+    "icons": "tsx tools/icons.ts"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/toasticus/memory-game.git"
+  },
+  "bugs": {
+    "url": "https://github.com/toasticus/memory-game/issues"
+  },
+  "homepage": "https://github.com/toasticus/memory-game#readme",
+  "dependencies": {
+    "@fontsource/cormorant-garamond": "^5.3.1",
+    "@fontsource/eb-garamond": "^5.3.1",
+    "idb": "^8.0.4",
+    "preact": "^11.3.0"
+  },
+  "devDependencies": {
+    "@preact/preset-vite": "^2.10.6",
+    "@resvg/resvg-js": "^2.6.2",
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.1.2"
+  },
+  "private": true,
+  "type": "module"
+}

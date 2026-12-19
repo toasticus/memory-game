@@ -1,0 +1,127 @@
+// Core data model. Content (identities, faces) is generated ahead of time and
+// shipped as static JSON; progress (people met, rounds) lives in IndexedDB.
+
+export type RegionId = 'usa' | 'philippines';
+export type Gender = 'female' | 'male';
+
+/** One picture of a face. A face has a headshot plus optional variants. */
+export interface FaceImage {
+  id: string;            // e.g. "usa-f0001-headshot"
+  kind: 'headshot' | 'angle' | 'expression' | 'lighting' | 'casual' | 'hat' | 'glasses';
+  file: string;          // path under content/faces/
+  /** Minimum difficulty level at which this image can be shown in recall. */
+  minDifficulty: number;
+}
+
+/** Simple attributes used to pick look-alikes for harder rounds. */
+export interface FaceAttributes {
+  ageBand: string;       // "12-19", "20-29", ...
+  ethnicity: string;
+  hairColor: string;
+  hairLength: string;
+  facialHair?: string;
+  glasses: boolean;
+  build: string;
+}
+
+export interface Face {
+  id: string;
+  region: RegionId;
+  gender: Gender;
+  age: number;
+  attrs: FaceAttributes;
+  images: FaceImage[];
+}
+
+export type FactCategory = 'job' | 'met' | 'relation' | 'hobby';
+
+export type RelationType =
+  | 'spouse' | 'partner' | 'parent' | 'child' | 'sibling' | 'grandparent' | 'grandchild'
+  | 'parent-in-law' | 'child-in-law' | 'coworker' | 'college-friend' | 'classmate'
+  | 'teammate' | 'teacher' | 'student' | 'neighbor' | 'friend';
+
+export interface Fact {
+  id: string;            // stable within the identity, e.g. "job"
+  category: FactCategory;
+  /** Display text. Relation facts contain "{name}", filled with the other person's first name. */
+  text: string;
+  /** Short prompt for reverse recall: "Job?", "Where did you meet?" */
+  prompt: string;
+  /** Words that count as a correct reverse-recall answer. */
+  keywords: string[];
+  relation?: { type: RelationType; otherId: string };
+}
+
+export interface Identity {
+  id: string;            // e.g. "usa-0001"
+  region: RegionId;
+  gender: Gender;
+  age: number;
+  firstName: string;
+  /** Name they go by, if different from firstName (Philippines: Jun, Bong...). */
+  nickname?: string;
+  lastName: string;
+  firstNameCommon: boolean;
+  /** Six facts. Order = reveal order: job + where met at Meet, then one per later appearance. */
+  facts: Fact[];
+  circleId: string;
+  /** Face generated for this identity in the starter set. */
+  faceId: string;
+}
+
+export interface ContentBank {
+  version: number;
+  generatedAt: string;
+  regions: RegionId[];
+  identities: Identity[];
+  faces: Face[];
+}
+
+// ---------- Progress (IndexedDB) ----------
+
+export type ActivityId = 'sprint' | 'facts' | 'reverse' | 'hidden-sums';
+
+export interface Person {
+  /** = identity id (an identity is met at most once; reused faces get new identities). */
+  id: string;
+  identityId: string;
+  faceId: string;
+  metDay: string;        // day key, see logic/day.ts
+  metAt: number;
+  revealedFactIds: string[];
+  lastRevealDay?: string;
+  hookEmoji?: string;
+  hookNote?: string;
+  flaggedImageIds: string[];
+  status: 'active' | 'retired';
+  appearances: number;
+}
+
+export interface Answer {
+  personId: string;
+  correct: boolean;
+  close: boolean;        // accepted with a small misspelling
+  lastNameBonus: boolean;
+  ms: number;
+  given: string;
+  cluesUsed?: number;
+  points: number;
+}
+
+export interface RoundResult {
+  id?: number;
+  activity: ActivityId;
+  day: string;
+  startedAt: number;
+  durationMs: number;
+  input: 'typing' | 'voice';
+  points: number;
+  answers: Answer[];
+}
+
+export interface Settings {
+  meetRegions: RegionId[];
+  scheme: string;
+  pattern: string;
+  newPerDay: number;
+}

@@ -1,0 +1,8 @@
+diffusers>=0.43
+transformers>=4.51
+accelerate
+safetensors
+sentencepiece
+protobuf
+huggingface_hub
+pillow

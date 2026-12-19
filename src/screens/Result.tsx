@@ -1,0 +1,33 @@
+import { Check } from '../components/icons';
+import { weekKey } from '../logic/day';
+import { labelFor } from '../logic/scoring';
+import { useApp } from '../store/app';
+import type { ActivityId, Answer } from '../model/types';
+
+export function Result({ activity, points, answers, onAgain, onMenu }: {
+  activity: ActivityId; points: number; answers: Answer[]; onAgain: () => void; onMenu: () => void;
+}) {
+  const { rounds } = useApp();
+  // Bests stay hidden unless this round beats one. `rounds` already includes this round (the last one).
+  const earlier = rounds.filter((r) => r.activity === activity).slice(0, -1);
+  const thisWeek = weekKey();
+  const best = Math.max(0, ...earlier.map((r) => r.points));
+  const weekBest = Math.max(0, ...earlier.filter((r) => weekKey(new Date(r.startedAt)) === thisWeek).map((r) => r.points));
+  const note = earlier.length && points > best ? 'A new personal best'
+    : earlier.some((r) => weekKey(new Date(r.startedAt)) === thisWeek) && points > weekBest ? 'Your best this week' : null;
+  const right = answers.filter((a) => a.correct).length;
+
+  return (
+    <div class="result fade-in">
+      <Check size={64} draw label="Finished" />
+      <span class="sc big-label">{labelFor(points).toLowerCase()}</span>
+      <span class="pts">{points} points</span>
+      <span class="muted" style={{ fontSize: '17px' }}>{right} of {answers.length} named</span>
+      {note && <span class="best-note">{note}</span>}
+      <div class="result-actions">
+        <button type="button" class="btn-ink btn-wide" onClick={onMenu}>Back to menu</button>
+        <button type="button" class="btn-line" onClick={onAgain}>Play again</button>
+      </div>
+    </div>
+  );
+}
