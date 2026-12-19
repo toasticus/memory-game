@@ -21,9 +21,9 @@ export function recordAppearance(app: AppApi, person: Person): Fact | undefined 
   return factId ? app.bank.identity.get(p.identityId)!.facts.find((f) => f.id === factId) : undefined;
 }
 
-export function Diamonds({ results, current, total }: { results: boolean[]; current: number; total: number }) {
+export function Diamonds({ results, current, total, top }: { results: boolean[]; current: number; total: number; top?: boolean }) {
   return (
-    <div class="diamonds" role="img" aria-label={`Round progress: ${results.length} answered, ${results.filter(Boolean).length} right`}>
+    <div class={`diamonds${top ? ' top' : ''}`} role="img" aria-label={`Round progress: ${results.length} answered, ${results.filter(Boolean).length} right`}>
       {Array.from({ length: total }, (_, i) => (
         <span class={i < results.length ? (results[i] ? 'right' : 'wrong') : i === current ? 'now' : ''} />
       ))}

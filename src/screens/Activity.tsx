@@ -45,10 +45,9 @@ export function ActivityScreen({ id, onExit }: { id: ActivityId; onExit: () => v
   }
 
   const stopped = phase.k === 'result' ? phase.endedAt : undefined;
-  const total = phase.k === 'play' ? phase.round.length : 1;
 
   return (
-    <div class="screen activity">
+    <div class={`screen activity${phase.k === 'play' && phase.round.length ? ' recall' : ''}`}>
       <button type="button" class="back sc" onClick={onExit}><Chevron />menu</button>
       <div class="deco activity-card">
         <ActivityIcon id={id} />
@@ -90,7 +89,7 @@ export function ActivityScreen({ id, onExit }: { id: ActivityId; onExit: () => v
         <>
           {phase.round.length === 0 && <p class="center muted">Meet some people first.</p>}
           {id === 'sprint' && phase.round.length > 0 && (
-            <Sprint key={phase.key} round={phase.round} onDone={(answers) => finish(answers, phase.startedAt)} total={total} />
+            <Sprint key={phase.key} round={phase.round} onDone={(answers) => finish(answers, phase.startedAt)} />
           )}
           {id === 'facts' && phase.round.length > 0 && (
             <Facts key={phase.key} round={phase.round} onDone={(answers) => finish(answers, phase.startedAt)} />

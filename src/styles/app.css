@@ -189,3 +189,58 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
   .check-draw path { stroke-dashoffset: 0; }
   .fading-out, .menu-leaving .fade-away, .lift, .lift .fade-away, .progress > div { transition: none; }
 }
+
+/* ---------- Recall screens with the on-screen keyboard ----------
+   The activity screen is exactly one viewport tall; the portrait (or clue list)
+   takes whatever height is left, so nothing moves while you type. */
+.screen.recall { height: 100dvh; min-height: 0; overflow: hidden; padding-bottom: max(10px, env(safe-area-inset-bottom)); gap: 10px; }
+.recall-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.portrait-fit { flex: 1; min-height: 0; display: flex; justify-content: center; }
+.portrait-fit .portrait { height: 100%; padding: 10px; display: flex; }
+.portrait-fit .portrait .slot { width: auto; height: 100%; aspect-ratio: 288 / 348; }
+.question.compact h2 { font-size: 28px; line-height: 1.1; }
+.question.compact .hint { font-size: 14px; }
+.feedback.compact { min-height: 54px; gap: 2px; }
+.feedback.compact .right, .feedback.compact .wrong { font-size: 23px; line-height: 1.15; }
+.feedback.compact .newfact { font-size: 15px; }
+.slot-row { min-height: 54px; display: flex; flex-direction: column; justify-content: center; }
+.answer-line {
+  height: 46px; flex: none; display: flex; align-items: center; justify-content: center; gap: 1px;
+  border-bottom: 1.5px solid var(--ink); font-size: 24px; color: var(--ink); white-space: nowrap; overflow: hidden;
+}
+.answer-line .ph { color: var(--muted); opacity: .75; font-size: 21px; }
+.caret { width: 1.5px; height: 26px; background: var(--gold); animation: blink 1.05s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.diamonds.top { margin-top: 0; padding-top: 2px; }
+
+.kbd { flex: none; display: flex; flex-direction: column; gap: 6px; user-select: none; -webkit-user-select: none; }
+.kbd-row { display: flex; gap: 5px; }
+.kbd-half { flex: .5; }
+.key {
+  flex: 1; height: 46px; min-width: 0; padding: 0; border: 1px solid var(--future); background: var(--card); color: var(--ink);
+  font-family: var(--body); font-size: 19px; text-transform: lowercase; touch-action: manipulation; display: flex; align-items: center; justify-content: center;
+}
+.key:active:not(:disabled) { background: rgba(var(--gold-rgb), .22); border-color: var(--gold); }
+.key:disabled { opacity: .45; }
+.key.wide { flex: 1.5; }
+.key.space { flex: 3; font-variant: small-caps; letter-spacing: .08em; font-size: 15px; color: var(--muted); }
+.key.action { flex: 2; font-family: var(--display); font-size: 18px; font-weight: 600; letter-spacing: .05em; text-transform: none; }
+.key.submit { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
+.key.submit:disabled { opacity: .55; }
+.key.skip { border-color: var(--gold); }
+
+.clues.scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 16px 12px; gap: 9px; }
+.clues.scroll .clue { font-size: 17px; }
+.clues.scroll .clue.hidden { font-size: 15px; }
+.clues.scroll .clue svg { margin-top: 7px; }
+.clues.scroll img.face { width: 64px; height: 78px; }
+.facts-tools { flex: none; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.facts-tools .btn-line { min-height: 42px; font-size: 16px; }
+.facts-tools .worth b { font-size: 22px; }
+
+@media (max-height: 700px) {
+  .screen.recall .activity-card { min-height: 64px; padding: 10px 14px; }
+  .key { height: 42px; }
+  .question.compact h2 { font-size: 24px; }
+}
+@media (prefers-reduced-motion: reduce) { .caret { animation: none; } }

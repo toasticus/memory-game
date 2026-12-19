@@ -101,6 +101,7 @@ export interface Answer {
   personId: string;
   correct: boolean;
   close: boolean;        // accepted with a small misspelling
+  skipped?: boolean;     // tapped Skip instead of guessing
   lastNameBonus: boolean;
   ms: number;
   given: string;
