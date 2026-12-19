@@ -58,7 +58,6 @@ export function Sprint({ round, onDone }: { round: Person[]; onDone: (a: Answer[
         {!fb ? (
           <div class="question compact">
             <h2>Who is this? <span class="sc count">{i + 1} of {round.length}</span></h2>
-            <span class="hint">First name. Last name earns a bonus.</span>
           </div>
         ) : (
           <div class="feedback compact" aria-live="polite">

@@ -16,6 +16,10 @@ export function Result({ activity, points, answers, onAgain, onMenu }: {
   const note = earlier.length && points > best ? 'A new personal best'
     : earlier.some((r) => weekKey(new Date(r.startedAt)) === thisWeek) && points > weekBest ? 'Your best this week' : null;
   const right = answers.filter((a) => a.correct).length;
+  const lastNames = answers.filter((a) => a.lastNameBonus).length;
+  const tip = activity === 'sprint' || activity === 'facts'
+    ? (lastNames === 0 ? 'Tip: add the last name after the first for bonus points.' : `${lastNames} last-name ${lastNames === 1 ? 'bonus' : 'bonuses'} this round.`)
+    : null;
 
   return (
     <div class="result fade-in">
@@ -24,6 +28,7 @@ export function Result({ activity, points, answers, onAgain, onMenu }: {
       <span class="pts">{points} points</span>
       <span class="muted" style={{ fontSize: '17px' }}>{right} of {answers.length} named</span>
       {note && <span class="best-note">{note}</span>}
+      {tip && <span class="muted" style={{ fontSize: '15px', fontStyle: 'italic' }}>{tip}</span>}
       <div class="result-actions">
         <button type="button" class="btn-ink btn-wide" onClick={onMenu}>Back to menu</button>
         <button type="button" class="btn-line" onClick={onAgain}>Play again</button>

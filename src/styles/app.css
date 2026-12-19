@@ -218,7 +218,7 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .kbd-half { flex: .5; }
 .key {
   flex: 1; height: 46px; min-width: 0; padding: 0; border: 1px solid var(--future); background: var(--card); color: var(--ink);
-  font-family: var(--body); font-size: 19px; text-transform: lowercase; touch-action: manipulation; display: flex; align-items: center; justify-content: center;
+  font-family: var(--body); font-size: 20px; font-weight: 500; text-transform: uppercase; touch-action: manipulation; display: flex; align-items: center; justify-content: center;
 }
 .key:active:not(:disabled) { background: rgba(var(--gold-rgb), .22); border-color: var(--gold); }
 .key:disabled { opacity: .45; }
@@ -244,3 +244,12 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
   .question.compact h2 { font-size: 24px; }
 }
 @media (prefers-reduced-motion: reduce) { .caret { animation: none; } }
+
+/* Back to menu: a square button inside the activity header, where the menu card's icon was. */
+.back-box {
+  width: 44px; height: 44px; flex: none; display: flex; align-items: center; justify-content: center;
+  border: 1px solid var(--gold); background: var(--paper); color: var(--ink); padding: 0; margin: -2px 0 -2px -2px;
+}
+.back-box:active { background: rgba(var(--gold-rgb), .18); }
+.back-box { animation: fade-in .35s ease .1s both; }
+@media (prefers-reduced-motion: reduce) { .back-box { animation: none; } }

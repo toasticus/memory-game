@@ -12,8 +12,8 @@ import { Rewards } from './screens/Rewards';
 import { Placeholder } from './screens/Placeholder';
 
 const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-/** Where the activity header card sits: screen padding (22) + back link (32) + gap (12). */
-const HEADER_TOP = 66;
+/** Where the activity header card sits: the screen's top padding. */
+const HEADER_TOP = 22;
 
 type View = { k: 'page'; page: Page } | { k: 'activity'; id: ActivityId };
 

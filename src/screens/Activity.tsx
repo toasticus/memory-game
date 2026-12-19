@@ -1,6 +1,5 @@
 import { useState } from 'preact/hooks';
 import { ACTIVITIES, REGION_NAMES, useApp } from '../store/app';
-import { ActivityIcon, Chevron } from '../components/icons';
 import { Timer } from '../components/Timer';
 import { pickNewPeople, pickRoundPeople } from '../logic/schedule';
 import type { ActivityId, Answer, Identity, Person, RegionId } from '../model/types';
@@ -48,9 +47,10 @@ export function ActivityScreen({ id, onExit }: { id: ActivityId; onExit: () => v
 
   return (
     <div class={`screen activity${phase.k === 'play' && phase.round.length ? ' recall' : ''}`}>
-      <button type="button" class="back sc" onClick={onExit}><Chevron />menu</button>
       <div class="deco activity-card">
-        <ActivityIcon id={id} />
+        <button type="button" class="back-box" aria-label="Back to menu" onClick={onExit}>
+          <svg width="16" height="24" viewBox="0 0 16 24" aria-hidden="true"><path d="M12 3L4 12L12 21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        </button>
         <h1>{info.title}</h1>
         {phase.k === 'play' || phase.k === 'result'
           ? <Timer startedAt={phase.startedAt} stopped={stopped} />
