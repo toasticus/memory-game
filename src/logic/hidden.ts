@@ -48,17 +48,33 @@ export function linesFor(grid: number[], n: number, target: number): number[][] 
   return allLines(n).filter((l) => l.reduce((s, i) => s + grid[i], 0) === target);
 }
 
-export interface Puzzle { n: number; grid: number[]; targets: number[] }
+export interface Puzzle {
+  n: number; grid: number[]; targets: number[];
+  /** Tiles that stay visible after the grid is hidden: a checkerboard, so no two side-by-side tiles are both hidden. */
+  shown: boolean[];
+}
 
-/** A random grid of digits 1–9, kept only when enough targets have the right number of lines. */
+/** Checkerboard of visible tiles. Whether the top-left tile is visible is random, so it can't be learned. */
+export function checkerboard(n: number, rand = Math.random): boolean[] {
+  const parity = rand() < 0.5 ? 0 : 1;
+  return Array.from({ length: n * n }, (_, i) => (Math.floor(i / n) + (i % n)) % 2 === parity);
+}
+
+/**
+ * A random grid of digits 1–9, kept only when enough targets have the right number of lines.
+ * Diagonal lines sit on one checkerboard colour, so a target is skipped if any of its lines is
+ * made only of visible tiles: that line would be free.
+ */
 export function makePuzzle(level: HiddenLevel, rand = Math.random): Puzzle {
   const { n } = level;
+  const shown = checkerboard(n, rand);
   for (let tries = 0; tries < 5000; tries++) {
     const grid = Array.from({ length: n * n }, () => 1 + Math.floor(rand() * 9));
     const ok: number[] = [];
     for (let t = TARGET_MIN; t <= TARGET_MAX; t++) {
-      const k = linesFor(grid, n, t).length;
-      if (k >= level.minLines && k <= level.maxLines) ok.push(t);
+      const lines = linesFor(grid, n, t);
+      const free = lines.some((l) => l.every((i) => shown[i]));
+      if (!free && lines.length >= level.minLines && lines.length <= level.maxLines) ok.push(t);
     }
     if (ok.length < level.calls) continue;
     const targets: number[] = [];
@@ -66,7 +82,7 @@ export function makePuzzle(level: HiddenLevel, rand = Math.random): Puzzle {
       const t = ok.splice(Math.floor(rand() * ok.length), 1)[0];
       targets.push(t);
     }
-    return { n, grid, targets };
+    return { n, grid, targets, shown };
   }
   throw new Error('Could not make a Hidden Numbers grid');
 }

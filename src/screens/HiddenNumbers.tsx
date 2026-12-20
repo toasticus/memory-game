@@ -133,7 +133,7 @@ function Round({ level, puzzle, startedAt, onExit, onAgain }: {
                 <span class="hn-dots" aria-hidden="true">{phase.found.map((_, k) => <i key={k} />)}</span>
               </div>
             </div>
-            <Grid n={puzzle.n} grid={puzzle.grid} mode="find" known={phase.known} picked={phase.picked} bad={phase.bad}
+            <Grid n={puzzle.n} grid={puzzle.grid} shown={puzzle.shown} mode="find" known={phase.known} picked={phase.picked} bad={phase.bad}
               allowed={allowed} lines={phase.found} onTap={tap} />
             <div class="feedback compact hn-fb" aria-live="polite">
               {phase.fb
@@ -190,8 +190,8 @@ function ResultView({ puzzle, phase, onAgain, onMenu }: {
   );
 }
 
-function Grid({ n, grid, mode, known = [], picked = [], bad = [], allowed = null, lines = [], missed = [], onTap }: {
-  n: number; grid: number[]; mode: 'study' | 'find' | 'reveal';
+function Grid({ n, grid, shown, mode, known = [], picked = [], bad = [], allowed = null, lines = [], missed = [], onTap }: {
+  n: number; grid: number[]; shown?: boolean[]; mode: 'study' | 'find' | 'reveal';
   known?: number[]; picked?: number[]; bad?: number[]; allowed?: Set<number> | null;
   lines?: number[][]; missed?: number[][]; onTap?: (i: number) => void;
 }) {
@@ -209,10 +209,12 @@ function Grid({ n, grid, mode, known = [], picked = [], bad = [], allowed = null
     <div class={`hn-grid hn-${n} hn-${mode}`}>
       <div class="hn-cells" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${n}, minmax(0, 1fr))` }}>
         {grid.map((v, i) => {
-          const showDigit = mode !== 'find' || knownSet.has(i);
+          const given = mode === 'find' && !!shown?.[i] && !knownSet.has(i);
+          const showDigit = mode !== 'find' || knownSet.has(i) || given;
           const off = mode === 'find' && allowed !== null && !allowed.has(i) && !pickedSet.has(i);
           const cls = ['hn-cell',
             showDigit ? '' : 'blank',
+            given ? 'given' : '',
             mode === 'find' && knownSet.has(i) ? 'known' : '',
             pickedSet.has(i) ? 'picked' : '',
             badSet.has(i) ? 'bad' : '',
