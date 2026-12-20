@@ -39,7 +39,8 @@ const round = (level: number, found: number, total: number, wrong = 0, unusedS =
 
 describe('Hidden Numbers points and levels', () => {
   it('scores a perfect quick level-1 round near 100', () => {
-    expect(hiddenPoints(round(0, 4, 4, 0, 30))).toBe(100);
+    expect(hiddenPoints(round(0, 4, 4, 0, 60))).toBe(100);
+    expect(hiddenPoints(round(0, 4, 4, 0, 30))).toBe(90);
     expect(hiddenPoints(round(0, 4, 4, 0, 0))).toBe(80);
     expect(hiddenPoints(round(0, 2, 4, 1, 0))).toBe(30);
     expect(hiddenPoints(round(0, 0, 4, 3, 30))).toBe(0);
