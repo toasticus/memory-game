@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HIDDEN_LEVELS, allLines, currentLevel, extendable, hiddenPoints, linesFor, makePuzzle } from './hidden';
+import { HIDDEN_LEVELS, allLines, checkerboard, currentLevel, extendable, hiddenPoints, linesFor, makePuzzle } from './hidden';
 import { seeded } from './rng';
 import type { HiddenRoundStats } from '../model/types';
 
@@ -24,6 +24,26 @@ describe('Hidden Numbers grids', () => {
         }
       }
     });
+  });
+  it('keeps a checkerboard of tiles visible, with a random corner', () => {
+    const rand = seeded('checker');
+    const corners = new Set<boolean>();
+    for (let k = 0; k < 20; k++) {
+      const s = checkerboard(5, rand);
+      corners.add(s[0]);
+      for (let i = 0; i < 25; i++) {
+        if (i % 5 < 4) expect(s[i]).not.toBe(s[i + 1]);
+        if (i < 20) expect(s[i]).not.toBe(s[i + 5]);
+      }
+    }
+    expect(corners).toEqual(new Set([true, false]));
+  });
+  it('never makes a target line out of visible tiles only', () => {
+    const rand = seeded('free');
+    for (let k = 0; k < 50; k++) {
+      const p = makePuzzle(HIDDEN_LEVELS[k % HIDDEN_LEVELS.length], rand);
+      for (const t of p.targets) expect(linesFor(p.grid, p.n, t).some((l) => l.every((i) => p.shown[i]))).toBe(false);
+    }
   });
   it('only lets a pick grow along a straight line', () => {
     // 4×4: cells 0 and 5 lie on the main diagonal, whose only line of three ends at 10.

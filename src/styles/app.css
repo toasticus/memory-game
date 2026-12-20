@@ -306,3 +306,5 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .hn-legend { display: flex; gap: 16px; font-size: 14px; color: var(--muted); }
 .hn-legend svg { vertical-align: middle; margin-right: 4px; }
 @media (prefers-reduced-motion: reduce) { .hn-countdown { transition: none; } }
+/* Checkerboard tiles that stay visible: plain ink on a quieter tile, so found (gold) digits still stand out. */
+.hn-cell.given { background: var(--slot); color: var(--ink); font-weight: 500; }
