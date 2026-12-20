@@ -16,10 +16,10 @@ export interface HiddenLevel {
 }
 
 export const HIDDEN_LEVELS: HiddenLevel[] = [
-  { n: 4, memorizeS: 30, calls: 1, minLines: 3, maxLines: 4, mult: 1 },
-  { n: 4, memorizeS: 30, calls: 2, minLines: 3, maxLines: 4, mult: 1.25 },
-  { n: 5, memorizeS: 45, calls: 2, minLines: 4, maxLines: 6, mult: 1.7 },
-  { n: 6, memorizeS: 60, calls: 2, minLines: 6, maxLines: 8, mult: 2.5 },
+  { n: 4, memorizeS: 60, calls: 1, minLines: 3, maxLines: 4, mult: 1 },
+  { n: 4, memorizeS: 60, calls: 2, minLines: 3, maxLines: 4, mult: 1.25 },
+  { n: 5, memorizeS: 90, calls: 2, minLines: 4, maxLines: 6, mult: 1.7 },
+  { n: 6, memorizeS: 120, calls: 2, minLines: 6, maxLines: 8, mult: 2.5 },
 ];
 
 export const TARGET_MIN = 10;
