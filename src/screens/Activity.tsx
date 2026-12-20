@@ -7,6 +7,7 @@ import { Meet } from './Meet';
 import { Sprint } from './Sprint';
 import { Facts } from './Facts';
 import { Result } from './Result';
+import { HiddenNumbers } from './HiddenNumbers';
 import { shuffle } from '../logic/rng';
 
 type Phase =
@@ -19,6 +20,25 @@ type Phase =
 const SIZE: Record<string, number> = { sprint: 10, facts: 8 };
 
 export function ActivityScreen({ id, onExit }: { id: ActivityId; onExit: () => void }) {
+  return id === 'hidden-sums' ? <HiddenNumbers onExit={onExit} /> : <PeopleActivity id={id} onExit={onExit} />;
+}
+
+/** The menu card turned activity header: back button, title, whole-activity timer. */
+export function ActivityHeader({ title, onExit, startedAt, stopped }: { title: string; onExit: () => void; startedAt?: number; stopped?: number }) {
+  return (
+    <div class="deco activity-card">
+      <button type="button" class="back-box" aria-label="Back to menu" onClick={onExit}>
+        <svg width="16" height="24" viewBox="0 0 16 24" aria-hidden="true"><path d="M12 3L4 12L12 21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+      </button>
+      <h1>{title}</h1>
+      {startedAt !== undefined
+        ? <Timer startedAt={startedAt} stopped={stopped} />
+        : <span style={{ width: '62px' }} />}
+    </div>
+  );
+}
+
+function PeopleActivity({ id, onExit }: { id: ActivityId; onExit: () => void }) {
   const app = useApp();
   const info = ACTIVITIES.find((a) => a.id === id)!;
   const metToday = app.people.filter((p) => p.metDay === app.day).length;
@@ -50,15 +70,7 @@ export function ActivityScreen({ id, onExit }: { id: ActivityId; onExit: () => v
 
   return (
     <div class={`screen activity${(phase.k === 'play' && phase.round.length) || phase.k === 'recap' ? ' recall' : ''}`}>
-      <div class="deco activity-card">
-        <button type="button" class="back-box" aria-label="Back to menu" onClick={onExit}>
-          <svg width="16" height="24" viewBox="0 0 16 24" aria-hidden="true"><path d="M12 3L4 12L12 21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
-        </button>
-        <h1>{info.title}</h1>
-        {timed
-          ? <Timer startedAt={phase.startedAt} stopped={stopped} />
-          : <span style={{ width: '62px' }} />}
-      </div>
+      <ActivityHeader title={info.title} onExit={onExit} startedAt={timed ? phase.startedAt : undefined} stopped={stopped} />
 
       {phase.k === 'intro' && (
         <div class="fade-in-late" style={{ display: 'flex', flexDirection: 'column', gap: '18px', paddingTop: '18px' }}>
