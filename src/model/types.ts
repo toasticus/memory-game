@@ -79,6 +79,7 @@ export interface ContentBank {
 
 // ---------- Progress (IndexedDB) ----------
 
+/** 'hidden-sums' is Hidden Numbers; the id stays so saved rounds keep matching. */
 export type ActivityId = 'sprint' | 'facts' | 'reverse' | 'hidden-sums';
 
 export interface Person {
@@ -118,6 +119,19 @@ export interface RoundResult {
   input: 'typing' | 'voice';
   points: number;
   answers: Answer[];
+  /** Hidden Numbers only. */
+  hidden?: HiddenRoundStats;
+}
+
+/** One target in a Hidden Numbers round. */
+export interface CallResult { target: number; total: number; found: number; wrong: number }
+
+export interface HiddenRoundStats {
+  level: number;
+  /** Seconds of study time left unused when the grid was hidden. */
+  unusedS: number;
+  memorizeS: number;
+  calls: CallResult[];
 }
 
 export interface Settings {

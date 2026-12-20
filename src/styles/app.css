@@ -253,3 +253,56 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .back-box:active { background: rgba(var(--gold-rgb), .18); }
 .back-box { animation: fade-in .35s ease .1s both; }
 @media (prefers-reduced-motion: reduce) { .back-box { animation: none; } }
+
+/* ---------- Hidden Numbers ----------
+   One viewport tall like the recall screens; the grid takes the space that's left, kept square. */
+.screen.hidden-numbers { min-height: 100dvh; padding-bottom: max(18px, env(safe-area-inset-bottom)); }
+.hn-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+.hn-countdown { transition: width .25s linear; animation: none !important; }
+.hn-target { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; }
+.hn-small { font-size: 14px; }
+.hn-num { font-family: var(--display); font-size: 42px; font-weight: 600; line-height: 1; font-variant-numeric: lining-nums; }
+.hn-found { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; font-size: 16px; color: var(--muted); }
+.hn-found b { font-family: var(--display); font-size: 24px; font-weight: 600; color: var(--ink); }
+.hn-dots { display: flex; gap: 7px; min-height: 10px; }
+.hn-dots i { width: 8px; height: 8px; transform: rotate(45deg); background: var(--gold); }
+
+.hn-grid {
+  position: relative; align-self: center; flex: none; aspect-ratio: 1; padding: 8px; border: 1px solid var(--gold); background: var(--paper);
+  width: min(100%, calc(100dvh - 330px)); min-width: 240px;
+}
+.hn-cells { position: relative; z-index: 1; display: grid; gap: 6px; width: 100%; height: 100%; }
+.hn-cell {
+  border: 1px solid var(--future); background: var(--card); display: flex; align-items: center; justify-content: center; padding: 0;
+  font-family: var(--display); font-weight: 600; font-variant-numeric: lining-nums tabular-nums; color: var(--ink);
+  touch-action: manipulation; user-select: none; -webkit-user-select: none;
+}
+.hn-4 .hn-cell { font-size: 36px; }
+.hn-5 .hn-cell { font-size: 30px; }
+.hn-6 .hn-cell { font-size: 25px; }
+.hn-cell.blank::after { content: ""; width: 7px; height: 7px; transform: rotate(45deg); border: 1px solid var(--future); }
+.hn-cell.picked { border: 1.5px solid var(--gold); background: rgba(var(--gold-rgb), .16); }
+.hn-cell.picked.blank::after { border-color: var(--gold); background: var(--gold); }
+.hn-cell.known { color: var(--gold-dark); background: transparent; }
+.hn-cell.bad { border: 1.5px solid var(--ink); }
+.hn-cell.dim { opacity: .4; }
+.hn-cell:active:not(:disabled) { background: rgba(var(--gold-rgb), .22); }
+.hn-reveal .hn-cell { background: transparent; }
+.hn-lines { position: absolute; inset: 8px; width: calc(100% - 16px); height: calc(100% - 16px); z-index: 0; pointer-events: none; overflow: visible; }
+
+.hn-fb { min-height: 50px; }
+.hn-actions { margin-top: auto; display: flex; flex-direction: column; gap: 10px; }
+.hn-actions.row { flex-direction: row; }
+.hn-actions.row .btn-line { flex: 1; min-height: 48px; }
+.btn-line:disabled { opacity: .5; }
+
+.hn-reveal { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.hn-reveal .hn-grid { width: min(82%, 320px); min-width: 0; }
+.hn-reveal .hn-cell { font-size: 28px; }
+.hn-reveal .hn-6 .hn-cell { font-size: 21px; }
+.hn-tabs { display: flex; gap: 8px; }
+.hn-tabs button { min-height: 40px; padding: 0 14px; border: 1px solid var(--future); background: var(--card); font-size: 16px; }
+.hn-tabs button[aria-pressed="true"] { border: 1.5px solid var(--gold); background: rgba(var(--gold-rgb), .14); }
+.hn-legend { display: flex; gap: 16px; font-size: 14px; color: var(--muted); }
+.hn-legend svg { vertical-align: middle; margin-right: 4px; }
+@media (prefers-reduced-motion: reduce) { .hn-countdown { transition: none; } }

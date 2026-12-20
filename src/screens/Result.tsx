@@ -1,11 +1,16 @@
+import type { ComponentChildren } from 'preact';
 import { Check } from '../components/icons';
 import { weekKey } from '../logic/day';
 import { labelFor } from '../logic/scoring';
 import { useApp } from '../store/app';
 import type { ActivityId, Answer } from '../model/types';
 
-export function Result({ activity, points, answers, recap, onAgain, onMenu }: {
-  activity: ActivityId; points: number; answers: Answer[]; recap?: Answer[]; onAgain: () => void; onMenu: () => void;
+export function Result({ activity, points, answers, recap, summary, children, onAgain, onMenu }: {
+  activity: ActivityId; points: number; answers: Answer[]; recap?: Answer[];
+  /** Replaces the "x of y named" line, for activities without people. */
+  summary?: string;
+  children?: ComponentChildren;
+  onAgain: () => void; onMenu: () => void;
 }) {
   const { rounds } = useApp();
   // Bests stay hidden unless this round beats one. `rounds` already includes this round (the last one).
@@ -26,12 +31,13 @@ export function Result({ activity, points, answers, recap, onAgain, onMenu }: {
       <Check size={64} draw label="Finished" />
       <span class="sc big-label">{labelFor(points).toLowerCase()}</span>
       <span class="pts">{points} points</span>
-      <span class="muted" style={{ fontSize: '17px' }}>{right} of {answers.length} named</span>
+      <span class="muted" style={{ fontSize: '17px' }}>{summary ?? `${right} of ${answers.length} named`}</span>
       {recap && recap.length > 0 && (
         <span class="muted" style={{ fontSize: '16px' }}>Second try: {recap.filter((a) => a.correct).length} of {recap.length} named</span>
       )}
       {note && <span class="best-note">{note}</span>}
       {tip && <span class="muted" style={{ fontSize: '15px', fontStyle: 'italic' }}>{tip}</span>}
+      {children}
       <div class="result-actions">
         <button type="button" class="btn-ink btn-wide" onClick={onMenu}>Back to menu</button>
         <button type="button" class="btn-line" onClick={onAgain}>Play again</button>
