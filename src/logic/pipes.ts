@@ -140,8 +140,14 @@ export const PIPE_LEVELS: PipesLevel[] = [
   { name: 'Hard', pieceS: 8, mult: 1.6 },
 ];
 
-/** 80 for the share of pieces laid, 20 more for filling the board, minus 25 per mistake (never below zero), times the level. */
+/** What a round ended by the third mistake could reach at most: just under this, since at least one square is still empty. */
+export const FAILED_MAX = 50;
+
+/**
+ * A filled board is worth 100, minus 25 per mistake. A round ended by the third mistake is worth up to half of
+ * that, by the share of pieces laid. Both are multiplied by the level.
+ */
 export function pipesPoints(s: PipesRoundStats): number {
-  const base = (80 * s.placed) / s.total + (s.end === 'cleared' ? 20 : 0) - MISTAKE_COST * s.mistakes;
-  return Math.round(Math.max(0, base) * PIPE_LEVELS[s.level].mult);
+  const base = s.end === 'cleared' ? 100 - MISTAKE_COST * s.mistakes : (FAILED_MAX * s.placed) / s.total;
+  return Math.round(base * PIPE_LEVELS[s.level].mult);
 }

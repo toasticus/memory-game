@@ -13,13 +13,18 @@ import type { PipesRoundStats } from '../model/types';
 import * as sfx from '../logic/sfx';
 
 /**
- * Hidden Pipes 1.0: lay each piece so it joins the pipes already on the board, before its timer runs out. Pieces
+ * Hidden Pipes 1.1: lay each piece so it joins the pipes already on the board, before its timer runs out. Pieces
  * hide after they land. A piece that doesn't fit falls off the screen, and three mistakes end the round. The
- * intro screen picks the level and hide delay, and whether pieces can be turned and mistakes are explained.
+ * intro screen picks the level and hide delay, and whether mistakes are explained.
  */
 
 const info = ACTIVITIES.find((a) => a.id === 'hidden-pipes')!;
 const OPTIONS_KEY = 'hiddenPipes.options';
+/**
+ * Offers "Let me turn pieces" on the intro screen. Off since 1.1: with turning, some building patterns leave the
+ * dealer only pieces that trace one obvious path. The rest of the turning code is kept to revisit later.
+ */
+const OFFER_TURNING: boolean = false;
 
 interface Options { level: number; hideMs: number | null; rotate: boolean; explain: boolean }
 const DEFAULTS: Options = { level: 0, hideMs: DEFAULT_HIDE_MS, rotate: false, explain: true };
@@ -30,7 +35,7 @@ function savedOptions(): Options {
     return {
       level: PIPE_LEVELS[o.level] ? o.level : DEFAULTS.level,
       hideMs: HIDE_CHOICES.includes(o.hideMs) ? o.hideMs : DEFAULTS.hideMs,
-      rotate: o.rotate === true,
+      rotate: OFFER_TURNING && o.rotate === true,
       explain: o.explain !== false,
     };
   } catch { return DEFAULTS; }
@@ -98,7 +103,7 @@ function Intro({ onStart, onExit }: { onStart: (o: Options) => void; onExit: () 
           </div>
         </div>
         <div class="hp-checks">
-          <CheckRow label="Let me turn pieces" on={o.rotate} onChange={(rotate) => set({ rotate })} />
+          {OFFER_TURNING && <CheckRow label="Let me turn pieces" on={o.rotate} onChange={(rotate) => set({ rotate })} />}
           <CheckRow label="Show why after a mistake" on={o.explain} onChange={(explain) => set({ explain })} />
         </div>
         <button type="button" class="btn-ink btn-wide fc-start" onClick={() => onStart(o)}>Start</button>
@@ -222,7 +227,7 @@ function Round({ options, start, first, startedAt, onExit, onAgain }: {
     const m = mistakes + 1;
     setMistakes(m);
     (m >= MAX_MISTAKES ? sfx.gameOver : sfx.mistake)();
-    setFb({ text, sub: `Mistake ${m} of ${MAX_MISTAKES} · −${MISTAKE_COST} points` });
+    setFb({ text, sub: `Mistake ${m} of ${MAX_MISTAKES}${m < MAX_MISTAKES ? ` · −${MISTAKE_COST} points` : ''}` });
     return m;
   };
 

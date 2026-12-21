@@ -75,10 +75,17 @@ describe('finishing the board', () => {
 
 describe('points', () => {
   const s = { placed: 24, total: 24, end: 'cleared' as const, mistakes: 0, level: 0, hideMs: 2000, rotate: false };
-  it('scores share filled, the finish, mistakes and level', () => {
+  it('takes 25 per mistake off a filled board, times the level', () => {
     expect(pipesPoints(s)).toBe(100);
     expect(pipesPoints({ ...s, mistakes: 1 })).toBe(75);
     expect(pipesPoints({ ...s, level: 2 })).toBe(160);
-    expect(pipesPoints({ ...s, end: 'mistakes', mistakes: 3, placed: 12 })).toBe(0);
+  });
+  it('scores a round ended by mistakes by the share laid, always under half', () => {
+    const failed = (placed: number, level = 0) => pipesPoints({ ...s, end: 'mistakes', mistakes: 3, placed, level });
+    expect(failed(0)).toBe(0);
+    expect(failed(12)).toBe(25);
+    expect(failed(23)).toBe(48);
+    // Filling the board with two mistakes always beats failing on the last piece.
+    [0, 1, 2].forEach((level) => expect(failed(23, level)).toBeLessThan(pipesPoints({ ...s, mistakes: 2, level })));
   });
 });
