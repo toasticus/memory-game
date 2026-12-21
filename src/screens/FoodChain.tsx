@@ -336,8 +336,15 @@ function Round({ level, hideMs, puzzle, startedAt, onExit, onAgain }: {
     <div class="screen activity food-chain">
       <ActivityHeader title={info.title} onExit={onExit} startedAt={startedAt} stopped={stopped} />
       <div class="fc-body">
+        <div class="fc-status">
+          <span class="fc-left"><b>{QUEUE_LEN - idx}</b> {QUEUE_LEN - idx === 1 ? 'tile' : 'tiles'} left</span>
+          <span class="sc muted fc-small">level {level + 1}</span>
+          <span class="fc-misses" role="img" aria-label={`${mistakes} of ${MAX_MISTAKES} mistakes`}>
+            {Array.from({ length: MAX_MISTAKES }, (_, k) => <Miss key={k} used={k < mistakes} />)}
+          </span>
+        </div>
         <div class="fc-boxes">
-          <div class="deco fc-cur">
+          <div class={`deco fc-cur${current ? ` t-${current}` : ''}`}>
             <span class="sc muted fc-small">now</span>
             <span class="fc-emoji-big" aria-label={current ? `Now: ${current}` : 'Done'}>{current ? EMOJI[current] : ''}</span>
             {current && (
@@ -352,22 +359,13 @@ function Round({ level, hideMs, puzzle, startedAt, onExit, onAgain }: {
               </span>
             )}
           </div>
-          <div class="deco fc-rest">
-            <div class="fc-next">
-              <span class="sc muted fc-small">next</span>
-              <span class="fc-emoji-small" aria-label={next ? `Next: ${next}` : 'Nothing next'}>{next ? EMOJI[next] : '·'}</span>
-            </div>
-            <div class="fc-count">
-              <span><b>{Math.min(idx + 1, QUEUE_LEN)}</b> of {QUEUE_LEN}</span>
-              <span class="sc muted fc-small">level {level + 1}</span>
-              <span class="fc-misses" role="img" aria-label={`${mistakes} of ${MAX_MISTAKES} mistakes`}>
-                {Array.from({ length: MAX_MISTAKES }, (_, k) => <Miss key={k} used={k < mistakes} />)}
-              </span>
-            </div>
+          <div class={`deco fc-next${next ? ` t-${next}` : ''}`}>
+            <span class="sc muted fc-small">next</span>
+            <span class="fc-emoji-small" aria-label={next ? `Next: ${next}` : 'Nothing next'}>{next ? EMOJI[next] : '·'}</span>
           </div>
         </div>
         {lvl.tileS !== null && (
-          <div class="meter" role="img" aria-label={`${Math.ceil(leftMs / 1000)} seconds for this tile`}>
+          <div class="meter fc-timer" role="img" aria-label={`${Math.ceil(leftMs / 1000)} seconds for this tile`}>
             <div class="fc-countdown" style={{ width: `${phase.k === 'play' && !busy ? (leftMs / (lvl.tileS * 1000)) * 100 : 0}%` }} />
           </div>
         )}
@@ -398,8 +396,8 @@ function Round({ level, hideMs, puzzle, startedAt, onExit, onAgain }: {
 
 function Miss({ used }: { used: boolean }) {
   return used
-    ? <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 2.5L11.5 11.5M11.5 2.5L2.5 11.5" stroke="var(--ink)" stroke-width="1.8" stroke-linecap="round" /></svg>
-    : <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="var(--future)" stroke-width="1.2" /></svg>;
+    ? <svg class="fc-miss used" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.5" fill="var(--ink)" /><path d="M8 8L16 16M16 8L8 16" stroke="var(--card)" stroke-width="2.4" stroke-linecap="round" /></svg>
+    : <svg class="fc-miss" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="var(--gold)" stroke-width="1.5" /></svg>;
 }
 
 /** The hidden-tile motif: a plain line diamond, pointed on all four sides. */
@@ -433,12 +431,12 @@ function BoardView({ board, hidden, peek, flash, huh = null, active = null, reve
           const delay = unveil ? `${Math.round((Math.hypot(s.c - revealFrom!.c, s.r - revealFrom!.r) / far) * (REVEAL_MS - 350))}ms` : undefined;
           return (
             <div key={k} data-pos={k}
-              class={`fc-tile${s.r === 0 ? ' preset' : ''}${active && keyOf(active) === k ? ' active' : ''}${veiled ? ' veiled' : ''}`}
+              class={`fc-tile t-${t}${unveil ? ' unveil' : ''}${s.r === 0 ? ' preset' : ''}${active && keyOf(active) === k ? ' active' : ''}${veiled ? ' veiled' : ''}`}
               style={{ left: `${(s.c * 100) / COLS}%`, top: `${((ROWS - 1 - s.r) * 100) / ROWS}%` }}>
-              <span class="fc-face">
+              <span class="fc-face" style={unveil ? { animationDelay: delay } : undefined}>
                 {unveil
-                  ? <><span class="fc-out" style={{ animationDelay: delay }}><Diamond /></span><span class="fc-in" style={{ animationDelay: delay }}>{EMOJI[t]}</span></>
-                  : veiled ? <Diamond /> : EMOJI[t]}
+                  ? <><span class="fc-out" style={{ animationDelay: delay }}><Diamond /></span><span class="fc-in" style={{ animationDelay: delay }}><span class="fc-emoji">{EMOJI[t]}</span></span></>
+                  : veiled ? <Diamond /> : <span class="fc-emoji">{EMOJI[t]}</span>}
               </span>
               {unveil
                 ? <span class="fc-flash" style={{ animationDelay: delay }} aria-hidden="true" />

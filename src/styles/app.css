@@ -316,18 +316,22 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .fc-boxes { display: flex; gap: 12px; }
 .fc-cur { flex: 1.25; display: flex; align-items: center; gap: 10px; padding: 8px 14px; min-height: 84px; }
 .fc-cur > .fc-small { writing-mode: vertical-rl; transform: rotate(180deg); }
-.fc-rest { flex: 1; display: flex; align-items: center; gap: 10px; padding: 8px 14px; }
-.fc-next { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.fc-status { display: flex; align-items: center; gap: 14px; padding: 0 4px; }
+.fc-left { font-size: 16px; color: var(--muted); }
+.fc-left b { font-family: var(--display); font-size: 24px; font-weight: 600; color: var(--ink); }
+.fc-next { flex: 0 0 auto; width: 84px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 8px 6px; }
 .fc-small { font-size: 13px; }
 .fc-emoji-big { font-size: 40px; line-height: 1.1; min-width: 48px; text-align: center; }
-.fc-emoji-small { font-size: 24px; line-height: 1.1; min-width: 32px; text-align: center; opacity: .8; }
+.fc-emoji-small { font-size: 28px; line-height: 1.1; min-width: 32px; text-align: center; }
 .fc-eats { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding-left: 10px; border-left: 1px solid var(--rule-light); min-width: 0; }
 .fc-foods { font-size: 21px; line-height: 1.2; letter-spacing: .04em; }
 .fc-except { font-size: 14px; color: var(--muted); font-style: italic; }
 .fc-x2 { font-family: var(--display); font-size: 20px; font-weight: 700; color: var(--gold-dark); line-height: 1; }
-.fc-count { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 1px; font-size: 16px; color: var(--muted); }
-.fc-count b { font-family: var(--display); font-size: 22px; font-weight: 600; color: var(--ink); }
-.fc-misses { display: flex; gap: 3px; margin-top: 2px; }
+.fc-misses { margin-left: auto; display: flex; gap: 8px; }
+.fc-miss { width: 26px; height: 26px; display: block; }
+.fc-miss.used { animation: fc-miss-in .35s ease-out; }
+@keyframes fc-miss-in { from { transform: scale(1.6); opacity: 0; } }
+.meter.fc-timer { height: 12px; }
 .fc-countdown { transition: width .1s linear; animation: none !important; }
 .fc-stage { width: min(100%, 400px); align-self: center; display: flex; flex-direction: column; }
 .fc-drops { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); aspect-ratio: 6 / 1; }
@@ -401,3 +405,24 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .fc-earned { position: absolute; top: 5px; right: 6px; width: 6px; height: 6px; transform: rotate(45deg); background: var(--gold); }
 .fc-note { font-size: 15px; color: var(--muted); font-style: italic; }
 .fc-start { margin-top: auto; }
+
+/* Tile colours by type (2.3). Hidden tiles stay neutral so the colour never gives a tile away. */
+.food-chain { --t-bear: #DCC3A1; --t-duck: #F3D27E; --t-fish: #B3D1EA; --t-plant: #BFDDAE; --t-snail: #F1C6D3; }
+.fc-tile.t-bear .fc-face { background: var(--t-bear); }
+.fc-tile.t-duck .fc-face { background: var(--t-duck); }
+.fc-tile.t-fish .fc-face { background: var(--t-fish); }
+.fc-tile.t-plant .fc-face { background: var(--t-plant); }
+.fc-tile.t-snail .fc-face { background: var(--t-snail); }
+.fc-tile.veiled .fc-face { background: var(--card); }
+.fc-tile.unveil .fc-face { animation: fc-bg-in .35s ease-out both; }
+@keyframes fc-bg-in { from { background: var(--card); } }
+/* A thin white outline around each emoji. */
+.fc-emoji { display: inline-block; filter: drop-shadow(0 0 .7px #fff) drop-shadow(0 0 .7px #fff) drop-shadow(0 0 .7px #fff); }
+.fc-cur.t-bear, .fc-next.t-bear { background: var(--t-bear); }
+.fc-cur.t-duck, .fc-next.t-duck { background: var(--t-duck); }
+.fc-cur.t-fish, .fc-next.t-fish { background: var(--t-fish); }
+.fc-cur.t-plant, .fc-next.t-plant { background: var(--t-plant); }
+.fc-cur.t-snail, .fc-next.t-snail { background: var(--t-snail); }
+.fc-cur .fc-emoji-big, .fc-next .fc-emoji-small { filter: drop-shadow(0 0 .8px #fff) drop-shadow(0 0 .8px #fff) drop-shadow(0 0 .8px #fff); }
+.fc-cur[class*=" t-"] .muted, .fc-next[class*=" t-"] .muted, .fc-cur[class*=" t-"] .fc-except { color: var(--ink); opacity: .7; }
+.fc-cur[class*=" t-"] .fc-eats { border-left-color: rgba(27, 35, 51, .25); }
