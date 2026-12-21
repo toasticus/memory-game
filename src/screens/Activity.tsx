@@ -9,6 +9,7 @@ import { Facts } from './Facts';
 import { Result } from './Result';
 import { HiddenNumbers } from './HiddenNumbers';
 import { FoodChain } from './FoodChain';
+import { HiddenPipes } from './HiddenPipes';
 import { shuffle } from '../logic/rng';
 
 type Phase =
@@ -23,6 +24,7 @@ const SIZE: Record<string, number> = { sprint: 10, facts: 8 };
 export function ActivityScreen({ id, onExit }: { id: ActivityId; onExit: () => void }) {
   if (id === 'hidden-sums') return <HiddenNumbers onExit={onExit} />;
   if (id === 'food-chain') return <FoodChain onExit={onExit} />;
+  if (id === 'hidden-pipes') return <HiddenPipes onExit={onExit} />;
   return <PeopleActivity id={id} onExit={onExit} />;
 }
 

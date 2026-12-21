@@ -248,3 +248,59 @@ function quackWith(o: QuackOpts) {
 
 /** A duck eats: one quack. */
 export function quack() { quackWith(DUCK); }
+
+/** A struck piece of metal: ringing partials [Hz, loudness, decay s] with a noisy contact at the start. */
+interface Strike { at: number; partials: [number, number, number][]; contact: number; contactDecay: number; gain: number }
+
+/** A free metal bar rings at about 1 : 2.756 : 5.404 times its lowest pitch. */
+const bar = (f: number, decay: number, bright = 1): [number, number, number][] => [
+  [f, 1, decay], [f * 1.006, 0.5, decay * 0.9], [f * 2.756, 0.6 * bright, decay * 0.55], [f * 5.404, 0.3 * bright, decay * 0.25],
+];
+
+/** Zack's three clinks: light for corners, heavy pipe for straights, snap into place for T and plus pieces. */
+const CLINKS = {
+  corner: { seconds: 0.7, strikes: [{ at: 0, partials: bar(1650, 0.11), contact: 0.25, contactDecay: 0.002, gain: 1 }] },
+  straight: { seconds: 0.9, strikes: [{ at: 0, partials: [...bar(620, 0.14, 1.2), [290, 0.5, 0.06]], contact: 0.4, contactDecay: 0.004, gain: 1 }] },
+  junction: {
+    seconds: 1, strikes: [
+      { at: 0, partials: bar(980, 0.03), contact: 0.5, contactDecay: 0.003, gain: 0.6 },
+      { at: 0.085, partials: bar(1240, 0.17), contact: 0.3, contactDecay: 0.002, gain: 1 },
+    ],
+  },
+} satisfies Record<string, { seconds: number; strikes: Strike[] }>;
+const clinkBufs = new Map<string, AudioBuffer>();
+
+/** Renders the clink sample by sample once, then replays it. */
+function clinkBuffer(c: AudioContext, name: keyof typeof CLINKS): AudioBuffer {
+  const made = clinkBufs.get(name);
+  if (made) return made;
+  const sr = c.sampleRate, buf = c.createBuffer(1, Math.ceil(CLINKS[name].seconds * sr), sr), d = buf.getChannelData(0);
+  for (const s of CLINKS[name].strikes as Strike[]) {
+    const from = Math.floor(s.at * sr);
+    let prev = 0;
+    for (let i = from; i < d.length; i++) {
+      const t = (i - from) / sr;
+      let v = 0;
+      for (const [f, g, decay] of s.partials) v += g * Math.exp(-t / decay) * Math.sin(2 * Math.PI * f * t);
+      if (t < s.contactDecay * 8) {
+        const w = Math.random() * 2 - 1;
+        v += (w - prev) * s.contact * Math.exp(-t / s.contactDecay);
+        prev = w;
+      }
+      d[i] += s.gain * Math.min(1, t / 0.0008) * v;
+    }
+  }
+  const peak = d.reduce((m, x) => Math.max(m, Math.abs(x)), 0);
+  for (let i = 0; i < d.length; i++) d[i] *= 0.6 / peak;
+  clinkBufs.set(name, buf);
+  return buf;
+}
+
+/** A pipe piece fits. */
+export function clink(kind: 'straight' | 'corner' | 'tee' | 'plus') {
+  const c = audio(); if (!c) return;
+  const s = c.createBufferSource();
+  s.buffer = clinkBuffer(c, kind === 'straight' || kind === 'corner' ? kind : 'junction');
+  s.connect(master!);
+  s.start();
+}
