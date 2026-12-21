@@ -80,7 +80,7 @@ export interface ContentBank {
 // ---------- Progress (IndexedDB) ----------
 
 /** 'hidden-sums' is Hidden Numbers; the id stays so saved rounds keep matching. */
-export type ActivityId = 'sprint' | 'facts' | 'reverse' | 'hidden-sums' | 'food-chain';
+export type ActivityId = 'sprint' | 'facts' | 'reverse' | 'hidden-sums' | 'food-chain' | 'hidden-pipes';
 
 export interface Person {
   /** = identity id (an identity is met at most once; reused faces get new identities). */
@@ -123,6 +123,8 @@ export interface RoundResult {
   hidden?: HiddenRoundStats;
   /** Food Chain only. */
   foodChain?: FoodChainRoundStats;
+  /** Hidden Pipes only. */
+  pipes?: PipesRoundStats;
 }
 
 /** One target in a Hidden Numbers 2.0 round. Mistakes reset for the second call. */
@@ -161,6 +163,21 @@ export interface FoodChainRoundStats {
   mistakes?: number;
   /** Hide delay chosen on the intro screen; null = tiles never hide (2.1 on). */
   hideMs?: number | null;
+}
+
+/** One Hidden Pipes round. */
+export interface PipesRoundStats {
+  level: number;
+  placed: number;
+  total: number;
+  /** The board was filled, or the third mistake ended the round. */
+  end: 'cleared' | 'mistakes';
+  /** Mistakes made, including timeouts. */
+  mistakes: number;
+  /** Hide delay chosen on the intro screen; null = pieces never hide. */
+  hideMs: number | null;
+  /** Whether pieces could be turned. */
+  rotate: boolean;
 }
 
 export interface Settings {

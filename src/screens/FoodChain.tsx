@@ -106,12 +106,12 @@ function Intro({ earned, onStart, onExit }: { earned: number; onStart: (level: n
   );
 }
 
-const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+export const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+export const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
 const keyOf = (s: Spot) => `${s.c}-${s.r}`;
 
-function play(el: Element | null, frames: Keyframe[], opts: KeyframeAnimationOptions): Promise<unknown> {
+export function play(el: Element | null, frames: Keyframe[], opts: KeyframeAnimationOptions): Promise<unknown> {
   if (!el || reduced() || typeof (el as HTMLElement).animate !== 'function') return Promise.resolve();
   return (el as HTMLElement).animate(frames, opts).finished.catch(() => undefined);
 }
@@ -421,7 +421,7 @@ export function Miss({ used }: { used: boolean }) {
 }
 
 /** The hidden-tile motif: a plain line diamond, pointed on all four sides. */
-function Diamond() {
+export function Diamond() {
   return (
     <svg class="fc-diamond" viewBox="0 0 24 24" aria-hidden="true">
       <path d="M12 2.5L21.5 12L12 21.5L2.5 12Z" fill="none" stroke="var(--gold)" stroke-width="1.2" />
