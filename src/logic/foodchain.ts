@@ -194,10 +194,16 @@ export function fcPoints(s: FoodChainRoundStats): number {
   return Math.round(Math.max(0, base) * FC_LEVELS[s.level].mult);
 }
 
-/** Up a level after two clean rounds in a row (queue finished, at most one mistake); down one after placing under half. */
+/**
+ * The level to offer next. Each round starts from the level it was played at (the player can pick one on the
+ * intro screen); two clean rounds in a row at a level (queue finished, at most one mistake) move up one, and a
+ * round that places under half moves down one.
+ */
 export function currentFcLevel(history: FoodChainRoundStats[]): number {
-  let level = 0, streak = 0;
+  let level = 0, streak = 0, prev = -1;
   for (const r of history) {
+    if (r.level !== prev) streak = 0;
+    prev = level = r.level;
     if (r.placed < r.total / 2) { level = Math.max(0, level - 1); streak = 0; }
     else if (r.end === 'cleared' && (r.mistakes ?? 0) <= 1) {
       if (++streak >= 2) { level = Math.min(FC_LEVELS.length - 1, level + 1); streak = 0; }
@@ -205,3 +211,7 @@ export function currentFcLevel(history: FoodChainRoundStats[]): number {
   }
   return level;
 }
+
+/** Hide-delay choices on the intro screen, in milliseconds; null never hides. */
+export const HIDE_CHOICES: (number | null)[] = [1000, 2000, 3000, 5000, null];
+export const DEFAULT_HIDE_MS = 2000;
