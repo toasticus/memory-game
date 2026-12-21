@@ -14,6 +14,8 @@ export function ActivityIcon({ id }: { id: ActivityId }) {
       return <svg {...common}><path d="M9 20A14 14 0 0 1 35 15" fill="none" stroke={ink} stroke-width="1.3" /><path d="M35 6V15H26" fill="none" stroke={ink} stroke-width="1.3" /><path d="M37 26A14 14 0 0 1 11 31" fill="none" stroke={ink} stroke-width="1.3" /><path d="M11 40V31H20" fill="none" stroke={ink} stroke-width="1.3" /><path d="M23 18L28 23L23 28L18 23Z" fill="none" stroke={gold} /></svg>;
     case 'hidden-sums':
       return <svg {...common}><rect x="6" y="6" width="34" height="34" fill="none" stroke={ink} stroke-width="1.3" /><path d="M17.3 6V40M28.7 6V40M6 17.3H40M6 28.7H40" stroke={ink} stroke-width="1" /><path d="M9 37L37 9" stroke={gold} stroke-width="2" stroke-linecap="round" /></svg>;
+    case 'food-chain':
+      return <svg {...common}><path d="M6 14V40H40V14" fill="none" stroke={ink} stroke-width="1.3" /><path d="M17.3 14V40M28.7 14V40M6 31.3H40M17.3 22.7H28.7" stroke={ink} stroke-width="1" /><rect x="19.5" y="25" width="7" height="4.5" fill={gold} /><path d="M23 3V10M19.5 7L23 10.5L26.5 7" fill="none" stroke={gold} stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>;
   }
 }
 

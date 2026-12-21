@@ -80,7 +80,7 @@ export interface ContentBank {
 // ---------- Progress (IndexedDB) ----------
 
 /** 'hidden-sums' is Hidden Numbers; the id stays so saved rounds keep matching. */
-export type ActivityId = 'sprint' | 'facts' | 'reverse' | 'hidden-sums';
+export type ActivityId = 'sprint' | 'facts' | 'reverse' | 'hidden-sums' | 'food-chain';
 
 export interface Person {
   /** = identity id (an identity is met at most once; reused faces get new identities). */
@@ -121,6 +121,8 @@ export interface RoundResult {
   answers: Answer[];
   /** Hidden Numbers only. */
   hidden?: HiddenRoundStats;
+  /** Food Chain only. */
+  foodChain?: FoodChainRoundStats;
 }
 
 /** One target in a Hidden Numbers round. */
@@ -132,6 +134,15 @@ export interface HiddenRoundStats {
   unusedS: number;
   memorizeS: number;
   calls: CallResult[];
+}
+
+/** One Food Chain round. */
+export interface FoodChainRoundStats {
+  level: number;
+  placed: number;
+  total: number;
+  /** cleared, an animal with nothing to eat, a plant above a snail, or the tile timer ran out. */
+  end: 'cleared' | 'no-food' | 'snail' | 'timeout';
 }
 
 export interface Settings {
