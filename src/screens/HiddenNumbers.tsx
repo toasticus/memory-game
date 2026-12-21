@@ -5,9 +5,9 @@ import { Result } from './Result';
 import { Miss } from './FoodChain';
 import {
   HIDDEN_SIZES, LAST_CALL_S, MAX_MISTAKES, extendable, hideBonus, hiddenPoints, lineKey, linesFor, makePuzzle, sizeFor,
-  type Puzzle,
+  SECOND_CALL_MULT, type Puzzle,
 } from '../logic/hidden';
-import type { HiddenRoundStats } from '../model/types';
+import type { HiddenCall, HiddenRoundStats } from '../model/types';
 import * as sfx from '../logic/sfx';
 
 /**
@@ -17,6 +17,7 @@ import * as sfx from '../logic/sfx';
 
 const info = ACTIVITIES.find((a) => a.id === 'hidden-sums')!;
 const SIZE_KEY = 'hiddenNumbers.size';
+const SECOND_KEY = 'hiddenNumbers.secondCall';
 
 function savedSize(): number {
   try {
@@ -24,26 +25,34 @@ function savedSize(): number {
     return HIDDEN_SIZES.some((s) => s.n === n) ? n : HIDDEN_SIZES[0].n;
   } catch { return HIDDEN_SIZES[0].n; }
 }
-function saveSize(n: number) {
-  try { localStorage.setItem(SIZE_KEY, String(n)); } catch { /* private mode */ }
+function savedSecond(): boolean {
+  try { return localStorage.getItem(SECOND_KEY) === 'on'; } catch { return false; }
+}
+function saveChoices(n: number, second: boolean) {
+  try {
+    localStorage.setItem(SIZE_KEY, String(n));
+    localStorage.setItem(SECOND_KEY, second ? 'on' : 'off');
+  } catch { /* private mode */ }
 }
 
 export function HiddenNumbers({ onExit }: { onExit: () => void }) {
   const [game, setGame] = useState<ReturnType<typeof newGame> | null>(null);
   if (!game) {
-    return <Intro onExit={onExit} onStart={(n) => { sfx.unlockAudio(); saveSize(n); setGame(newGame(n)); }} />;
+    return <Intro onExit={onExit} onStart={(n, second) => { sfx.unlockAudio(); saveChoices(n, second); setGame(newGame(n, second)); }} />;
   }
-  return <Round key={game.id} puzzle={game.puzzle} startedAt={game.startedAt} onExit={onExit} onAgain={() => setGame(newGame(game.puzzle.n))} />;
+  return <Round key={game.id} puzzle={game.puzzle} startedAt={game.startedAt} onExit={onExit}
+    onAgain={() => setGame(newGame(game.puzzle.n, game.puzzle.targets.length > 1))} />;
 }
 
-function newGame(n: number) {
-  return { id: Date.now(), puzzle: makePuzzle(sizeFor(n)), startedAt: Date.now() };
+function newGame(n: number, second: boolean) {
+  return { id: Date.now(), puzzle: makePuzzle(sizeFor(n), second ? 2 : 1), startedAt: Date.now() };
 }
 
 const fmtStudy = (s: number) => (s % 60 ? `${Math.floor(s / 60)}½ min` : `${s / 60} min`);
 
-function Intro({ onStart, onExit }: { onStart: (n: number) => void; onExit: () => void }) {
+function Intro({ onStart, onExit }: { onStart: (n: number, second: boolean) => void; onExit: () => void }) {
   const [n, setN] = useState(savedSize);
+  const [second, setSecond] = useState(savedSecond);
   const size = sizeFor(n);
   return (
     <div class="screen activity hidden-numbers">
@@ -64,22 +73,35 @@ function Intro({ onStart, onExit }: { onStart: (n: number) => void; onExit: () =
           </div>
           <span class="fc-note">{fmtStudy(size.memorizeS)} to study · points ×{size.mult}</span>
         </div>
-        <button type="button" class="btn-ink btn-wide fc-start" onClick={() => onStart(n)}>Start</button>
+        <div class="fc-setting">
+          <span class="sc muted fc-small">second call</span>
+          <div class="fc-choices" role="group" aria-label="Second call">
+            <button type="button" aria-pressed={!second} onClick={() => setSecond(false)}>Off</button>
+            <button type="button" aria-pressed={second} onClick={() => setSecond(true)}>On</button>
+          </div>
+          <span class="fc-note">{second
+            ? `A second target on the same hidden grid, with fresh mistakes · points ×${SECOND_CALL_MULT}`
+            : 'One target per round'}</span>
+        </div>
+        <button type="button" class="btn-ink btn-wide fc-start" onClick={() => onStart(n, second)}>Start</button>
       </div>
     </div>
   );
 }
 
 type Feedback = { kind: 'right' | 'wrong'; text: string; sub?: string } | null;
+type Find = {
+  k: 'find'; call: number; found: number[][]; mistakes: number; picked: number[]; bad: number[]; fb: Feedback;
+  /** Tiles whose digits came back on earlier targets: they stay shown. */
+  earlier: number[];
+  done: HiddenCall[]; foundByCall: number[][][]; bonus: number; studiedS: number;
+  /** This target is over (every line found, or the third mistake): a moment before moving on, taps ignored. */
+  closing?: 'all' | 'mistakes';
+};
 type Phase =
   | { k: 'study' }
-  | {
-      k: 'find'; found: number[][]; mistakes: number; picked: number[]; bad: number[]; fb: Feedback;
-      bonus: number; studiedS: number;
-      /** The round is over (every line found, or the third mistake): a moment before the result, taps ignored. */
-      closing?: 'all' | 'mistakes';
-    }
-  | { k: 'result'; stats: HiddenRoundStats; points: number; endedAt: number; found: number[][] };
+  | Find
+  | { k: 'result'; stats: HiddenRoundStats; points: number; endedAt: number; foundByCall: number[][][] };
 
 function Round({ puzzle, startedAt, onExit, onAgain }: {
   puzzle: Puzzle; startedAt: number; onExit: () => void; onAgain: () => void;
@@ -90,7 +112,7 @@ function Round({ puzzle, startedAt, onExit, onAgain }: {
   const [now, setNow] = useState(Date.now());
   const leftMs = Math.max(0, size.memorizeS * 1000 - (now - startedAt));
   const left = Math.ceil(leftMs / 1000);
-  const total = linesFor(puzzle.grid, puzzle.n, puzzle.target).length;
+  const totalFor = (call: number) => linesFor(puzzle.grid, puzzle.n, puzzle.targets[call]).length;
 
   useEffect(() => {
     if (phase.k !== 'study') return;
@@ -100,7 +122,8 @@ function Round({ puzzle, startedAt, onExit, onAgain }: {
 
   const hide = () => {
     const studiedS = Math.min(size.memorizeS, Math.floor((Date.now() - startedAt) / 1000));
-    setPhase({ k: 'find', found: [], mistakes: 0, picked: [], bad: [], fb: null, bonus: hideBonus(studiedS, size.memorizeS), studiedS });
+    setPhase({ k: 'find', call: 0, found: [], mistakes: 0, picked: [], bad: [], fb: null, earlier: [], done: [], foundByCall: [],
+      bonus: hideBonus(studiedS, size.memorizeS), studiedS });
   };
   useEffect(() => { if (phase.k === 'study' && leftMs === 0) hide(); }, [leftMs, phase.k]);
 
@@ -115,14 +138,21 @@ function Round({ puzzle, startedAt, onExit, onAgain }: {
     }
   }, [phase.k, leftMs]);
 
-  const finish = (p: Extract<Phase, { k: 'find' }>, end: HiddenRoundStats['end']) => {
-    const stats: HiddenRoundStats = {
-      n: puzzle.n, target: puzzle.target, total, found: p.found.length, mistakes: p.mistakes, bonus: p.bonus, studiedS: p.studiedS, end,
-    };
+  /** Close the current target: on to the second call (mistakes reset), or finish the round. */
+  const endCall = (p: Find, end: HiddenCall['end']) => {
+    const done = [...p.done, { target: puzzle.targets[p.call], total: totalFor(p.call), found: p.found.length, mistakes: p.mistakes, end }];
+    const foundByCall = [...p.foundByCall, p.found];
+    if (p.call + 1 < puzzle.targets.length) {
+      setPhase({ ...p, call: p.call + 1, found: [], mistakes: 0, picked: [], bad: [], closing: undefined, done, foundByCall,
+        earlier: [...new Set([...p.earlier, ...p.found.flat()])],
+        fb: { kind: 'right', text: 'Second call', sub: 'Same grid, new target, mistakes reset' } });
+      return;
+    }
+    const stats: HiddenRoundStats = { n: puzzle.n, calls: done, bonus: p.bonus, studiedS: p.studiedS };
     const points = hiddenPoints(stats);
     const endedAt = Date.now();
     app.addRound({ activity: 'hidden-sums', day: app.day, startedAt, durationMs: endedAt - startedAt, input: 'typing', points, answers: [], hidden: stats });
-    setPhase({ k: 'result', stats, points, endedAt, found: p.found });
+    setPhase({ k: 'result', stats, points, endedAt, foundByCall });
   };
 
   const tap = (i: number) => {
@@ -131,21 +161,22 @@ function Round({ puzzle, startedAt, onExit, onAgain }: {
     if (p.picked.includes(i)) { setPhase({ ...p, picked: p.picked.filter((x) => x !== i), bad: [], fb: null }); return; }
     const picked = [...p.picked, i];
     if (picked.length < 3) { setPhase({ ...p, picked, bad: [], fb: null }); return; }
+    const target = puzzle.targets[p.call];
     const sum = picked.reduce((s, j) => s + puzzle.grid[j], 0);
-    if (sum === puzzle.target) {
+    if (sum === target) {
       const found = [...p.found, picked];
-      const all = found.length === total;
-      const next = { ...p, found, picked: [], bad: [], closing: all ? 'all' as const : undefined,
-        fb: { kind: 'right' as const, text: all ? 'Every line found' : `Right, ${puzzle.target}` } };
+      const all = found.length === totalFor(p.call);
+      const next: Find = { ...p, found, picked: [], bad: [], closing: all ? 'all' : undefined,
+        fb: { kind: 'right', text: all ? 'Every line found' : `Right, ${target}` } };
       setPhase(next);
-      if (all) { sfx.cleared(); setTimeout(() => finish(next, 'all'), 1300); } else sfx.pop();
+      if (all) { sfx.cleared(); setTimeout(() => endCall(next, 'all'), 1300); } else sfx.pop();
     } else {
       const mistakes = p.mistakes + 1;
       const out = mistakes >= MAX_MISTAKES;
-      const next = { ...p, mistakes, picked: [], bad: picked, closing: out ? 'mistakes' as const : undefined,
-        fb: { kind: 'wrong' as const, text: out ? 'Three mistakes' : `Not ${puzzle.target}`, sub: out ? undefined : `Mistake ${mistakes} of ${MAX_MISTAKES}` } };
+      const next: Find = { ...p, mistakes, picked: [], bad: picked, closing: out ? 'mistakes' : undefined,
+        fb: { kind: 'wrong', text: out ? 'Three mistakes' : `Not ${target}`, sub: out ? undefined : `Mistake ${mistakes} of ${MAX_MISTAKES}` } };
       setPhase(next);
-      if (out) { sfx.gameOver(); setTimeout(() => finish(next, 'mistakes'), 1600); } else sfx.mistake();
+      if (out) { sfx.gameOver(); setTimeout(() => endCall(next, 'mistakes'), 1600); } else sfx.mistake();
     }
   };
 
@@ -176,19 +207,21 @@ function Round({ puzzle, startedAt, onExit, onAgain }: {
 
       {phase.k === 'find' && (() => {
         const allowed = extendable(puzzle.n, phase.picked, phase.found);
-        const known = phase.found.flat();
+        const known = [...phase.earlier, ...phase.found.flat()];
+        const calls = puzzle.targets.length;
+        const last = phase.call === calls - 1;
         return (
           <div class="hn-body">
             <div class="fc-status">
-              <span class="sc muted fc-small">{puzzle.n}×{puzzle.n} grid</span>
+              <span class="sc muted fc-small">{puzzle.n}×{puzzle.n} grid{calls > 1 ? ` · target ${phase.call + 1} of ${calls}` : ''}</span>
               <span class="fc-misses" role="img" aria-label={`${phase.mistakes} of ${MAX_MISTAKES} mistakes`}>
                 {Array.from({ length: MAX_MISTAKES }, (_, k) => <Miss key={k} used={k < phase.mistakes} />)}
               </span>
             </div>
             <div class="deco hn-target">
               <div>
-                <div class="sc muted hn-small">target</div>
-                <div class="hn-num">{puzzle.target}</div>
+                <div class="sc muted hn-small">{phase.call === 0 ? 'target' : 'second call'}</div>
+                <div class="hn-num">{puzzle.targets[phase.call]}</div>
               </div>
               <div class="hn-found">
                 <span><b>{phase.found.length}</b> found</span>
@@ -207,7 +240,7 @@ function Round({ puzzle, startedAt, onExit, onAgain }: {
             </div>
             <div class="hn-actions row">
               <button type="button" class="btn-line" disabled={!phase.picked.length || !!phase.closing} onClick={() => setPhase({ ...phase, picked: [], bad: [], fb: null })}>Clear pick</button>
-              <button type="button" class="btn-line" disabled={!!phase.closing} onClick={() => finish(phase, 'done')}>I'm done</button>
+              <button type="button" class="btn-line" disabled={!!phase.closing} onClick={() => endCall(phase, 'done')}>{last ? "I'm done" : 'Next target'}</button>
             </div>
           </div>
         );
@@ -223,19 +256,35 @@ function Round({ puzzle, startedAt, onExit, onAgain }: {
 function ResultView({ puzzle, phase, onAgain, onMenu }: {
   puzzle: Puzzle; phase: Extract<Phase, { k: 'result' }>; onAgain: () => void; onMenu: () => void;
 }) {
+  const [shown, setShown] = useState(0);
   const { stats } = phase;
-  const fk = new Set(phase.found.map(lineKey));
-  const missed = linesFor(puzzle.grid, puzzle.n, puzzle.target).filter((l) => !fk.has(lineKey(l)));
-  const m = stats.mistakes;
-  const extra = m === 0
-    ? (stats.bonus ? `No mistakes · +${stats.bonus} for hiding early` : 'No mistakes')
-    : `${m} ${m === 1 ? 'mistake' : 'mistakes'}${stats.end === 'mistakes' ? ', round over' : ''}`;
+  const found = stats.calls.reduce((s, c) => s + c.found, 0);
+  const total = stats.calls.reduce((s, c) => s + c.total, 0);
+  const foundLines = phase.foundByCall[shown] ?? [];
+  const fk = new Set(foundLines.map(lineKey));
+  const missed = linesFor(puzzle.grid, puzzle.n, puzzle.targets[shown]).filter((l) => !fk.has(lineKey(l)));
+  const callNote = (c: HiddenCall) => (c.end === 'mistakes' ? 'three mistakes'
+    : c.mistakes === 0 ? 'no mistakes' : `${c.mistakes} ${c.mistakes === 1 ? 'mistake' : 'mistakes'}`) + (c.end === 'done' ? ', stopped early' : '');
+  const bonusNote = stats.bonus && found > 0 ? ` · +${stats.bonus} for hiding early` : '';
   return (
     <Result activity="hidden-sums" points={phase.points} answers={[]} onAgain={onAgain} onMenu={onMenu}
-      summary={`${stats.found} of ${stats.total} lines · ${puzzle.n}×${puzzle.n} · target ${puzzle.target}`}>
-      <span class="muted" style={{ fontSize: '16px' }}>{extra}</span>
+      summary={`${found} of ${total} lines · ${puzzle.n}×${puzzle.n}${stats.calls.length > 1 ? ' · second call' : ''}`}>
+      <span class="muted" style={{ fontSize: '16px' }}>
+        {stats.calls.length > 1
+          ? stats.calls.map((c, k) => `Target ${k + 1}: ${callNote(c)}`).join(' · ')
+          : callNote(stats.calls[0]).replace(/^./, (x) => x.toUpperCase())}{bonusNote}
+      </span>
       <div class="hn-reveal">
-        <Grid n={puzzle.n} grid={puzzle.grid} mode="reveal" lines={phase.found} missed={missed} />
+        {puzzle.targets.length > 1
+          ? (
+            <div class="hn-tabs" role="group" aria-label="Show lines for target">
+              {puzzle.targets.map((t, k) => (
+                <button key={k} type="button" aria-pressed={shown === k} onClick={() => setShown(k)}>Target {t}</button>
+              ))}
+            </div>
+          )
+          : <span class="sc muted">target {puzzle.targets[0]}</span>}
+        <Grid n={puzzle.n} grid={puzzle.grid} mode="reveal" lines={foundLines} missed={missed} />
         <div class="hn-legend">
           <span><svg width="26" height="6" aria-hidden="true"><line x1="1" y1="3" x2="25" y2="3" stroke="var(--gold)" stroke-width="3" stroke-linecap="round" /></svg>found</span>
           <span><svg width="26" height="6" aria-hidden="true"><line x1="1" y1="3" x2="25" y2="3" stroke="var(--gold)" stroke-width="1.6" stroke-dasharray="4 4" /></svg>missed</span>

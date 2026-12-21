@@ -1,4 +1,4 @@
-import type { HiddenRoundStats } from '../model/types';
+import type { HiddenCall, HiddenRoundStats } from '../model/types';
 
 /**
  * Hidden Numbers 2.0: study a grid of digits, then find straight lines of three that add up to a target.
@@ -47,13 +47,27 @@ export function hideBonus(elapsedS: number, memorizeS: number): number {
   return 0;
 }
 
+/** A second target on the same hidden grid (optional) multiplies the round's points. */
+export const SECOND_CALL_MULT = 1.25;
+
 /**
- * Round points: the mistake tier (80 + bonus, 65, 50; the bonus only counts with no mistakes), scaled by the
- * share of lines found when the round ends early (three mistakes, or I'm done), then times the grid's multiplier.
+ * Line points for one target: with every line found, 80 / 65 / 50 for 0 / 1 / 2 mistakes. If the target ends early
+ * (three mistakes, or I'm done, which counts the same), 50 times the share of lines found.
  */
-export function hiddenPoints(s: Pick<HiddenRoundStats, 'n' | 'found' | 'total' | 'mistakes' | 'bonus'>): number {
-  const tier = s.mistakes === 0 ? CLEAN_POINTS + s.bonus : s.mistakes === 1 ? ONE_MISTAKE_POINTS : TWO_MISTAKE_POINTS;
-  return Math.round(tier * (s.found / s.total) * sizeFor(s.n).mult);
+export function callPoints(c: HiddenCall): number {
+  if (c.end === 'all') return c.mistakes === 0 ? CLEAN_POINTS : c.mistakes === 1 ? ONE_MISTAKE_POINTS : TWO_MISTAKE_POINTS;
+  return TWO_MISTAKE_POINTS * (c.found / c.total);
+}
+
+/**
+ * Round points, always a whole number: the targets' line points (averaged with a second call), plus the hide bonus
+ * if any line was found at all, times the grid's multiplier and the second-call multiplier.
+ */
+export function hiddenPoints(s: Pick<HiddenRoundStats, 'n' | 'calls' | 'bonus'>): number {
+  const lines = s.calls.reduce((sum, c) => sum + callPoints(c), 0) / Math.max(1, s.calls.length);
+  const bonus = s.calls.some((c) => c.found > 0) ? s.bonus : 0;
+  const mult = sizeFor(s.n).mult * (s.calls.length > 1 ? SECOND_CALL_MULT : 1);
+  return Math.round((lines + bonus) * mult);
 }
 
 /** Every straight run of three cells (across, down, both diagonals), as cell indexes in order. */
@@ -77,7 +91,9 @@ export function linesFor(grid: number[], n: number, target: number): number[][] 
 }
 
 export interface Puzzle {
-  n: number; grid: number[]; target: number;
+  n: number; grid: number[];
+  /** One target, or two with the second call. */
+  targets: number[];
   /** Tiles that stay visible after the grid is hidden: a checkerboard, so no two side-by-side tiles are both hidden. */
   shown: boolean[];
 }
@@ -93,7 +109,7 @@ export function checkerboard(n: number, rand = Math.random): boolean[] {
  * Diagonal lines sit on one checkerboard colour, so a target is skipped if any of its lines is
  * made only of visible tiles: that line would be free.
  */
-export function makePuzzle(size: HiddenSize, rand = Math.random): Puzzle {
+export function makePuzzle(size: HiddenSize, calls = 1, rand = Math.random): Puzzle {
   const { n } = size;
   const shown = checkerboard(n, rand);
   for (let tries = 0; tries < 5000; tries++) {
@@ -104,8 +120,10 @@ export function makePuzzle(size: HiddenSize, rand = Math.random): Puzzle {
       const free = lines.some((l) => l.every((i) => shown[i]));
       if (!free && lines.length >= size.minLines && lines.length <= size.maxLines) ok.push(t);
     }
-    if (!ok.length) continue;
-    return { n, grid, target: ok[Math.floor(rand() * ok.length)], shown };
+    if (ok.length < calls) continue;
+    const targets: number[] = [];
+    while (targets.length < calls) targets.push(ok.splice(Math.floor(rand() * ok.length), 1)[0]);
+    return { n, grid, targets, shown };
   }
   throw new Error('Could not make a Hidden Numbers grid');
 }
