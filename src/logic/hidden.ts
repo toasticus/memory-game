@@ -1,32 +1,74 @@
-import type { CallResult, HiddenRoundStats } from '../model/types';
+import type { HiddenCall, HiddenRoundStats } from '../model/types';
 
-/** Hidden Numbers: study a grid of digits, then find straight lines of three that add up to a target. */
+/**
+ * Hidden Numbers 2.0: study a grid of digits, then find straight lines of three that add up to a target.
+ * You pick the grid size on an intro screen. Three mistakes end the round.
+ */
 
-export interface HiddenLevel {
+export interface HiddenSize {
   /** Grid is n × n. */
   n: number;
-  /** Seconds to study the grid. Never shrinks as levels rise (Zack: the size jump is hard enough). */
+  /** Seconds to study the grid. */
   memorizeS: number;
-  /** Targets per round on the same hidden grid: the second is the "second call". */
-  calls: number;
-  /** How many lines a target must have on this grid. */
+  /** How many lines the target must have on this grid. */
   minLines: number;
   maxLines: number;
   mult: number;
 }
 
-export const HIDDEN_LEVELS: HiddenLevel[] = [
-  { n: 4, memorizeS: 60, calls: 1, minLines: 3, maxLines: 4, mult: 1 },
-  { n: 4, memorizeS: 60, calls: 2, minLines: 3, maxLines: 4, mult: 1.25 },
-  { n: 5, memorizeS: 90, calls: 2, minLines: 4, maxLines: 6, mult: 1.7 },
-  { n: 6, memorizeS: 120, calls: 2, minLines: 6, maxLines: 8, mult: 2.5 },
+export const HIDDEN_SIZES: HiddenSize[] = [
+  { n: 4, memorizeS: 120, minLines: 3, maxLines: 4, mult: 1 },
+  { n: 5, memorizeS: 150, minLines: 4, maxLines: 6, mult: 1.7 },
+  { n: 6, memorizeS: 180, minLines: 6, maxLines: 8, mult: 2.5 },
 ];
+export const sizeFor = (n: number) => HIDDEN_SIZES.find((s) => s.n === n) ?? HIDDEN_SIZES[0];
 
 export const TARGET_MIN = 10;
 export const TARGET_MAX = 20;
-export const LINE_POINTS = 80;
-export const WRONG_COST = 10;
-export const HIDE_BONUS = 20;
+export const MAX_MISTAKES = 3;
+/** The early-hide bonus stops, and the Hide button goes away, with this many seconds left. */
+export const LAST_CALL_S = 10;
+
+/** Points at ×1 (a 4×4). */
+export const MAX_POINTS = 100;
+export const BONUS_EARLY = 20;
+export const BONUS_LATE = 10;
+/** Every line, no mistakes, no bonus. */
+export const CLEAN_POINTS = MAX_POINTS - BONUS_EARLY;
+/** Two mistakes are capped at half the best possible score. */
+export const TWO_MISTAKE_POINTS = MAX_POINTS / 2;
+/** One mistake sits halfway between a clean round without bonus and two mistakes. */
+export const ONE_MISTAKE_POINTS = (CLEAN_POINTS + TWO_MISTAKE_POINTS) / 2;
+
+/** Bonus for hiding after `elapsedS` seconds: full in the first half, smaller until the last 10 seconds, then none. */
+export function hideBonus(elapsedS: number, memorizeS: number): number {
+  if (elapsedS <= memorizeS / 2) return BONUS_EARLY;
+  if (memorizeS - elapsedS > LAST_CALL_S) return BONUS_LATE;
+  return 0;
+}
+
+/** A second target on the same hidden grid (optional) multiplies the round's points. */
+export const SECOND_CALL_MULT = 1.25;
+
+/**
+ * Line points for one target: with every line found, 80 / 65 / 50 for 0 / 1 / 2 mistakes. If the target ends early
+ * (three mistakes, or I'm done, which counts the same), 50 times the share of lines found.
+ */
+export function callPoints(c: HiddenCall): number {
+  if (c.end === 'all') return c.mistakes === 0 ? CLEAN_POINTS : c.mistakes === 1 ? ONE_MISTAKE_POINTS : TWO_MISTAKE_POINTS;
+  return TWO_MISTAKE_POINTS * (c.found / c.total);
+}
+
+/**
+ * Round points, always a whole number: the targets' line points (averaged with a second call), plus the hide bonus
+ * if any line was found at all, times the grid's multiplier and the second-call multiplier.
+ */
+export function hiddenPoints(s: Pick<HiddenRoundStats, 'n' | 'calls' | 'bonus'>): number {
+  const lines = s.calls.reduce((sum, c) => sum + callPoints(c), 0) / Math.max(1, s.calls.length);
+  const bonus = s.calls.some((c) => c.found > 0) ? s.bonus : 0;
+  const mult = sizeFor(s.n).mult * (s.calls.length > 1 ? SECOND_CALL_MULT : 1);
+  return Math.round((lines + bonus) * mult);
+}
 
 /** Every straight run of three cells (across, down, both diagonals), as cell indexes in order. */
 export function allLines(n: number): number[][] {
@@ -49,7 +91,9 @@ export function linesFor(grid: number[], n: number, target: number): number[][] 
 }
 
 export interface Puzzle {
-  n: number; grid: number[]; targets: number[];
+  n: number; grid: number[];
+  /** One target, or two with the second call. */
+  targets: number[];
   /** Tiles that stay visible after the grid is hidden: a checkerboard, so no two side-by-side tiles are both hidden. */
   shown: boolean[];
 }
@@ -65,8 +109,8 @@ export function checkerboard(n: number, rand = Math.random): boolean[] {
  * Diagonal lines sit on one checkerboard colour, so a target is skipped if any of its lines is
  * made only of visible tiles: that line would be free.
  */
-export function makePuzzle(level: HiddenLevel, rand = Math.random): Puzzle {
-  const { n } = level;
+export function makePuzzle(size: HiddenSize, calls = 1, rand = Math.random): Puzzle {
+  const { n } = size;
   const shown = checkerboard(n, rand);
   for (let tries = 0; tries < 5000; tries++) {
     const grid = Array.from({ length: n * n }, () => 1 + Math.floor(rand() * 9));
@@ -74,14 +118,11 @@ export function makePuzzle(level: HiddenLevel, rand = Math.random): Puzzle {
     for (let t = TARGET_MIN; t <= TARGET_MAX; t++) {
       const lines = linesFor(grid, n, t);
       const free = lines.some((l) => l.every((i) => shown[i]));
-      if (!free && lines.length >= level.minLines && lines.length <= level.maxLines) ok.push(t);
+      if (!free && lines.length >= size.minLines && lines.length <= size.maxLines) ok.push(t);
     }
-    if (ok.length < level.calls) continue;
+    if (ok.length < calls) continue;
     const targets: number[] = [];
-    while (targets.length < level.calls) {
-      const t = ok.splice(Math.floor(rand() * ok.length), 1)[0];
-      targets.push(t);
-    }
+    while (targets.length < calls) targets.push(ok.splice(Math.floor(rand() * ok.length), 1)[0]);
     return { n, grid, targets, shown };
   }
   throw new Error('Could not make a Hidden Numbers grid');
@@ -97,40 +138,4 @@ export function extendable(n: number, picked: number[], found: number[][]): Set<
     if (picked.every((i) => l.includes(i))) l.forEach((i) => ok.add(i));
   }
   return ok;
-}
-
-/** Share of all lines found, across the round's targets. */
-export function accuracy(calls: CallResult[]): number {
-  return calls.reduce((s, c) => s + c.found / c.total, 0) / Math.max(1, calls.length);
-}
-
-/**
- * Per target: up to 80 for lines found, minus 10 per wrong line, never below zero.
- * The round averages its targets, adds up to 20 for hiding early (scaled by the share found),
- * then multiplies by the level. A perfect quick level-1 round is about 100.
- */
-export function hiddenPoints(s: HiddenRoundStats): number {
-  const lvl = HIDDEN_LEVELS[s.level];
-  const base = s.calls.reduce((sum, c) => sum + Math.max(0, LINE_POINTS * c.found / c.total - WRONG_COST * c.wrong), 0)
-    / Math.max(1, s.calls.length);
-  const bonus = HIDE_BONUS * (s.unusedS / s.memorizeS) * accuracy(s.calls);
-  return Math.round((base + bonus) * lvl.mult);
-}
-
-/** Every line found and at most one wrong line in the whole round. */
-export function isClean(s: HiddenRoundStats): boolean {
-  return s.calls.every((c) => c.found === c.total) && s.calls.reduce((n, c) => n + c.wrong, 0) <= 1;
-}
-
-/** Up a level after two clean rounds in a row; down one after a round under half. Replays history in order. */
-export function currentLevel(history: HiddenRoundStats[]): number {
-  let level = 0, streak = 0;
-  for (const r of history) {
-    if (accuracy(r.calls) < 0.5) { level = Math.max(0, level - 1); streak = 0; }
-    else if (isClean(r)) {
-      streak++;
-      if (streak >= 2) { level = Math.min(HIDDEN_LEVELS.length - 1, level + 1); streak = 0; }
-    } else streak = 0;
-  }
-  return level;
 }
