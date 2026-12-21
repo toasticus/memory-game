@@ -10,8 +10,10 @@ import type { FoodChainRoundStats } from '../model/types';
 export type Tile = 'bear' | 'duck' | 'fish' | 'plant' | 'snail';
 export const COLS = 6;
 export const ROWS = 6;
-/** The bottom row is preset, so the queue fills the other five rows. */
-export const QUEUE_LEN = COLS * (ROWS - 1);
+/** The bottom row is preset and the queue fills the four rows above it; the top row stays spare. */
+export const QUEUE_LEN = COLS * (ROWS - 2);
+/** The queue never deals the same tile more than this many times in a row. */
+export const MAX_RUN = 3;
 
 export const EMOJI: Record<Tile, string> = { bear: '🐻', duck: '🦆', fish: '🐟', plant: '🌿', snail: '🐌' };
 export const EATS: Record<Tile, Tile[]> = {
@@ -62,13 +64,17 @@ export const FC_LEVELS: FoodChainLevel[] = [
 
 export interface FcPuzzle { base: Tile[]; queue: Tile[]; traps: number }
 
-/** Six fish and plants, at least one of each. */
+const BASE: Tile[] = ['plant', 'plant', 'fish', 'fish', 'duck', 'duck'];
+
+/** Two each of plants, fish and ducks, shuffled. */
 export function randomBase(rand = Math.random): Tile[] {
-  for (;;) {
-    const row: Tile[] = Array.from({ length: COLS }, () => (rand() < 0.5 ? 'fish' : 'plant'));
-    if (row.includes('fish') && row.includes('plant')) return row;
-  }
+  const row = BASE.slice();
+  for (let i = row.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [row[i], row[j]] = [row[j], row[i]]; }
+  return row;
 }
+
+/** True when dealing t now would make a run longer than MAX_RUN. */
+const tooMany = (q: Tile[], t: Tile) => q.length >= MAX_RUN && q.slice(-MAX_RUN).every((x) => x === t);
 
 export const startBoard = (base: Tile[]): Board => base.map((t) => [t]);
 
@@ -82,9 +88,9 @@ export function randomQueue(base: Tile[], level: FoodChainLevel, rand = Math.ran
   for (let i = 0; i < QUEUE_LEN; i++) {
     const left = QUEUE_LEN - i;
     let t: Tile | undefined;
-    if (snailsLeft > 0 && legal(b, 'snail').length && rand() < (2 * snailsLeft) / left) t = 'snail';
+    if (snailsLeft > 0 && !tooMany(q, 'snail') && legal(b, 'snail').length && rand() < (2 * snailsLeft) / left) t = 'snail';
     if (!t) {
-      const types = COMMON.filter((x) => legal(b, x).length);
+      const types = COMMON.filter((x) => !tooMany(q, x) && legal(b, x).length);
       if (!types.length) return null;
       t = types[Math.floor(rand() * types.length)];
     }

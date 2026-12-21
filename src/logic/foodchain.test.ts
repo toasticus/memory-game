@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COLS, FC_LEVELS, QUEUE_LEN, analyse, check, currentFcLevel, fcPoints, makeFcPuzzle, simpleMove, startBoard, type Board } from './foodchain';
+import { COLS, FC_LEVELS, MAX_RUN, QUEUE_LEN, analyse, check, currentFcLevel, fcPoints, makeFcPuzzle, simpleMove, startBoard, type Board } from './foodchain';
 import { seeded } from './rng';
 
 describe('Food Chain rules', () => {
@@ -37,8 +37,8 @@ describe('Food Chain rounds', () => {
         const ms = performance.now() - t0;
         expect(ms).toBeLessThan(4000);
         expect(p.base).toHaveLength(COLS);
-        expect(p.base).toContain('fish');
-        expect(p.base).toContain('plant');
+        expect([...p.base].sort()).toEqual(['duck', 'duck', 'fish', 'fish', 'plant', 'plant']);
+        for (let i = MAX_RUN; i < p.queue.length; i++) expect(p.queue.slice(i - MAX_RUN, i + 1).every((t) => t === p.queue[i])).toBe(false);
         expect(p.queue).toHaveLength(QUEUE_LEN);
         const snails = p.queue.filter((t) => t === 'snail').length;
         expect(snails).toBeGreaterThanOrEqual(lvl.snails[0]);
@@ -51,9 +51,10 @@ describe('Food Chain rounds', () => {
     });
   });
   it('scores 100 for a perfect level 1 round and levels up after two clears', () => {
-    expect(fcPoints({ level: 0, placed: 30, total: 30, end: 'cleared' })).toBe(100);
-    expect(fcPoints({ level: 0, placed: 15, total: 30, end: 'no-food' })).toBe(40);
-    const clear = { level: 0, placed: 30, total: 30, end: 'cleared' as const };
+    expect(QUEUE_LEN).toBe(24);
+    expect(fcPoints({ level: 0, placed: 24, total: 24, end: 'cleared' })).toBe(100);
+    expect(fcPoints({ level: 0, placed: 12, total: 24, end: 'no-food' })).toBe(40);
+    const clear = { level: 0, placed: 24, total: 24, end: 'cleared' as const };
     expect(currentFcLevel([clear, clear])).toBe(1);
     expect(currentFcLevel([clear, clear, { ...clear, placed: 10, end: 'timeout' }])).toBe(0);
   });
