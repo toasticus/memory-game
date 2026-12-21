@@ -62,5 +62,9 @@ describe('Food Chain rounds', () => {
     expect(currentFcLevel([clear, clear, { ...clear, placed: 10, end: 'timeout' }])).toBe(0);
     expect(currentFcLevel([clear, { ...clear, mistakes: 1 }])).toBe(1);
     expect(currentFcLevel([clear, { ...clear, mistakes: 2 }])).toBe(0);
+    // A level picked on the intro screen carries on from there.
+    expect(currentFcLevel([clear, { ...clear, level: 3 }])).toBe(3);
+    expect(currentFcLevel([{ ...clear, level: 3, placed: 5, end: 'mistakes', mistakes: 3 }])).toBe(2);
+    expect(currentFcLevel([{ ...clear, level: 2 }, { ...clear, level: 2 }])).toBe(3);
   });
 });

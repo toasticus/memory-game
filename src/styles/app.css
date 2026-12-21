@@ -385,3 +385,19 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .fc-reveal { width: min(80%, 300px); }
 .fc-reveal .fc-face { font-size: clamp(16px, 5vw, 24px); }
 @media (prefers-reduced-motion: reduce) { .fc-countdown { transition: none; } .fc-huh b, .fc-flash, .fc-in, .fc-out { animation-duration: .01s; } }
+.fc-intro { flex: 1; display: flex; flex-direction: column; gap: 16px; }
+.fc-rules { padding: 14px 18px; font-size: 17px; line-height: 1.35; }
+.fc-rules h2 { margin: 0 0 6px; font-family: var(--display); font-weight: 600; font-size: 24px; }
+.fc-rules p { margin: 6px 0; }
+.fc-rules ul { margin: 6px 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 3px; }
+.fc-rules li { font-size: 18px; }
+.fc-setting { display: flex; flex-direction: column; gap: 6px; }
+.fc-choices { display: flex; gap: 8px; }
+.fc-choices button {
+  position: relative; flex: 1; min-height: 46px; border: 1px solid var(--future); background: var(--card);
+  font-family: var(--display); font-size: 20px; font-weight: 600; font-variant-numeric: lining-nums;
+}
+.fc-choices button[aria-pressed="true"] { border: 1.5px solid var(--gold); background: rgba(var(--gold-rgb), .16); }
+.fc-earned { position: absolute; top: 5px; right: 6px; width: 6px; height: 6px; transform: rotate(45deg); background: var(--gold); }
+.fc-note { font-size: 15px; color: var(--muted); font-style: italic; }
+.fc-start { margin-top: auto; }

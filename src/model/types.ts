@@ -148,6 +148,8 @@ export interface FoodChainRoundStats {
   end: 'cleared' | 'mistakes' | 'no-food' | 'snail' | 'timeout';
   /** Mistakes made, including timeouts (2.0 on). */
   mistakes?: number;
+  /** Hide delay chosen on the intro screen; null = tiles never hide (2.1 on). */
+  hideMs?: number | null;
 }
 
 export interface Settings {

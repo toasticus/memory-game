@@ -4,18 +4,33 @@ import { ActivityHeader } from './Activity';
 import { Result } from './Result';
 import {
   COLS, EATS, EMOJI, FC_LEVELS, MAX_MISTAKES, MISTAKE_COST, NEEDS, QUEUE_LEN, ROWS, check, currentFcLevel, fcPoints,
-  makeFcPuzzle, neighbours, startBoard,
+  DEFAULT_HIDE_MS, HIDE_CHOICES, makeFcPuzzle, neighbours, startBoard,
   type Board, type FcPuzzle, type Spot, type Tile,
 } from '../logic/foodchain';
 import type { FoodChainRoundStats } from '../model/types';
+import * as sfx from '../logic/sfx';
 
 /**
- * Food Chain 2.0: tiles hide two seconds after landing (bottom-row tiles stay visible until covered).
- * Eaten tiles, and the tiles around a failed drop, show again for a moment. Three mistakes end the round.
+ * Food Chain 2.1: an intro screen picks the level and how soon tiles hide. Tiles hide after landing
+ * (bottom-row tiles stay visible until covered). Eaten tiles, and the tiles around a failed drop, show again
+ * for a moment. Three mistakes end the round. Eating, placing and mistakes have sounds.
  */
 
 const info = ACTIVITIES.find((a) => a.id === 'food-chain')!;
-const HIDE_MS = 2000;
+const HIDE_KEY = 'foodChain.hideMs';
+const EAT_SOUND: Record<Tile, (() => void) | null> = { duck: sfx.quack, fish: sfx.splash, bear: sfx.growl, snail: sfx.crunch, plant: null };
+
+function savedHide(): number | null {
+  try {
+    const v = localStorage.getItem(HIDE_KEY);
+    if (v === 'never') return null;
+    const n = Number(v);
+    return v && HIDE_CHOICES.includes(n) ? n : DEFAULT_HIDE_MS;
+  } catch { return DEFAULT_HIDE_MS; }
+}
+function saveHide(ms: number | null) {
+  try { localStorage.setItem(HIDE_KEY, ms === null ? 'never' : String(ms)); } catch { /* private mode */ }
+}
 const PEEK_MS = 1200;
 const HUH_MS = 1300;
 /** The end-of-round reveal spreads out from the last tile over about this long. */
@@ -25,12 +40,68 @@ export function FoodChain({ onExit }: { onExit: () => void }) {
   const app = useApp();
   const level = () => currentFcLevel(app.rounds.filter((r) => r.activity === 'food-chain' && r.foodChain)
     .sort((a, b) => a.startedAt - b.startedAt).map((r) => r.foodChain!));
-  const [game, setGame] = useState(() => newGame(level()));
-  return <Round key={game.id} level={game.level} puzzle={game.puzzle} startedAt={game.startedAt} onExit={onExit} onAgain={() => setGame(newGame(level()))} />;
+  const [game, setGame] = useState<ReturnType<typeof newGame> | null>(null);
+  if (!game) {
+    return <Intro earned={level()} onExit={onExit} onStart={(lv, hideMs) => {
+      sfx.unlockAudio();
+      saveHide(hideMs);
+      setGame(newGame(lv, hideMs));
+    }} />;
+  }
+  return <Round key={game.id} level={game.level} hideMs={game.hideMs} puzzle={game.puzzle} startedAt={game.startedAt} onExit={onExit}
+    onAgain={() => setGame(newGame(level(), game.hideMs))} />;
 }
 
-function newGame(level: number) {
-  return { id: Date.now(), level, puzzle: makeFcPuzzle(FC_LEVELS[level]), startedAt: Date.now() };
+function newGame(level: number, hideMs: number | null) {
+  return { id: Date.now(), level, hideMs, puzzle: makeFcPuzzle(FC_LEVELS[level]), startedAt: Date.now() };
+}
+
+const LEVEL_NOTES = ['No timer · no snails', '10 s per tile · no snails', '6 s per tile · 1 to 2 snails', '4 s per tile · 2 to 3 snails'];
+
+function Intro({ earned, onStart, onExit }: { earned: number; onStart: (level: number, hideMs: number | null) => void; onExit: () => void }) {
+  const [level, setLevel] = useState(earned);
+  const [hideMs, setHideMs] = useState<number | null>(savedHide);
+  return (
+    <div class="screen activity food-chain">
+      <ActivityHeader title={info.title} onExit={onExit} />
+      <div class="fc-intro fade-in-late">
+        <div class="deco fc-rules">
+          <h2>How to play</h2>
+          <p>Drop each tile into a column. Every animal must land next to something it eats: directly below it, or beside it.</p>
+          <ul>
+            <li>{EMOJI.bear} eats {EMOJI.duck} {EMOJI.fish} and needs <b>two</b></li>
+            <li>{EMOJI.duck} eats {EMOJI.fish} {EMOJI.plant} {EMOJI.snail}</li>
+            <li>{EMOJI.fish} and {EMOJI.snail} eat {EMOJI.plant}</li>
+            <li>{EMOJI.plant} goes anywhere, except above a {EMOJI.snail}</li>
+          </ul>
+          <p>Tiles hide after they land. Three mistakes end the round.</p>
+        </div>
+        <div class="fc-setting">
+          <span class="sc muted fc-small">level</span>
+          <div class="fc-choices" role="group" aria-label="Level">
+            {FC_LEVELS.map((_, k) => (
+              <button key={k} type="button" aria-pressed={level === k} onClick={() => setLevel(k)}>
+                {k + 1}{k === earned && <i class="fc-earned" aria-label="your level" />}
+              </button>
+            ))}
+          </div>
+          <span class="fc-note">{LEVEL_NOTES[level]}{level === earned ? ' · your level' : ''}</span>
+        </div>
+        <div class="fc-setting">
+          <span class="sc muted fc-small">hide tiles after</span>
+          <div class="fc-choices" role="group" aria-label="Hide tiles after">
+            {HIDE_CHOICES.map((ms) => (
+              <button key={String(ms)} type="button" aria-pressed={hideMs === ms} onClick={() => setHideMs(ms)}>
+                {ms === null ? 'Never' : `${ms / 1000} s`}
+              </button>
+            ))}
+          </div>
+          <span class="fc-note">{hideMs === null ? 'Tiles stay visible: practice the rules' : 'Counted from when each tile lands'}</span>
+        </div>
+        <button type="button" class="btn-ink btn-wide fc-start" onClick={() => onStart(level, hideMs)}>Start</button>
+      </div>
+    </div>
+  );
 }
 
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -51,8 +122,8 @@ type Phase =
 
 interface Feedback { text: string; sub?: string }
 
-function Round({ level, puzzle, startedAt, onExit, onAgain }: {
-  level: number; puzzle: FcPuzzle; startedAt: number; onExit: () => void; onAgain: () => void;
+function Round({ level, hideMs, puzzle, startedAt, onExit, onAgain }: {
+  level: number; hideMs: number | null; puzzle: FcPuzzle; startedAt: number; onExit: () => void; onAgain: () => void;
 }) {
   const app = useApp();
   const lvl = FC_LEVELS[level];
@@ -116,11 +187,12 @@ function Round({ level, puzzle, startedAt, onExit, onAgain }: {
   const placedOf = (b: Board) => b.reduce((n, col) => n + col.length, 0) - COLS;
 
   const finish = (end: End, from: Spot | null, finalBoard: Board, finalMistakes: number) => {
+    if (end === 'cleared') sfx.cleared();
     setPhase({ k: 'ending', end });
     setPeek(new Set());
     setRevealFrom(from ?? { c: (COLS - 1) / 2, r: (ROWS - 1) / 2 });
     later(REVEAL_MS + 900, () => {
-      const stats: FoodChainRoundStats = { level, placed: placedOf(finalBoard), total: QUEUE_LEN, end, mistakes: finalMistakes };
+      const stats: FoodChainRoundStats = { level, placed: placedOf(finalBoard), total: QUEUE_LEN, end, mistakes: finalMistakes, hideMs };
       const points = fcPoints(stats);
       const endedAt = Date.now();
       app.addRound({ activity: 'food-chain', day: app.day, startedAt, durationMs: endedAt - startedAt, input: 'typing', points, answers: [], foodChain: stats });
@@ -143,7 +215,8 @@ function Round({ level, puzzle, startedAt, onExit, onAgain }: {
     if (!timed || leftMs > 0) return;
     const m = mistakes + 1;
     setMistakes(m);
-    if (m >= MAX_MISTAKES) { setBusy(true); finish('mistakes', lastSpot.current, board, m); return; }
+    if (m >= MAX_MISTAKES) { sfx.gameOver(); setBusy(true); finish('mistakes', lastSpot.current, board, m); return; }
+    sfx.mistake();
     say({ text: "Time's up", sub: `Mistake ${m} of ${MAX_MISTAKES} · −${MISTAKE_COST} points` });
     advance(board, m);
   }, [timed, leftMs]);
@@ -161,8 +234,8 @@ function Round({ level, puzzle, startedAt, onExit, onAgain }: {
     setBoard(nextBoard);
     setActive(spot);
     lastSpot.current = spot;
-    // The new tile hides after two seconds; a bottom-row tile it covers hides with it.
-    later(HIDE_MS, () => hide(spot.r === 1 ? [keyOf(spot), keyOf({ c, r: 0 })] : [keyOf(spot)]));
+    // The new tile hides after the chosen delay; a bottom-row tile it covers hides with it.
+    if (hideMs !== null) later(hideMs, () => hide(spot.r === 1 ? [keyOf(spot), keyOf({ c, r: 0 })] : [keyOf(spot)]));
     await nextFrame();
     const el = cellEl(spot);
     const dist = ROWS - res.row;
@@ -175,6 +248,10 @@ function Round({ level, puzzle, startedAt, onExit, onAgain }: {
       { transform: 'translateY(0) scale(1, 1)' },
     ], { duration: 240, easing: 'ease-out' });
 
+    const m = res.ok ? mistakes : mistakes + 1;
+    if (!res.ok) (m >= MAX_MISTAKES ? sfx.gameOver : sfx.mistake)();
+    else if (current === 'plant') sfx.pop();
+
     if (!res.ok) {
       // Show what was really there: the tiles around it, or the snail below a plant.
       const shown = res.reason === 'snail'
@@ -182,7 +259,6 @@ function Round({ level, puzzle, startedAt, onExit, onAgain }: {
         : around;
       peekAt(shown.map(keyOf));
       setHuh(spot);
-      const m = mistakes + 1;
       setMistakes(m);
       setActive(null);
       if (m >= MAX_MISTAKES) {
@@ -207,6 +283,7 @@ function Round({ level, puzzle, startedAt, onExit, onAgain }: {
         { transform: 'translate(0, 0)' },
       ], { duration: 300, easing: 'ease-in-out' });
       await wait(reduced() ? 0 : 135);
+      EAT_SOUND[current]?.();
       play(cellEl(f), [
         { transform: 'translateX(0) rotate(0)' },
         { transform: 'translateX(-8%) rotate(-7deg)' },
@@ -300,7 +377,7 @@ function Round({ level, puzzle, startedAt, onExit, onAgain }: {
             ? <span class={phase.end === 'cleared' ? 'right' : 'wrong'}>{phase.end === 'cleared' ? 'Every tile placed' : 'Three mistakes'}</span>
             : fb
               ? <><span class="wrong">{fb.text}</span>{fb.sub && <span class="newfact">{fb.sub}</span>}</>
-              : <span class="newfact">Remember what lies under each diamond</span>}
+              : <span class="newfact">{hideMs === null ? 'Tiles stay visible this round' : 'Remember what lies under each diamond'}</span>}
         </div>
       </div>
     </div>

@@ -27,7 +27,7 @@ export const ACTIVITIES: ActivityInfo[] = [
   { id: 'facts', title: 'Facts to Name', ready: true, people: true, version: '1.0' },
   { id: 'reverse', title: 'Reverse Recall', ready: false, people: true, version: '1.0' },
   { id: 'hidden-sums', title: 'Hidden Numbers', ready: true, people: false, version: '1.0' },
-  { id: 'food-chain', title: 'Food Chain', ready: true, people: false, version: '2.0' },
+  { id: 'food-chain', title: 'Food Chain', ready: true, people: false, version: '2.1' },
 ];
 
 export const REGION_NAMES: Record<string, string> = { usa: 'USA', philippines: 'Philippines' };
