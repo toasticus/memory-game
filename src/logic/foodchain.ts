@@ -1,0 +1,187 @@
+import type { FoodChainRoundStats } from '../model/types';
+
+/**
+ * Food Chain: drop tiles from a queue into six columns. Every animal must land next to something it
+ * eats (directly below, or directly left or right at the same height). Bears need two such tiles.
+ * Plants land anywhere, except anywhere above a snail in the snail's own column.
+ * One rule-breaking drop ends the round. The first version hides nothing.
+ */
+
+export type Tile = 'bear' | 'duck' | 'fish' | 'plant' | 'snail';
+export const COLS = 6;
+export const ROWS = 6;
+/** The bottom row is preset, so the queue fills the other five rows. */
+export const QUEUE_LEN = COLS * (ROWS - 1);
+
+export const EMOJI: Record<Tile, string> = { bear: '🐻', duck: '🦆', fish: '🐟', plant: '🌿', snail: '🐌' };
+export const EATS: Record<Tile, Tile[]> = {
+  bear: ['duck', 'fish'], duck: ['fish', 'plant', 'snail'], fish: ['plant'], plant: [], snail: ['plant'],
+};
+/** How many neighbours an animal must be able to eat where it lands. */
+export const NEEDS: Record<Tile, number> = { bear: 2, duck: 1, fish: 1, plant: 0, snail: 1 };
+const COMMON: Tile[] = ['bear', 'duck', 'fish', 'plant'];
+
+/** Columns, each listed bottom first. */
+export type Board = Tile[][];
+export interface Spot { c: number; r: number }
+export type FailReason = 'no-food' | 'snail';
+export type Placement =
+  | { ok: true; row: number; food: Spot[] }
+  | { ok: false; row: number; reason: FailReason | 'full' };
+
+export function check(b: Board, c: number, t: Tile): Placement {
+  const col = b[c];
+  const row = col.length;
+  if (row >= ROWS) return { ok: false, row, reason: 'full' };
+  if (t === 'plant') return col.includes('snail') ? { ok: false, row, reason: 'snail' } : { ok: true, row, food: [] };
+  const around: Spot[] = [];
+  if (row > 0) around.push({ c, r: row - 1 });
+  for (const cc of [c - 1, c + 1]) if (cc >= 0 && cc < COLS && b[cc].length > row) around.push({ c: cc, r: row });
+  const food = around.filter((s) => EATS[t].includes(b[s.c][s.r]));
+  return food.length >= NEEDS[t] ? { ok: true, row, food } : { ok: false, row, reason: 'no-food' };
+}
+
+const legal = (b: Board, t: Tile) => b.map((_, c) => c).filter((c) => check(b, c, t).ok);
+const drop = (b: Board, c: number, t: Tile): Board => b.map((col, i) => (i === c ? [...col, t] : col));
+
+export interface FoodChainLevel {
+  /** Seconds to place each tile, or null for no limit. */
+  tileS: number | null;
+  snails: [number, number];
+  /** Turns where a legal-looking column leaves the rest of the queue unwinnable. */
+  minTraps: number;
+  mult: number;
+}
+
+export const FC_LEVELS: FoodChainLevel[] = [
+  { tileS: null, snails: [0, 0], minTraps: 2, mult: 1 },
+  { tileS: 10, snails: [0, 0], minTraps: 2, mult: 1.25 },
+  { tileS: 6, snails: [1, 2], minTraps: 3, mult: 1.7 },
+  { tileS: 4, snails: [2, 3], minTraps: 3, mult: 2.5 },
+];
+
+export interface FcPuzzle { base: Tile[]; queue: Tile[]; traps: number }
+
+/** Six fish and plants, at least one of each. */
+export function randomBase(rand = Math.random): Tile[] {
+  for (;;) {
+    const row: Tile[] = Array.from({ length: COLS }, () => (rand() < 0.5 ? 'fish' : 'plant'));
+    if (row.includes('fish') && row.includes('plant')) return row;
+  }
+}
+
+export const startBoard = (base: Tile[]): Board => base.map((t) => [t]);
+
+/** A queue built by playing a random legal game, so a winning order always exists. */
+export function randomQueue(base: Tile[], level: FoodChainLevel, rand = Math.random): Tile[] | null {
+  const [lo, hi] = level.snails;
+  const snails = lo + Math.floor(rand() * (hi - lo + 1));
+  let b = startBoard(base);
+  const q: Tile[] = [];
+  let snailsLeft = snails;
+  for (let i = 0; i < QUEUE_LEN; i++) {
+    const left = QUEUE_LEN - i;
+    let t: Tile | undefined;
+    if (snailsLeft > 0 && legal(b, 'snail').length && rand() < (2 * snailsLeft) / left) t = 'snail';
+    if (!t) {
+      const types = COMMON.filter((x) => legal(b, x).length);
+      if (!types.length) return null;
+      t = types[Math.floor(rand() * types.length)];
+    }
+    const cols = legal(b, t);
+    b = drop(b, cols[Math.floor(rand() * cols.length)], t);
+    q.push(t);
+    if (t === 'snail') snailsLeft--;
+  }
+  return snailsLeft === 0 ? q : null;
+}
+
+/** How many tile types could go in each column's next spot: what a simple player tries to keep high. */
+function flexibility(b: Board): number {
+  let n = 0;
+  for (let c = 0; c < COLS; c++) for (const t of COMMON) if (check(b, c, t).ok) n++;
+  return n;
+}
+
+/** The simple strategy: keep the most options open, prefer shorter columns. Doesn't read the queue. */
+export function simpleMove(b: Board, t: Tile): number | null {
+  let best: number | null = null, bestScore = -Infinity;
+  for (const c of legal(b, t)) {
+    const score = flexibility(drop(b, c, t)) - 0.3 * b[c].length;
+    if (score > bestScore) { bestScore = score; best = c; }
+  }
+  return best;
+}
+
+const key = (b: Board) => b.map((col) => col.map((t) => t[0]).join('')).join('|');
+
+/** Exact search with a node budget. Past the budget it answers "winnable", which can only undercount traps. */
+function makeSolver(queue: Tile[], budget: number) {
+  const memo = new Map<string, boolean>();
+  let nodes = 0;
+  const solve = (b: Board, i: number): boolean => {
+    if (i === queue.length) return true;
+    const k = i + ':' + key(b);
+    const hit = memo.get(k);
+    if (hit !== undefined) return hit;
+    if (++nodes > budget) return true;
+    let ok = false;
+    for (const c of legal(b, queue[i])) if (solve(drop(b, c, queue[i]), i + 1)) { ok = true; break; }
+    memo.set(k, ok);
+    return ok;
+  };
+  return solve;
+}
+
+/** Plays the simple strategy and counts the turns where some legal column would lose the round. */
+export function analyse(base: Tile[], queue: Tile[], budget = 60000): { simpleWins: boolean; traps: number } {
+  let b = startBoard(base);
+  for (const t of queue) {
+    const c = simpleMove(b, t);
+    if (c === null) return { simpleWins: false, traps: 0 };
+    b = drop(b, c, t);
+  }
+  const solve = makeSolver(queue, budget);
+  b = startBoard(base);
+  let traps = 0;
+  queue.forEach((t, i) => {
+    if (legal(b, t).some((c) => !solve(drop(b, c, t), i + 1))) traps++;
+    b = drop(b, simpleMove(b, t)!, t);
+  });
+  return { simpleWins: true, traps };
+}
+
+/** A round the simple strategy can win and that has enough traps; the best found if time runs short. */
+export function makeFcPuzzle(level: FoodChainLevel, rand = Math.random, tries = 300): FcPuzzle {
+  let best: FcPuzzle | null = null;
+  for (let k = 0; k < tries; k++) {
+    const base = randomBase(rand);
+    const queue = randomQueue(base, level, rand);
+    if (!queue) continue;
+    const a = analyse(base, queue);
+    if (!a.simpleWins) continue;
+    const p = { base, queue, traps: a.traps };
+    if (a.traps >= level.minTraps) return p;
+    if (!best || p.traps > best.traps) best = p;
+  }
+  if (best) return best;
+  throw new Error('Could not make a Food Chain round');
+}
+
+/** 80 for the share of tiles placed, 20 more for clearing the queue, times the level. A perfect level 1 is 100. */
+export function fcPoints(s: FoodChainRoundStats): number {
+  const base = (80 * s.placed) / s.total + (s.placed === s.total ? 20 : 0);
+  return Math.round(base * FC_LEVELS[s.level].mult);
+}
+
+/** Up a level after two cleared rounds in a row; down one after placing under half. */
+export function currentFcLevel(history: FoodChainRoundStats[]): number {
+  let level = 0, streak = 0;
+  for (const r of history) {
+    if (r.placed < r.total / 2) { level = Math.max(0, level - 1); streak = 0; }
+    else if (r.placed === r.total) {
+      if (++streak >= 2) { level = Math.min(FC_LEVELS.length - 1, level + 1); streak = 0; }
+    } else streak = 0;
+  }
+  return level;
+}

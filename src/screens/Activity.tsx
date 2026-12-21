@@ -8,6 +8,7 @@ import { Sprint } from './Sprint';
 import { Facts } from './Facts';
 import { Result } from './Result';
 import { HiddenNumbers } from './HiddenNumbers';
+import { FoodChain } from './FoodChain';
 import { shuffle } from '../logic/rng';
 
 type Phase =
@@ -20,7 +21,9 @@ type Phase =
 const SIZE: Record<string, number> = { sprint: 10, facts: 8 };
 
 export function ActivityScreen({ id, onExit }: { id: ActivityId; onExit: () => void }) {
-  return id === 'hidden-sums' ? <HiddenNumbers onExit={onExit} /> : <PeopleActivity id={id} onExit={onExit} />;
+  if (id === 'hidden-sums') return <HiddenNumbers onExit={onExit} />;
+  if (id === 'food-chain') return <FoodChain onExit={onExit} />;
+  return <PeopleActivity id={id} onExit={onExit} />;
 }
 
 /** The menu card turned activity header: back button, title, whole-activity timer. */

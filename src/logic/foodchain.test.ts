@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest';
+import { COLS, FC_LEVELS, QUEUE_LEN, analyse, check, currentFcLevel, fcPoints, makeFcPuzzle, simpleMove, startBoard, type Board } from './foodchain';
+import { seeded } from './rng';
+
+describe('Food Chain rules', () => {
+  const b: Board = [['plant'], ['fish', 'duck'], ['fish'], ['plant'], ['plant', 'snail'], ['fish']];
+  it('lets an animal eat below or beside, never diagonally', () => {
+    expect(check(b, 0, 'fish')).toEqual({ ok: true, row: 1, food: [{ c: 0, r: 0 }] });
+    expect(check(b, 2, 'duck').ok).toBe(true); // fish below
+    expect(check(b, 0, 'duck').ok).toBe(true); // plant below (diagonal duck ignored)
+    expect(check(b, 3, 'fish').ok).toBe(true);
+    expect(check(b, 5, 'fish')).toMatchObject({ ok: false, reason: 'no-food' });
+  });
+  it('needs two meals for a bear', () => {
+    expect(check(b, 2, 'bear').ok).toBe(true); // fish below + duck beside
+    expect(check(b, 5, 'bear')).toMatchObject({ ok: false, reason: 'no-food' }); // fish below, snail beside
+    const b2: Board = [['fish'], ['fish', 'duck'], ['fish', 'duck'], [], [], []];
+    expect(check(b2, 0, 'bear')).toMatchObject({ ok: true, food: [{ c: 0, r: 0 }, { c: 1, r: 1 }] });
+  });
+  it('keeps plants out of a column with a snail anywhere below', () => {
+    expect(check(b, 4, 'plant')).toMatchObject({ ok: false, reason: 'snail' });
+    expect(check(b, 3, 'plant').ok).toBe(true);
+  });
+  it('refuses a full column', () => {
+    const full: Board = [['plant', 'plant', 'plant', 'plant', 'plant', 'plant'], [], [], [], [], []];
+    expect(check(full, 0, 'plant')).toMatchObject({ ok: false, reason: 'full' });
+  });
+});
+
+describe('Food Chain rounds', () => {
+  it('makes winnable rounds with traps and the right snail count', () => {
+    const rand = seeded('food');
+    FC_LEVELS.forEach((lvl) => {
+      for (let k = 0; k < 4; k++) {
+        const t0 = performance.now();
+        const p = makeFcPuzzle(lvl, rand);
+        const ms = performance.now() - t0;
+        expect(ms).toBeLessThan(4000);
+        expect(p.base).toHaveLength(COLS);
+        expect(p.base).toContain('fish');
+        expect(p.base).toContain('plant');
+        expect(p.queue).toHaveLength(QUEUE_LEN);
+        const snails = p.queue.filter((t) => t === 'snail').length;
+        expect(snails).toBeGreaterThanOrEqual(lvl.snails[0]);
+        expect(snails).toBeLessThanOrEqual(lvl.snails[1]);
+        // The simple strategy wins it.
+        let board = startBoard(p.base);
+        for (const t of p.queue) { const c = simpleMove(board, t); expect(c).not.toBeNull(); board = board.map((col, i) => (i === c ? [...col, t] : col)); }
+        expect(analyse(p.base, p.queue).traps).toBe(p.traps);
+      }
+    });
+  });
+  it('scores 100 for a perfect level 1 round and levels up after two clears', () => {
+    expect(fcPoints({ level: 0, placed: 30, total: 30, end: 'cleared' })).toBe(100);
+    expect(fcPoints({ level: 0, placed: 15, total: 30, end: 'no-food' })).toBe(40);
+    const clear = { level: 0, placed: 30, total: 30, end: 'cleared' as const };
+    expect(currentFcLevel([clear, clear])).toBe(1);
+    expect(currentFcLevel([clear, clear, { ...clear, placed: 10, end: 'timeout' }])).toBe(0);
+  });
+});

@@ -308,3 +308,61 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 @media (prefers-reduced-motion: reduce) { .hn-countdown { transition: none; } }
 /* Checkerboard tiles that stay visible: plain ink on a quieter tile, so found (gold) digits still stand out. */
 .hn-cell.given { background: var(--slot); color: var(--ink); font-weight: 500; }
+
+/* Food Chain */
+.screen.food-chain { min-height: 100dvh; padding-bottom: max(18px, env(safe-area-inset-bottom)); }
+.fc-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.fc-queue { display: flex; align-items: center; gap: 18px; padding: 8px 16px; }
+.fc-now, .fc-next { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.fc-small { font-size: 13px; }
+.fc-emoji-big { font-size: 40px; line-height: 1.1; min-width: 48px; text-align: center; }
+.fc-emoji-small { font-size: 24px; line-height: 1.1; min-width: 32px; text-align: center; opacity: .8; }
+.fc-count { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: 16px; color: var(--muted); }
+.fc-count b { font-family: var(--display); font-size: 24px; font-weight: 600; color: var(--ink); }
+.fc-countdown { transition: width .1s linear; animation: none !important; }
+.fc-stage { width: min(100%, 400px); align-self: center; display: flex; flex-direction: column; }
+.fc-drops { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); aspect-ratio: 6 / 1; }
+.fc-drop {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0;
+  border: none; background: transparent; padding: 0; touch-action: manipulation;
+}
+.fc-drop .fc-ghost { font-size: clamp(20px, 6.4vw, 30px); line-height: 1; opacity: .38; transition: opacity .15s; }
+.fc-drop:hover:not(:disabled) .fc-ghost, .fc-drop:focus-visible .fc-ghost { opacity: .9; }
+.fc-drop:active:not(:disabled) { background: rgba(var(--gold-rgb), .14); }
+.fc-drop:disabled svg { opacity: .25; }
+.fc-board { position: relative; aspect-ratio: 1; border: 1px solid var(--gold); outline: 1px solid rgba(var(--gold-rgb), .45); outline-offset: 3px; background: var(--card); }
+.fc-slots { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(6, 1fr); grid-template-rows: repeat(6, 1fr); }
+.fc-slots i { border-right: 1px solid var(--rule-light); border-bottom: 1px solid var(--rule-light); }
+.fc-slots i:nth-child(6n) { border-right: none; }
+.fc-slots i:nth-last-child(-n + 6) { border-bottom: none; }
+.fc-tiles { position: absolute; inset: 0; }
+.fc-tile { position: absolute; width: calc(100% / 6); height: calc(100% / 6); display: flex; align-items: center; justify-content: center; z-index: 1; }
+.fc-tile > span:first-child {
+  width: 86%; height: 86%; display: flex; align-items: center; justify-content: center;
+  background: var(--paper); border: 1px solid rgba(var(--gold-rgb), .55); font-size: clamp(22px, 7.2vw, 34px); line-height: 1;
+}
+.fc-tile.preset > span:first-child { background: var(--slot); }
+.fc-tile.active { z-index: 3; }
+.fc-fb { min-height: 34px; }
+.fc-legend { margin-top: auto; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; font-size: 15px; color: var(--muted); border-top: 1px solid var(--rule-light); padding-top: 8px; }
+.fc-legend em { font-style: italic; }
+.fc-huh { position: absolute; inset: 0; pointer-events: none; }
+.fc-huh b {
+  position: absolute; font-family: var(--display); font-weight: 700; color: var(--ink); font-size: clamp(22px, 6.4vw, 30px); text-shadow: 0 0 3px var(--paper);
+  animation: fc-pop 1.3s ease-out both;
+}
+.fc-huh .q0 { left: -14%; top: -22%; animation-delay: 0s; }
+.fc-huh .q1 { left: 78%; top: -28%; animation-delay: .08s; font-size: clamp(26px, 7.6vw, 36px); }
+.fc-huh .q2 { left: 92%; top: 32%; animation-delay: .16s; }
+.fc-huh .q3 { left: -24%; top: 40%; animation-delay: .24s; font-size: clamp(18px, 5vw, 24px); }
+.fc-huh .q4 { left: 38%; top: -44%; animation-delay: .12s; }
+@keyframes fc-pop {
+  0% { opacity: 0; transform: scale(.2) translateY(30%); }
+  22% { opacity: 1; transform: scale(1.25) translateY(0); }
+  35% { transform: scale(1); }
+  80% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-40%); }
+}
+.fc-reveal { width: min(80%, 300px); }
+.fc-reveal .fc-tile > span:first-child { font-size: clamp(16px, 5vw, 24px); }
+@media (prefers-reduced-motion: reduce) { .fc-countdown { transition: none; } .fc-huh b { animation: none; } }
