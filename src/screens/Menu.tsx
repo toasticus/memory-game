@@ -73,7 +73,7 @@ export function Menu({ opening, onOpen, onNav }: {
             >
               <ActivityIcon id={a.id} />
               <span class="card-body">
-                <span class="card-title">{a.title}</span>
+                <span class="card-title">{a.title}{a.ready && <span class="card-ver"> {a.version}</span>}</span>
                 {!a.ready
                   ? <span class="card-note">Arrives in a later update</span>
                   : best

@@ -54,8 +54,13 @@ describe('Food Chain rounds', () => {
     expect(QUEUE_LEN).toBe(24);
     expect(fcPoints({ level: 0, placed: 24, total: 24, end: 'cleared' })).toBe(100);
     expect(fcPoints({ level: 0, placed: 12, total: 24, end: 'no-food' })).toBe(40);
+    expect(fcPoints({ level: 0, placed: 24, total: 24, end: 'cleared', mistakes: 2 })).toBe(50);
+    expect(fcPoints({ level: 0, placed: 8, total: 24, end: 'mistakes', mistakes: 3 })).toBe(0);
+    expect(fcPoints({ level: 2, placed: 24, total: 24, end: 'cleared', mistakes: 1 })).toBe(128);
     const clear = { level: 0, placed: 24, total: 24, end: 'cleared' as const };
     expect(currentFcLevel([clear, clear])).toBe(1);
     expect(currentFcLevel([clear, clear, { ...clear, placed: 10, end: 'timeout' }])).toBe(0);
+    expect(currentFcLevel([clear, { ...clear, mistakes: 1 }])).toBe(1);
+    expect(currentFcLevel([clear, { ...clear, mistakes: 2 }])).toBe(0);
   });
 });
