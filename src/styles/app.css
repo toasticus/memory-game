@@ -426,3 +426,8 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .fc-cur .fc-emoji-big, .fc-next .fc-emoji-small { filter: drop-shadow(0 0 .8px #fff) drop-shadow(0 0 .8px #fff) drop-shadow(0 0 .8px #fff); }
 .fc-cur[class*=" t-"] .muted, .fc-next[class*=" t-"] .muted, .fc-cur[class*=" t-"] .fc-except { color: var(--ink); opacity: .7; }
 .fc-cur[class*=" t-"] .fc-eats { border-left-color: rgba(27, 35, 51, .25); }
+/* Hidden Numbers 2.0: study bar turns ink for the last 10 seconds, when the Hide button gives way to a countdown. */
+.hn-study.last { border-color: var(--ink); }
+.hn-study.last > div { background: var(--ink); }
+.hn-last { margin: 0; min-height: 52px; display: flex; align-items: center; justify-content: center; font-family: var(--display); font-size: 24px; font-weight: 600; color: var(--muted); }
+.hidden-numbers .fc-status { min-height: 28px; }

@@ -125,15 +125,19 @@ export interface RoundResult {
   foodChain?: FoodChainRoundStats;
 }
 
-/** One target in a Hidden Numbers round. */
-export interface CallResult { target: number; total: number; found: number; wrong: number }
-
+/** A Hidden Numbers 2.0 round. Rounds saved by 1.x have a different shape (level, calls) and no `n`. */
 export interface HiddenRoundStats {
-  level: number;
-  /** Seconds of study time left unused when the grid was hidden. */
-  unusedS: number;
-  memorizeS: number;
-  calls: CallResult[];
+  /** Grid size, n × n. */
+  n: number;
+  target: number;
+  total: number;
+  found: number;
+  mistakes: number;
+  /** Early-hide bonus earned (0, 10 or 20); only counts with no mistakes. */
+  bonus: number;
+  /** Seconds studied before the grid hid. */
+  studiedS: number;
+  end: 'all' | 'done' | 'mistakes';
 }
 
 /** One Food Chain round. */

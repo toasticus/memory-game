@@ -394,7 +394,7 @@ function Round({ level, hideMs, puzzle, startedAt, onExit, onAgain }: {
   );
 }
 
-function Miss({ used }: { used: boolean }) {
+export function Miss({ used }: { used: boolean }) {
   return used
     ? <svg class="fc-miss used" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.5" fill="var(--ink)" /><path d="M8 8L16 16M16 8L8 16" stroke="var(--card)" stroke-width="2.4" stroke-linecap="round" /></svg>
     : <svg class="fc-miss" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="var(--gold)" stroke-width="1.5" /></svg>;

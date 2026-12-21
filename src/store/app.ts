@@ -26,7 +26,7 @@ export const ACTIVITIES: ActivityInfo[] = [
   { id: 'sprint', title: 'Face to Name Sprint', ready: true, people: true, version: '1.0' },
   { id: 'facts', title: 'Facts to Name', ready: true, people: true, version: '1.0' },
   { id: 'reverse', title: 'Reverse Recall', ready: false, people: true, version: '1.0' },
-  { id: 'hidden-sums', title: 'Hidden Numbers', ready: true, people: false, version: '1.0' },
+  { id: 'hidden-sums', title: 'Hidden Numbers', ready: true, people: false, version: '2.0' },
   { id: 'food-chain', title: 'Food Chain', ready: true, people: false, version: '2.3' },
 ];
 
