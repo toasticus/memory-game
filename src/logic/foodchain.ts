@@ -13,7 +13,7 @@ export const ROWS = 6;
 /** The bottom row is preset and the queue fills the four rows above it; the top row stays spare. */
 export const QUEUE_LEN = COLS * (ROWS - 2);
 /** The queue never deals the same tile more than this many times in a row. */
-export const MAX_RUN = 3;
+export const MAX_RUN = 2;
 
 export const EMOJI: Record<Tile, string> = { bear: '🐻', duck: '🦆', fish: '🐟', plant: '🌿', snail: '🐌' };
 export const EATS: Record<Tile, Tile[]> = {
