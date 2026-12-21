@@ -52,26 +52,6 @@ function noiseSource(c: AudioContext, t: number, dur: number): AudioBufferSource
   return s;
 }
 
-/** A duck's quack: a nasal sawtooth falling in pitch through a narrow formant. */
-export function quack() {
-  const c = audio(); if (!c) return;
-  const t = c.currentTime + 0.005;
-  const out = env(c, t, 1.6, 0.012, 0.12, 0.09);
-  const formant = c.createBiquadFilter();
-  formant.type = 'bandpass'; formant.frequency.setValueAtTime(1300, t); formant.frequency.linearRampToValueAtTime(900, t + 0.16); formant.Q.value = 3.5;
-  const body = c.createBiquadFilter();
-  body.type = 'lowpass'; body.frequency.value = 2600;
-  formant.connect(body); body.connect(out);
-  for (const detune of [0, 14]) {
-    const o = c.createOscillator();
-    o.type = 'sawtooth';
-    o.frequency.setValueAtTime(560, t); o.frequency.exponentialRampToValueAtTime(380, t + 0.16);
-    o.detune.value = detune;
-    o.connect(formant);
-    o.start(t); o.stop(t + 0.24);
-  }
-}
-
 /** A small, quick water splash: a falling burst of filtered noise and a bubble. */
 export function splash() {
   const c = audio(); if (!c) return;
@@ -174,3 +154,97 @@ export function cleared() {
   const t = c.currentTime + 0.01;
   [3, 7, 10, 15].forEach((st, i) => piano(c, t + i * 0.09, NOTE(st), 0.5, i === 3 ? 1.1 : 0.5));
 }
+
+/** The last three seconds of the tile timer: a dry clock tick each second, and a quieter, lower "tock" between. */
+export function tick(tock = false) {
+  const c = audio(); if (!c) return;
+  const t = c.currentTime + 0.005;
+  const out = env(c, t, tock ? 0.3 : 0.5, 0.001, 0.025);
+  const hp = c.createBiquadFilter(); hp.type = 'bandpass'; hp.frequency.value = tock ? 3300 : 4200; hp.Q.value = 2;
+  noiseSource(c, t, 0.04).connect(hp); hp.connect(out);
+}
+
+/** Irregular low glottal pulses (vocal fry): ~fryHz with jittered spacing and loudness. */
+function fryBuffer(c: AudioContext, seconds: number, fryHz: number, jitter: number): AudioBuffer {
+  const sr = c.sampleRate, buf = c.createBuffer(1, Math.ceil(seconds * sr), sr), d = buf.getChannelData(0);
+  let i = 0;
+  while (i < d.length) {
+    const amp = 1 - jitter * 0.6 * Math.random();
+    // A sharp spike rings the formant filters like a glottal click.
+    const pulseLen = Math.floor(sr * 0.0012);
+    for (let k = 0; k < pulseLen && i + k < d.length; k++) d[i + k] += amp * (1 - k / pulseLen) * 1.6;
+    i += Math.floor((sr / fryHz) * (1 + jitter * (Math.random() * 2 - 1)));
+  }
+  return buf;
+}
+
+interface QuackOpts {
+  /** Voiced part's pitch, start to end (Hz). */
+  f0: [number, number];
+  voiced: number; fry: number;
+  fryHz: number; jitter: number; fryGain: number;
+  /** Loudness of the closing "ck" (0 = none). */
+  k: number;
+  /** Breathy rasp mixed through the whole quack. */
+  rasp: number;
+  /** How far the pitch sags as the voice hands over to the fry (1 = level). */
+  sag?: number;
+  /** How long the fry fades in under the voice (s). */
+  overlap?: number;
+}
+
+/** The duck's quack (Zack's pick, 2.2): a level nasal "wa" into a light vocal-fry crackle and a soft "ck". */
+const DUCK: QuackOpts = { f0: [440, 435], voiced: 0.15, fry: 0.1, fryHz: 78, jitter: 0.25, fryGain: 1.7, k: 0.35, rasp: 0, sag: 1 };
+
+/** One quack: a nasal "wa" whose end drops into vocal fry, optionally closed with a "ck". */
+function quackWith(o: QuackOpts) {
+  const c = audio(); if (!c) return;
+  const t = c.currentTime + 0.005, end = t + o.voiced + o.fry;
+  const out = c.createGain(); out.gain.value = 0.5; out.connect(master!);
+  const formIn = c.createGain();
+  const glide = 0.09;
+  for (const [from, to, q, g] of [[300, 850, 5, 1], [650, 1250, 6, 0.8], [2500, 2700, 8, 0.45]] as const) {
+    const f = c.createBiquadFilter();
+    f.type = 'bandpass'; f.Q.value = q;
+    f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + glide);
+    f.frequency.setValueAtTime(to, t + o.voiced); f.frequency.linearRampToValueAtTime(to * (o.sag === 1 ? 1 : 0.85), end);
+    const fg = c.createGain(); fg.gain.value = g * 3;
+    formIn.connect(f); f.connect(fg); fg.connect(out);
+  }
+  // Voiced part: sawtooth with a reedy flutter, fading as the fry takes over.
+  const vg = c.createGain();
+  vg.gain.setValueAtTime(0.0001, t); vg.gain.exponentialRampToValueAtTime(1, t + 0.015);
+  vg.gain.setValueAtTime(1, t + o.voiced - 0.03); vg.gain.exponentialRampToValueAtTime(0.0001, t + o.voiced + 0.03);
+  vg.connect(formIn);
+  const src = c.createOscillator(); src.type = 'sawtooth';
+  src.frequency.setValueAtTime(o.f0[0], t); src.frequency.exponentialRampToValueAtTime(o.f0[1], t + o.voiced);
+  src.frequency.exponentialRampToValueAtTime(o.f0[1] * (o.sag ?? 0.6), t + o.voiced + 0.04);
+  const lfo = c.createOscillator(); lfo.frequency.value = 22;
+  const ld = c.createGain(); ld.gain.value = 16; lfo.connect(ld); ld.connect(src.frequency);
+  src.connect(vg); src.start(t); src.stop(t + o.voiced + 0.06); lfo.start(t); lfo.stop(t + o.voiced + 0.06);
+  // Vocal fry tail.
+  const ov = o.overlap ?? 0.07;
+  const fs = c.createBufferSource(); fs.buffer = fryBuffer(c, o.fry + ov, o.fryHz, o.jitter);
+  const fg = c.createGain();
+  fg.gain.setValueAtTime(0, t + o.voiced - ov); fg.gain.linearRampToValueAtTime(o.fryGain, t + o.voiced - 0.02);
+  fg.gain.setValueAtTime(o.fryGain, end - 0.02); fg.gain.exponentialRampToValueAtTime(0.0001, end + (o.k ? 0.005 : 0.012));
+  fs.connect(fg); fg.connect(formIn); fs.start(t + o.voiced - ov);
+  // Breathy rasp through the formants.
+  if (o.rasp) {
+    const r = noiseSource(c, t, o.voiced + o.fry);
+    const rg = c.createGain();
+    rg.gain.setValueAtTime(0.0001, t); rg.gain.exponentialRampToValueAtTime(o.rasp, t + 0.03);
+    rg.gain.setValueAtTime(o.rasp, end - 0.02); rg.gain.exponentialRampToValueAtTime(0.0001, end);
+    r.connect(rg); rg.connect(formIn);
+  }
+  // The closing "ck": a tiny burst just after the voice stops.
+  if (o.k) {
+    const kt = end + 0.012;
+    const kb = c.createBiquadFilter(); kb.type = 'bandpass'; kb.frequency.value = 2300; kb.Q.value = 1.5;
+    const kg = env(c, kt, o.k, 0.002, 0.03);
+    noiseSource(c, kt, 0.05).connect(kb); kb.connect(kg);
+  }
+}
+
+/** A duck eats: one quack. */
+export function quack() { quackWith(DUCK); }

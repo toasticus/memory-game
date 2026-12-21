@@ -11,9 +11,9 @@ import type { FoodChainRoundStats } from '../model/types';
 import * as sfx from '../logic/sfx';
 
 /**
- * Food Chain 2.1: an intro screen picks the level and how soon tiles hide. Tiles hide after landing
+ * Food Chain 2.2: an intro screen picks the level and how soon tiles hide. Tiles hide after landing
  * (bottom-row tiles stay visible until covered). Eaten tiles, and the tiles around a failed drop, show again
- * for a moment. Three mistakes end the round. Eating, placing and mistakes have sounds.
+ * for a moment. Three mistakes end the round. Eating, placing, mistakes and the last three seconds have sounds.
  */
 
 const info = ACTIVITIES.find((a) => a.id === 'food-chain')!;
@@ -209,6 +209,18 @@ function Round({ level, hideMs, puzzle, startedAt, onExit, onAgain }: {
     setNow(Date.now());
     setBusy(false);
   };
+
+  // The last three seconds tick: a tick on each whole second and a quieter tock on each half (3, 2.5 … 0.5 s left).
+  const lastTick = useRef<number | null>(null);
+  useEffect(() => { lastTick.current = null; }, [tileStart]);
+  useEffect(() => {
+    if (!timed || leftMs <= 0 || leftMs > 3000) return;
+    const half = Math.ceil(leftMs / 500); // 6 at 3.0 s … 1 at 0.5 s
+    if (lastTick.current === null || half < lastTick.current) {
+      lastTick.current = half;
+      sfx.tick(half % 2 === 1);
+    }
+  }, [timed, leftMs]);
 
   // Running out of time is a mistake; that tile is skipped.
   useEffect(() => {
