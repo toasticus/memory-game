@@ -11,6 +11,8 @@ import type { FoodChainRoundStats } from '../model/types';
 import * as sfx from '../logic/sfx';
 
 /**
+ * Food Chain 2.4: a falling snail leaves a pink trail over the empty cells it passes, and the queue never deals
+ * three of a kind in a row.
  * Food Chain 2.2: an intro screen picks the level and how soon tiles hide. Tiles hide after landing
  * (bottom-row tiles stay visible until covered). Eaten tiles, and the tiles around a failed drop, show again
  * for a moment. Three mistakes end the round. Eating, placing, mistakes and the last three seconds have sounds.
@@ -235,6 +237,22 @@ function Round({ level, hideMs, puzzle, startedAt, onExit, onAgain }: {
 
   const cellEl = (s: Spot) => boardRef.current?.querySelector(`[data-pos="${keyOf(s)}"]`) ?? null;
 
+  // A falling snail leaves a pink trail: each empty cell it passes (where plants are now banned) flashes pink
+  // as the snail reaches it, then fades over two seconds.
+  const trailPink = (c: number, row: number, fallMs: number) => {
+    const slots = boardRef.current?.querySelectorAll<HTMLElement>('.fc-slots i');
+    if (!slots) return;
+    const pink = getComputedStyle(boardRef.current!).getPropertyValue('--t-snail').trim() || '#F1C6D3';
+    const dist = ROWS - row;
+    for (let r = row + 1; r < ROWS; r++) {
+      // The snail's top edge reaches the top of cell r when it has fallen (ROWS - 1 - r) of its dist cells.
+      const at = fallMs * timeForProgress((ROWS - 1 - r) / dist);
+      slots[(ROWS - 1 - r) * COLS + c]?.animate(
+        [{ backgroundColor: pink }, { backgroundColor: 'transparent' }],
+        { duration: SNAIL_TRAIL_MS, delay: at, easing: 'cubic-bezier(.4,0,.6,1)' });
+    }
+  };
+
   const dropInto = async (c: number) => {
     if (busy || phase.k !== 'play' || current === undefined) return;
     const res = check(board, c, current);
@@ -251,8 +269,10 @@ function Round({ level, hideMs, puzzle, startedAt, onExit, onAgain }: {
     await nextFrame();
     const el = cellEl(spot);
     const dist = ROWS - res.row;
+    const fallMs = 110 + 55 * dist;
+    if (current === 'snail') trailPink(c, res.row, fallMs);
     await play(el, [{ transform: `translateY(${-dist * 100}%)` }, { transform: 'translateY(0)' }],
-      { duration: 110 + 55 * dist, easing: 'cubic-bezier(.5,0,1,.5)' });
+      { duration: fallMs, easing: FALL_EASE });
     await play(el, [
       { transform: 'translateY(0) scale(1, 1)' },
       { transform: 'translateY(0) scale(1.1, .86)', offset: 0.28 },
@@ -457,6 +477,17 @@ function BoardView({ board, hidden, peek, flash, huh = null, active = null, reve
       )}
     </div>
   );
+}
+
+const FALL_EASE = 'cubic-bezier(.5,0,1,.5)';
+const SNAIL_TRAIL_MS = 2000;
+
+/** The share of the fall's time at which FALL_EASE has covered the given share of the distance. */
+function timeForProgress(y: number): number {
+  const b = (s: number, p1: number, p2: number) => 3 * (1 - s) * (1 - s) * s * p1 + 3 * (1 - s) * s * s * p2 + s * s * s;
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (b(m, 0, 0.5) < y) lo = m; else hi = m; }
+  return b(lo, 0.5, 1);
 }
 
 function describe(board: Board, veiled: (s: Spot) => boolean): string {
