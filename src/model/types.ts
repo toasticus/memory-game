@@ -141,8 +141,13 @@ export interface FoodChainRoundStats {
   level: number;
   placed: number;
   total: number;
-  /** cleared, an animal with nothing to eat, a plant above a snail, or the tile timer ran out. */
-  end: 'cleared' | 'no-food' | 'snail' | 'timeout';
+  /**
+   * 'cleared' = reached the end of the queue; 'mistakes' = the third mistake (2.0 on).
+   * Version 1 rounds ended on the first mistake: 'no-food', 'snail' or 'timeout'.
+   */
+  end: 'cleared' | 'mistakes' | 'no-food' | 'snail' | 'timeout';
+  /** Mistakes made, including timeouts (2.0 on). */
+  mistakes?: number;
 }
 
 export interface Settings {

@@ -36,11 +36,17 @@ export function check(b: Board, c: number, t: Tile): Placement {
   const row = col.length;
   if (row >= ROWS) return { ok: false, row, reason: 'full' };
   if (t === 'plant') return col.includes('snail') ? { ok: false, row, reason: 'snail' } : { ok: true, row, food: [] };
-  const around: Spot[] = [];
-  if (row > 0) around.push({ c, r: row - 1 });
-  for (const cc of [c - 1, c + 1]) if (cc >= 0 && cc < COLS && b[cc].length > row) around.push({ c: cc, r: row });
-  const food = around.filter((s) => EATS[t].includes(b[s.c][s.r]));
+  const food = neighbours(b, c).filter((s) => EATS[t].includes(b[s.c][s.r]));
   return food.length >= NEEDS[t] ? { ok: true, row, food } : { ok: false, row, reason: 'no-food' };
+}
+
+/** The tiles a drop at column c would touch: below, then left and right at the same height. */
+export function neighbours(b: Board, c: number): Spot[] {
+  const row = b[c].length;
+  const out: Spot[] = [];
+  if (row > 0) out.push({ c, r: row - 1 });
+  for (const cc of [c - 1, c + 1]) if (cc >= 0 && cc < COLS && b[cc].length > row) out.push({ c: cc, r: row });
+  return out;
 }
 
 const legal = (b: Board, t: Tile) => b.map((_, c) => c).filter((c) => check(b, c, t).ok);
@@ -174,18 +180,26 @@ export function makeFcPuzzle(level: FoodChainLevel, rand = Math.random, tries = 
   throw new Error('Could not make a Food Chain round');
 }
 
-/** 80 for the share of tiles placed, 20 more for clearing the queue, times the level. A perfect level 1 is 100. */
+/** The third mistake ends the round. */
+export const MAX_MISTAKES = 3;
+export const MISTAKE_COST = 25;
+
+/**
+ * 80 for the share of tiles placed, 20 more for reaching the end of the queue, minus 25 per mistake
+ * (never below zero), times the level. A perfect level 1 round is 100.
+ */
 export function fcPoints(s: FoodChainRoundStats): number {
-  const base = (80 * s.placed) / s.total + (s.placed === s.total ? 20 : 0);
-  return Math.round(base * FC_LEVELS[s.level].mult);
+  const mistakes = s.mistakes ?? 0;
+  const base = (80 * s.placed) / s.total + (s.end === 'cleared' ? 20 : 0) - MISTAKE_COST * mistakes;
+  return Math.round(Math.max(0, base) * FC_LEVELS[s.level].mult);
 }
 
-/** Up a level after two cleared rounds in a row; down one after placing under half. */
+/** Up a level after two clean rounds in a row (queue finished, at most one mistake); down one after placing under half. */
 export function currentFcLevel(history: FoodChainRoundStats[]): number {
   let level = 0, streak = 0;
   for (const r of history) {
     if (r.placed < r.total / 2) { level = Math.max(0, level - 1); streak = 0; }
-    else if (r.placed === r.total) {
+    else if (r.end === 'cleared' && (r.mistakes ?? 0) <= 1) {
       if (++streak >= 2) { level = Math.min(FC_LEVELS.length - 1, level + 1); streak = 0; }
     } else streak = 0;
   }

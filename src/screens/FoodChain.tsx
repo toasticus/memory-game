@@ -3,19 +3,23 @@ import { ACTIVITIES, useApp } from '../store/app';
 import { ActivityHeader } from './Activity';
 import { Result } from './Result';
 import {
-  COLS, EATS, EMOJI, FC_LEVELS, NEEDS, QUEUE_LEN, ROWS, check, currentFcLevel, fcPoints, makeFcPuzzle, startBoard,
-  type Board, type FailReason, type FcPuzzle, type Spot, type Tile,
+  COLS, EATS, EMOJI, FC_LEVELS, MAX_MISTAKES, MISTAKE_COST, NEEDS, QUEUE_LEN, ROWS, check, currentFcLevel, fcPoints,
+  makeFcPuzzle, neighbours, startBoard,
+  type Board, type FcPuzzle, type Spot, type Tile,
 } from '../logic/foodchain';
 import type { FoodChainRoundStats } from '../model/types';
 
-const info = ACTIVITIES.find((a) => a.id === 'food-chain')!;
+/**
+ * Food Chain 2.0: tiles hide two seconds after landing (bottom-row tiles stay visible until covered).
+ * Eaten tiles, and the tiles around a failed drop, show again for a moment. Three mistakes end the round.
+ */
 
-const END_TEXT: Record<FoodChainRoundStats['end'], string> = {
-  cleared: 'Every tile placed',
-  'no-food': 'Nothing to eat there',
-  snail: 'No plants above a snail',
-  timeout: "Time's up",
-};
+const info = ACTIVITIES.find((a) => a.id === 'food-chain')!;
+const HIDE_MS = 2000;
+const PEEK_MS = 1200;
+const HUH_MS = 1300;
+/** The end-of-round reveal spreads out from the last tile over about this long. */
+const REVEAL_MS = 1500;
 
 export function FoodChain({ onExit }: { onExit: () => void }) {
   const app = useApp();
@@ -32,31 +36,48 @@ function newGame(level: number) {
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+const keyOf = (s: Spot) => `${s.c}-${s.r}`;
 
 function play(el: Element | null, frames: Keyframe[], opts: KeyframeAnimationOptions): Promise<unknown> {
   if (!el || reduced() || typeof (el as HTMLElement).animate !== 'function') return Promise.resolve();
   return (el as HTMLElement).animate(frames, opts).finished.catch(() => undefined);
 }
 
+type End = 'cleared' | 'mistakes';
 type Phase =
   | { k: 'play' }
-  | { k: 'ending'; end: FoodChainRoundStats['end'] }
+  | { k: 'ending'; end: End }
   | { k: 'result'; stats: FoodChainRoundStats; points: number; endedAt: number };
+
+interface Feedback { text: string; sub?: string }
 
 function Round({ level, puzzle, startedAt, onExit, onAgain }: {
   level: number; puzzle: FcPuzzle; startedAt: number; onExit: () => void; onAgain: () => void;
 }) {
   const app = useApp();
   const lvl = FC_LEVELS[level];
+  const snails = lvl.snails[1] > 0;
   const [board, setBoard] = useState<Board>(() => startBoard(puzzle.base));
   const [idx, setIdx] = useState(0);
+  const [mistakes, setMistakes] = useState(0);
   const [busy, setBusy] = useState(false);
   const [phase, setPhase] = useState<Phase>({ k: 'play' });
-  const [confused, setConfused] = useState<Spot | null>(null);
+  const [huh, setHuh] = useState<Spot | null>(null);
   const [active, setActive] = useState<Spot | null>(null);
+  const [hidden, setHidden] = useState<Set<string>>(new Set());
+  const [peek, setPeek] = useState<Set<string>>(new Set());
+  const [flash, setFlash] = useState<Record<string, number>>({});
+  const [revealFrom, setRevealFrom] = useState<Spot | null>(null);
+  const [fb, setFb] = useState<Feedback | null>(null);
   const [tileStart, setTileStart] = useState(Date.now());
   const [now, setNow] = useState(Date.now());
   const boardRef = useRef<HTMLDivElement>(null);
+  const hiddenRef = useRef(hidden);
+  hiddenRef.current = hidden;
+  const lastSpot = useRef<Spot | null>(null);
+  const timers = useRef<number[]>([]);
+  const later = (ms: number, fn: () => void) => { timers.current.push(window.setTimeout(fn, ms)); };
+  useEffect(() => () => timers.current.forEach((t) => clearTimeout(t)), []);
 
   const current = puzzle.queue[idx] as Tile | undefined;
   const next = puzzle.queue[idx + 1] as Tile | undefined;
@@ -69,20 +90,65 @@ function Round({ level, puzzle, startedAt, onExit, onAgain }: {
     return () => clearInterval(t);
   }, [timed]);
 
-  const finish = (end: FoodChainRoundStats['end'], placed: number) => {
+  const bump = (keys: string[]) => setFlash((f) => {
+    const n = { ...f };
+    keys.forEach((x) => { n[x] = (n[x] ?? 0) + 1; });
+    return n;
+  });
+  const hide = (keys: string[]) => {
+    setHidden((h) => new Set([...h, ...keys]));
+    bump(keys);
+  };
+  /** Show some hidden tiles for a moment, then flash them hidden again. */
+  const peekAt = (keys: string[]) => {
+    if (!keys.length) return;
+    setPeek((p) => new Set([...p, ...keys]));
+    later(PEEK_MS, () => {
+      setPeek((p) => { const n = new Set(p); keys.forEach((x) => n.delete(x)); return n; });
+      bump(keys.filter((x) => hiddenRef.current.has(x)));
+    });
+  };
+  const say = (f: Feedback, ms = 1800) => {
+    setFb(f);
+    later(ms, () => setFb((cur) => (cur === f ? null : cur)));
+  };
+
+  const placedOf = (b: Board) => b.reduce((n, col) => n + col.length, 0) - COLS;
+
+  const finish = (end: End, from: Spot | null, finalBoard: Board, finalMistakes: number) => {
     setPhase({ k: 'ending', end });
-    setTimeout(() => {
-      const stats: FoodChainRoundStats = { level, placed, total: QUEUE_LEN, end };
+    setPeek(new Set());
+    setRevealFrom(from ?? { c: (COLS - 1) / 2, r: (ROWS - 1) / 2 });
+    later(REVEAL_MS + 900, () => {
+      const stats: FoodChainRoundStats = { level, placed: placedOf(finalBoard), total: QUEUE_LEN, end, mistakes: finalMistakes };
       const points = fcPoints(stats);
       const endedAt = Date.now();
       app.addRound({ activity: 'food-chain', day: app.day, startedAt, durationMs: endedAt - startedAt, input: 'typing', points, answers: [], foodChain: stats });
       setPhase({ k: 'result', stats, points, endedAt });
-    }, end === 'cleared' ? 900 : 1500);
+    });
   };
 
-  useEffect(() => { if (timed && leftMs === 0) finish('timeout', idx); }, [timed, leftMs]);
+  /** Move on to the next tile, or end the round at the end of the queue. */
+  const advance = (b: Board, m: number) => {
+    const n = idx + 1;
+    setIdx(n);
+    if (n >= QUEUE_LEN) { finish('cleared', lastSpot.current, b, m); return; }
+    setTileStart(Date.now());
+    setNow(Date.now());
+    setBusy(false);
+  };
 
-  const cellEl = (s: Spot) => boardRef.current?.querySelector(`[data-pos="${s.c}-${s.r}"]`) ?? null;
+  // Running out of time is a mistake; that tile is skipped.
+  useEffect(() => {
+    if (!timed || leftMs > 0) return;
+    const m = mistakes + 1;
+    setMistakes(m);
+    if (m >= MAX_MISTAKES) { setBusy(true); finish('mistakes', lastSpot.current, board, m); return; }
+    say({ text: "Time's up", sub: `Mistake ${m} of ${MAX_MISTAKES} · −${MISTAKE_COST} points` });
+    advance(board, m);
+  }, [timed, leftMs]);
+
+  const cellEl = (s: Spot) => boardRef.current?.querySelector(`[data-pos="${keyOf(s)}"]`) ?? null;
 
   const dropInto = async (c: number) => {
     if (busy || phase.k !== 'play' || current === undefined) return;
@@ -90,8 +156,13 @@ function Round({ level, puzzle, startedAt, onExit, onAgain }: {
     if (!res.ok && res.reason === 'full') return;
     setBusy(true);
     const spot = { c, r: res.row };
-    setBoard((b) => b.map((col, i) => (i === c ? [...col, current] : col)));
+    const around = neighbours(board, c);
+    const nextBoard = board.map((col, i) => (i === c ? [...col, current] : col));
+    setBoard(nextBoard);
     setActive(spot);
+    lastSpot.current = spot;
+    // The new tile hides after two seconds; a bottom-row tile it covers hides with it.
+    later(HIDE_MS, () => hide(spot.r === 1 ? [keyOf(spot), keyOf({ c, r: 0 })] : [keyOf(spot)]));
     await nextFrame();
     const el = cellEl(spot);
     const dist = ROWS - res.row;
@@ -105,10 +176,29 @@ function Round({ level, puzzle, startedAt, onExit, onAgain }: {
     ], { duration: 240, easing: 'ease-out' });
 
     if (!res.ok) {
-      setConfused(spot);
-      finish(res.reason as FailReason, idx);
+      // Show what was really there: the tiles around it, or the snail below a plant.
+      const shown = res.reason === 'snail'
+        ? board[c].map((t, r) => (t === 'snail' ? { c, r } : null)).filter((s): s is Spot => s !== null)
+        : around;
+      peekAt(shown.map(keyOf));
+      setHuh(spot);
+      const m = mistakes + 1;
+      setMistakes(m);
+      setActive(null);
+      if (m >= MAX_MISTAKES) {
+        await wait(HUH_MS);
+        setHuh(null);
+        finish('mistakes', spot, nextBoard, m);
+        return;
+      }
+      say({ text: res.reason === 'snail' ? 'No plants above a snail' : 'Nothing to eat there', sub: `Mistake ${m} of ${MAX_MISTAKES} · −${MISTAKE_COST} points` }, 2200);
+      await wait(HUH_MS);
+      setHuh(null);
+      advance(nextBoard, m);
       return;
     }
+
+    peekAt(res.food.map(keyOf));
     for (const f of res.food) {
       const dx = f.c - c, dy = f.r === res.row ? 0 : 1;
       const lunge = play(el, [
@@ -128,115 +218,160 @@ function Round({ level, puzzle, startedAt, onExit, onAgain }: {
       await lunge;
     }
     setActive(null);
-    const placed = idx + 1;
-    setIdx(placed);
-    if (placed === QUEUE_LEN) { finish('cleared', placed); return; }
-    setTileStart(Date.now());
-    setNow(Date.now());
-    setBusy(false);
+    advance(nextBoard, mistakes);
   };
 
   const stopped = phase.k === 'result' ? phase.endedAt : undefined;
 
   if (phase.k === 'result') {
     const { stats } = phase;
+    const m = stats.mistakes ?? 0;
     return (
       <div class="screen activity food-chain">
         <ActivityHeader title={info.title} onExit={onExit} startedAt={startedAt} stopped={stopped} />
         <Result activity="food-chain" points={phase.points} answers={[]} onAgain={onAgain} onMenu={onExit}
           summary={`${stats.placed} of ${stats.total} tiles placed · level ${level + 1}`}>
-          {stats.end !== 'cleared' && <span class="muted" style={{ fontSize: '16px' }}>{END_TEXT[stats.end]}</span>}
-          <div class="fc-reveal"><BoardView board={board} confused={null} active={null} /></div>
+          <span class="muted" style={{ fontSize: '16px' }}>
+            {m === 0 ? 'No mistakes' : `${m} ${m === 1 ? 'mistake' : 'mistakes'}${stats.end === 'mistakes' ? ', round over' : ''}`}
+          </span>
+          <div class="fc-reveal"><BoardView board={board} hidden={new Set()} peek={new Set()} flash={{}} /></div>
         </Result>
       </div>
     );
   }
 
+  const canDrop = !busy && phase.k === 'play';
+  const foods = current ? EATS[current].filter((x) => snails || x !== 'snail') : [];
+
   return (
     <div class="screen activity food-chain">
       <ActivityHeader title={info.title} onExit={onExit} startedAt={startedAt} stopped={stopped} />
       <div class="fc-body">
-        <div class="deco fc-queue">
-          <div class="fc-now">
+        <div class="fc-boxes">
+          <div class="deco fc-cur">
             <span class="sc muted fc-small">now</span>
             <span class="fc-emoji-big" aria-label={current ? `Now: ${current}` : 'Done'}>{current ? EMOJI[current] : ''}</span>
+            {current && (
+              <span class="fc-eats">
+                {current === 'plant'
+                  ? <><span class="fc-foods" aria-label="goes anywhere">🌍</span>{snails && <span class="fc-except">except above {EMOJI.snail}</span>}</>
+                  : <>
+                      <span class="sc muted fc-small">eats</span>
+                      <span class="fc-foods">{foods.map((x) => EMOJI[x]).join(' ')}</span>
+                      {NEEDS[current] > 1 && <b class="fc-x2" aria-label={`needs ${NEEDS[current]}`}>{NEEDS[current]}×</b>}
+                    </>}
+              </span>
+            )}
           </div>
-          <div class="fc-next">
-            <span class="sc muted fc-small">next</span>
-            <span class="fc-emoji-small" aria-label={next ? `Next: ${next}` : 'Nothing next'}>{next ? EMOJI[next] : '·'}</span>
-          </div>
-          <div class="fc-count">
-            <span><b>{Math.min(idx + 1, QUEUE_LEN)}</b> of {QUEUE_LEN}</span>
-            <span class="sc muted fc-small">level {level + 1}</span>
+          <div class="deco fc-rest">
+            <div class="fc-next">
+              <span class="sc muted fc-small">next</span>
+              <span class="fc-emoji-small" aria-label={next ? `Next: ${next}` : 'Nothing next'}>{next ? EMOJI[next] : '·'}</span>
+            </div>
+            <div class="fc-count">
+              <span><b>{Math.min(idx + 1, QUEUE_LEN)}</b> of {QUEUE_LEN}</span>
+              <span class="sc muted fc-small">level {level + 1}</span>
+              <span class="fc-misses" role="img" aria-label={`${mistakes} of ${MAX_MISTAKES} mistakes`}>
+                {Array.from({ length: MAX_MISTAKES }, (_, k) => <Miss key={k} used={k < mistakes} />)}
+              </span>
+            </div>
           </div>
         </div>
         {lvl.tileS !== null && (
           <div class="meter" role="img" aria-label={`${Math.ceil(leftMs / 1000)} seconds for this tile`}>
-            <div class="fc-countdown" style={{ width: `${phase.k === 'play' ? (leftMs / (lvl.tileS * 1000)) * 100 : 0}%` }} />
+            <div class="fc-countdown" style={{ width: `${phase.k === 'play' && !busy ? (leftMs / (lvl.tileS * 1000)) * 100 : 0}%` }} />
           </div>
         )}
         <div class="fc-stage" ref={boardRef}>
           <div class="fc-drops" role="group" aria-label="Drop into a column">
             {board.map((col, c) => (
-              <button key={c} type="button" class="fc-drop" disabled={busy || phase.k !== 'play' || col.length >= ROWS}
+              <button key={c} type="button" class="fc-drop" disabled={!canDrop || col.length >= ROWS}
                 aria-label={`Drop into column ${c + 1}`} onClick={() => dropInto(c)}>
                 <span class="fc-ghost">{current && col.length < ROWS ? EMOJI[current] : ''}</span>
                 <svg width="12" height="8" viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1L6 6L11 1" fill="none" stroke="var(--gold)" stroke-width="1.3" /></svg>
               </button>
             ))}
           </div>
-          <BoardView board={board} confused={confused} active={active} />
+          <BoardView board={board} hidden={hidden} peek={peek} flash={flash} huh={huh} active={active} revealFrom={revealFrom}
+            onColumn={canDrop ? dropInto : undefined} />
         </div>
         <div class="feedback compact fc-fb" aria-live="polite">
           {phase.k === 'ending'
-            ? <span class={phase.end === 'cleared' ? 'right' : 'wrong'}>{END_TEXT[phase.end]}</span>
-            : <span class="newfact">Every animal must land next to something it eats</span>}
+            ? <span class={phase.end === 'cleared' ? 'right' : 'wrong'}>{phase.end === 'cleared' ? 'Every tile placed' : 'Three mistakes'}</span>
+            : fb
+              ? <><span class="wrong">{fb.text}</span>{fb.sub && <span class="newfact">{fb.sub}</span>}</>
+              : <span class="newfact">Remember what lies under each diamond</span>}
         </div>
-        <Legend snails={lvl.snails[1] > 0} />
       </div>
     </div>
   );
 }
 
-function BoardView({ board, confused, active }: { board: Board; confused: Spot | null; active: Spot | null }) {
+function Miss({ used }: { used: boolean }) {
+  return used
+    ? <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 2.5L11.5 11.5M11.5 2.5L2.5 11.5" stroke="var(--ink)" stroke-width="1.8" stroke-linecap="round" /></svg>
+    : <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="var(--future)" stroke-width="1.2" /></svg>;
+}
+
+/** The hidden-tile motif: a plain line diamond, pointed on all four sides. */
+function Diamond() {
+  return (
+    <svg class="fc-diamond" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 2.5L21.5 12L12 21.5L2.5 12Z" fill="none" stroke="var(--gold)" stroke-width="1.2" />
+      <path d="M12 8L16 12L12 16L8 12Z" fill="none" stroke="var(--gold)" stroke-width=".9" />
+    </svg>
+  );
+}
+
+function BoardView({ board, hidden, peek, flash, huh = null, active = null, revealFrom = null, onColumn }: {
+  board: Board; hidden: Set<string>; peek: Set<string>; flash: Record<string, number>;
+  huh?: Spot | null; active?: Spot | null; revealFrom?: Spot | null; onColumn?: (c: number) => void;
+}) {
   const tiles: { s: Spot; t: Tile }[] = [];
   board.forEach((col, c) => col.forEach((t, r) => tiles.push({ s: { c, r }, t })));
+  const far = revealFrom ? Math.max(...tiles.map(({ s }) => Math.hypot(s.c - revealFrom.c, s.r - revealFrom.r)), 1) : 1;
+  const isHidden = (k: string) => hidden.has(k) && !peek.has(k);
   return (
     <div class="fc-board">
       <div class="fc-slots" aria-hidden="true">
         {Array.from({ length: COLS * ROWS }, (_, i) => <i key={i} />)}
       </div>
-      <div class="fc-tiles" role="img" aria-label={describe(board)}>
-        {tiles.map(({ s, t }) => (
-          <div key={`${s.c}-${s.r}`} data-pos={`${s.c}-${s.r}`}
-            class={`fc-tile${s.r === 0 ? ' preset' : ''}${active && active.c === s.c && active.r === s.r ? ' active' : ''}`}
-            style={{ left: `${(s.c * 100) / COLS}%`, top: `${((ROWS - 1 - s.r) * 100) / ROWS}%` }}>
-            <span>{EMOJI[t]}</span>
-            {confused && confused.c === s.c && confused.r === s.r && (
-              <span class="fc-huh" aria-hidden="true">{[0, 1, 2, 3, 4].map((k) => <b key={k} class={`q${k}`}>?</b>)}</span>
-            )}
-          </div>
-        ))}
+      <div class="fc-tiles" role="img" aria-label={describe(board, (s) => !revealFrom && isHidden(keyOf(s)))}>
+        {tiles.map(({ s, t }) => {
+          const k = keyOf(s);
+          const unveil = !!revealFrom && hidden.has(k);
+          const veiled = !unveil && isHidden(k);
+          const delay = unveil ? `${Math.round((Math.hypot(s.c - revealFrom!.c, s.r - revealFrom!.r) / far) * (REVEAL_MS - 350))}ms` : undefined;
+          return (
+            <div key={k} data-pos={k}
+              class={`fc-tile${s.r === 0 ? ' preset' : ''}${active && keyOf(active) === k ? ' active' : ''}${veiled ? ' veiled' : ''}`}
+              style={{ left: `${(s.c * 100) / COLS}%`, top: `${((ROWS - 1 - s.r) * 100) / ROWS}%` }}>
+              <span class="fc-face">
+                {unveil
+                  ? <><span class="fc-out" style={{ animationDelay: delay }}><Diamond /></span><span class="fc-in" style={{ animationDelay: delay }}>{EMOJI[t]}</span></>
+                  : veiled ? <Diamond /> : EMOJI[t]}
+              </span>
+              {unveil
+                ? <span class="fc-flash" style={{ animationDelay: delay }} aria-hidden="true" />
+                : flash[k] ? <span key={`f${flash[k]}`} class="fc-flash" aria-hidden="true" /> : null}
+              {huh && keyOf(huh) === k && (
+                <span class="fc-huh" aria-hidden="true">{[0, 1, 2, 3, 4].map((q) => <b key={q} class={`q${q}`}>?</b>)}</span>
+              )}
+            </div>
+          );
+        })}
       </div>
+      {onColumn && (
+        <div class="fc-hit" aria-hidden="true">
+          {board.map((col, c) => (
+            <button key={c} type="button" tabIndex={-1} disabled={col.length >= ROWS} onClick={() => onColumn(c)} />
+          ))}
+        </div>
+      )}
     </div>
   );
 }
 
-function describe(board: Board): string {
-  return board.map((col, c) => `Column ${c + 1}: ${col.length ? col.join(', ') : 'empty'}`).join('. ');
-}
-
-function Legend({ snails }: { snails: boolean }) {
-  const rows: Tile[] = snails ? ['bear', 'duck', 'fish', 'snail'] : ['bear', 'duck', 'fish'];
-  return (
-    <div class="fc-legend">
-      {rows.map((t) => (
-        <span key={t}>
-          {EMOJI[t]} eats {EATS[t].filter((x) => snails || x !== 'snail').map((x) => EMOJI[x]).join(' ')}
-          {NEEDS[t] > 1 && <em> · needs {NEEDS[t]}</em>}
-        </span>
-      ))}
-      <span>{EMOJI.plant} goes anywhere{snails ? ', but never above a 🐌' : ''}</span>
-    </div>
-  );
+function describe(board: Board, veiled: (s: Spot) => boolean): string {
+  return board.map((col, c) => `Column ${c + 1}: ${col.length ? col.map((t, r) => (veiled({ c, r }) ? 'hidden' : t)).join(', ') : 'empty'}`).join('. ');
 }

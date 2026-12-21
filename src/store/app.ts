@@ -20,13 +20,14 @@ export interface AppApi {
 export const AppCtx = createContext<AppApi>(null as unknown as AppApi);
 export const useApp = () => useContext(AppCtx);
 
-export interface ActivityInfo { id: ActivityId; title: string; ready: boolean; people: boolean }
+/** version shows on the menu card; raise it with every update to that activity. */
+export interface ActivityInfo { id: ActivityId; title: string; ready: boolean; people: boolean; version: string }
 export const ACTIVITIES: ActivityInfo[] = [
-  { id: 'sprint', title: 'Face to Name Sprint', ready: true, people: true },
-  { id: 'facts', title: 'Facts to Name', ready: true, people: true },
-  { id: 'reverse', title: 'Reverse Recall', ready: false, people: true },
-  { id: 'hidden-sums', title: 'Hidden Numbers', ready: true, people: false },
-  { id: 'food-chain', title: 'Food Chain', ready: true, people: false },
+  { id: 'sprint', title: 'Face to Name Sprint', ready: true, people: true, version: '1.0' },
+  { id: 'facts', title: 'Facts to Name', ready: true, people: true, version: '1.0' },
+  { id: 'reverse', title: 'Reverse Recall', ready: false, people: true, version: '1.0' },
+  { id: 'hidden-sums', title: 'Hidden Numbers', ready: true, people: false, version: '1.0' },
+  { id: 'food-chain', title: 'Food Chain', ready: true, people: false, version: '2.0' },
 ];
 
 export const REGION_NAMES: Record<string, string> = { usa: 'USA', philippines: 'Philippines' };
