@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { Check } from '../components/icons';
+import { UnlockNotice } from '../components/rewards';
 import { weekKey } from '../logic/day';
 import { labelFor } from '../logic/scoring';
 import { ACTIVITIES, useApp } from '../store/app';
@@ -46,6 +47,7 @@ export function Result({ activity, points, answers, recap, summary, children, on
           <button type="button" class="btn-line" onClick={() => openDailyStats(activity)}>Daily stats</button>
         </div>
       </div>
+      <UnlockNotice delayMs={1200} />
     </div>
   );
 }

@@ -1,14 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { loadBank, type Bank } from './data/bank';
 import { loadAll, saveRound, saveSettings, savePeople } from './store/db';
 import { AppCtx, type AppApi } from './store/app';
 import { dayKey } from './logic/day';
 import { lifetimePoints, retireDue, summarizeDays } from './logic/schedule';
-import { applyTheme } from './logic/themes';
+import { BEFORE_NOTICES, applyTheme, unlockedRewards, type Reward } from './logic/themes';
 import type { ActivityId, Person, RoundResult, Settings } from './model/types';
 import { Menu, type Page } from './screens/Menu';
 import { ActivityScreen } from './screens/Activity';
 import { Rewards } from './screens/Rewards';
+import { PreviewBar, UnlockNotice } from './components/rewards';
 import { Stats } from './screens/Stats';
 import { Placeholder } from './screens/Placeholder';
 
@@ -29,6 +30,7 @@ export function App() {
   const [view, setView] = useState<View>({ k: 'page', page: 'menu' });
   const [opening, setOpening] = useState<{ id: ActivityId; dy: number } | null>(null);
   const [leaving, setLeaving] = useState(false);
+  const [preview, setPreview] = useState<Reward | null>(null);
   const [enterKey, setEnterKey] = useState(0);
   const timers = useRef<number[]>([]);
 
@@ -36,13 +38,24 @@ export function App() {
     Promise.all([loadBank(), loadAll()]).then(([b, data]) => {
       const retired = retireDue(b, data.people, dayKey());
       if (retired.length) savePeople(retired);
-      setBank(b); setPeople(data.people); setRounds(data.rounds); setSettingsState(data.settings);
-      applyTheme(data.settings.scheme, data.settings.pattern);
+      setBank(b); setPeople(data.people); setRounds(data.rounds);
+      let s = data.settings;
+      if (!s.announcedRewards) {
+        // First start with unlock notices: older rewards already earned don't need one, newly added ones do.
+        s = { ...s, announcedRewards: unlockedRewards(lifetimePoints(summarizeDays(data.rounds))).map((r) => r.id).filter((id) => BEFORE_NOTICES.includes(id)) };
+        saveSettings(s);
+      }
+      setSettingsState(s);
     }).catch((e) => setError(String(e?.message ?? e)));
     // Keep the day current if the app stays open past 4 AM.
     const t = setInterval(() => setDay(dayKey()), 60_000);
     return () => { clearInterval(t); timers.current.forEach(clearTimeout); };
   }, []);
+
+  useLayoutEffect(() => {
+    if (!settings) return;
+    applyTheme(preview?.kind === 'scheme' ? preview.id : settings.scheme, preview?.kind === 'pattern' ? preview.id : settings.pattern);
+  }, [settings?.scheme, settings?.pattern, preview]);
 
   const days = useMemo(() => summarizeDays(rounds), [rounds]);
   if (error) return <div class="app"><div class="screen"><p>Something went wrong loading the app: {error}</p></div></div>;
@@ -66,8 +79,8 @@ export function App() {
       const next = { ...settings, ...s };
       setSettingsState(next);
       saveSettings(next);
-      applyTheme(next.scheme, next.pattern);
     },
+    preview, setPreview,
     openDailyStats(id) { leaveTo({ k: 'page', page: 'stats', statsFor: id }); },
   };
 
@@ -75,6 +88,7 @@ export function App() {
 
   const open = (id: ActivityId, cardTop: number) => {
     if (opening) return;
+    setPreview(null);
     setOpening({ id, dy: HEADER_TOP - cardTop });
     later(600, () => { window.scrollTo(0, 0); setView({ k: 'activity', id }); setOpening(null); });
   };
@@ -88,7 +102,7 @@ export function App() {
 
   return (
     <AppCtx.Provider value={api}>
-      <div class="app">
+      <div class={`app${preview ? ' previewing' : ''}`}>
         {view.k === 'activity'
           ? <div class={leaving ? 'fading-out' : ''}><ActivityScreen id={view.id} onExit={exit} /></div>
           : view.page === 'menu'
@@ -98,6 +112,8 @@ export function App() {
               : view.page === 'stats'
                 ? <div key={`s${enterKey}`} class="fade-in"><Stats activity={view.statsFor} onNav={goPage} /></div>
                 : <div key={`p${enterKey}`} class="fade-in"><Placeholder onNav={goPage} /></div>}
+        {view.k === 'page' && !opening && <UnlockNotice />}
+        {preview && <PreviewBar key={preview.id} reward={preview} onEnd={() => setPreview(null)} />}
       </div>
     </AppCtx.Provider>
   );

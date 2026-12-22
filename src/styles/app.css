@@ -167,16 +167,41 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 
 /* Rewards */
 .rewards h2 { margin: 0; font-size: 17px; font-weight: 500; border-bottom: 1px solid var(--rule); padding-bottom: 4px; }
-.reward-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.reward { padding: 8px; border: 1px solid var(--future); background: var(--card); display: flex; flex-direction: column; gap: 6px; text-align: left; }
-.reward[aria-pressed="true"] { border: 1.5px solid var(--gold); }
-.reward .swatch { display: flex; height: 34px; border: 1px solid var(--future); }
-.reward .swatch span { flex: 1; }
-.reward .pattern { height: 44px; border: 1px solid var(--future); background-color: var(--paper); }
-.reward.locked .swatch, .reward.locked .pattern { opacity: .55; }
-.reward-name { font-family: var(--display); font-size: 18px; font-weight: 600; line-height: 1.1; }
-.reward-state { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--muted); }
-.reward-state.on { color: var(--gold-dark); }
+.reward-rows { display: flex; flex-direction: column; gap: 8px; }
+.reward-row { width: 100%; padding: 8px 14px 8px 8px; border: 1px solid var(--future); background: var(--card); display: flex; align-items: center; gap: 14px; text-align: left; }
+.reward-row[aria-checked="true"], .reward-row.trying { border: 1.5px solid var(--gold); }
+.reward-row .swatch, .reward-row .pattern { flex: none; width: 104px; height: 52px; display: flex; border: 1px solid var(--future); background-color: var(--paper); }
+.reward-row .swatch span { flex: 1; }
+.reward-row.locked .swatch, .reward-row.locked .pattern { opacity: .7; }
+.reward-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.reward-name { font-family: var(--display); font-size: 21px; font-weight: 600; line-height: 1.1; }
+.reward-points { font-size: 15px; color: var(--muted); font-variant-numeric: lining-nums; }
+.reward-row.trying .reward-points { color: var(--gold-dark); }
+.reward-box { flex: none; width: 26px; height: 26px; border: 1.5px solid var(--gold); display: flex; align-items: center; justify-content: center; }
+.reward-box.on { background: var(--ink); border-color: var(--ink); }
+.reward-row.locked .reward-box { border-color: var(--future); }
+
+/* Trying on a locked reward */
+.app.previewing { padding-bottom: 66px; }
+.preview-bar {
+  position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); z-index: 15; width: 100%; max-width: 460px; min-height: 66px;
+  padding: 8px 14px 8px 18px; display: flex; align-items: center; gap: 12px; background: var(--ink); color: var(--on-ink); border-top: 3px double var(--gold);
+}
+.preview-bar .what { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.preview-bar .what b { font-family: var(--display); font-size: 20px; font-weight: 600; line-height: 1.1; }
+.preview-bar .what .sc { font-size: 14px; }
+.preview-bar .left { font-size: 18px; font-variant-numeric: lining-nums tabular-nums; }
+.preview-bar button { min-height: 44px; padding: 0 16px; border: 1px solid currentColor; background: transparent; font-size: 16px; }
+
+/* "Unlocked!" notice */
+.unlock-backdrop { align-items: center; padding: 22px; animation: fade-in .35s ease both; }
+.unlock { width: 100%; max-width: 360px; padding: 26px 22px 22px; background: var(--paper); display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+.unlock h2 { margin: 0; font-family: var(--display); font-size: 38px; font-weight: 600; line-height: 1; color: var(--gold-dark); }
+.unlock p { margin: 0; font-size: 17px; text-wrap: balance; }
+.unlock .unlock-name { font-family: var(--display); font-size: 25px; font-weight: 600; line-height: 1.1; }
+.unlock .sample { width: 100%; height: 92px; display: flex; border: 1px solid var(--gold); background-color: var(--paper); }
+.unlock .sample span { flex: 1; }
+.unlock button { width: 100%; }
 
 /* Transitions: menu → activity lifts the card into the header; leaving fades everything out, then the menu in. */
 .fade-in { animation: fade-in .35s ease both; }
@@ -188,7 +213,7 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .lift .fade-away { opacity: 0; transition: opacity .3s ease; }
 
 @media (prefers-reduced-motion: reduce) {
-  .fade-in, .fade-in-late, .meter > div, .check-draw path { animation: none; }
+  .fade-in, .fade-in-late, .unlock-backdrop, .meter > div, .check-draw path { animation: none; }
   .check-draw path { stroke-dashoffset: 0; }
   .fading-out, .menu-leaving .fade-away, .lift, .lift .fade-away, .progress > div { transition: none; }
 }
@@ -474,7 +499,7 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 @media (prefers-reduced-motion: reduce) { .hp-turn { transition: none; } }
 
 /* Stats: daily scoreboard */
-.stats h1 .card-ver { vertical-align: middle; }
+.stats h1 .card-ver, .rewards h1 .card-ver { vertical-align: middle; }
 .st-icons { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
 .st-icons button { min-height: 60px; padding: 0; display: flex; align-items: center; justify-content: center; border: 1px solid var(--future); background: var(--card); }
 .st-icons button[aria-pressed="true"] { border: 1.5px solid var(--gold); background: rgba(var(--gold-rgb), .16); }

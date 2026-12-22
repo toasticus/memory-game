@@ -3,6 +3,7 @@ import { useContext } from 'preact/hooks';
 import type { Bank } from '../data/bank';
 import type { ActivityId, Person, RoundResult, Settings } from '../model/types';
 import type { DaySummary } from '../logic/schedule';
+import type { Reward } from '../logic/themes';
 
 export interface AppApi {
   bank: Bank;
@@ -15,6 +16,10 @@ export interface AppApi {
   upsertPeople(ps: Person[]): void;
   addRound(r: RoundResult): void;
   setSettings(s: Partial<Settings>): void;
+  /** The locked reward being tried on, if any. */
+  preview: Reward | null;
+  /** Try a locked reward on the whole app for a few seconds; null ends the preview. */
+  setPreview(r: Reward | null): void;
   /** Leave the current activity for its daily scoreboard on the Stats page. */
   openDailyStats(id: ActivityId): void;
 }
@@ -35,5 +40,8 @@ export const ACTIVITIES: ActivityInfo[] = [
 
 /** Shown beside the Stats page's title; raise it with every update to Stats. */
 export const STATS_VERSION = '1.0';
+
+/** Shown beside the Rewards page's title; raise it with every update to Rewards. */
+export const REWARDS_VERSION = '1.1';
 
 export const REGION_NAMES: Record<string, string> = { usa: 'USA', philippines: 'Philippines' };
