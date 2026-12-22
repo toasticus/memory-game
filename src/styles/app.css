@@ -484,10 +484,21 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .st-runs { margin: 0; padding: 0; list-style: none; }
 .st-runs li { padding: 9px 2px; border-bottom: 1px solid var(--rule-light); }
 .st-run { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 12px; align-items: baseline; font-variant-numeric: lining-nums tabular-nums; }
-.st-points { font-family: var(--display); font-size: 22px; font-weight: 600; line-height: 1.15; }
+.st-points { white-space: nowrap; font-family: var(--display); font-size: 22px; font-weight: 600; line-height: 1.15; }
 .st-points small { font-size: 16px; }
 .st-best .st-points { font-size: 32px; }
-.st-time { justify-self: end; display: flex; align-items: center; gap: 5px; font-size: 19px; }
+.st-side { justify-self: end; align-self: center; display: flex; align-items: center; gap: 10px; }
+.st-misses { display: flex; gap: 3px; }
+.st-misses .fc-miss { width: 15px; height: 15px; animation: none; }
+.st-time { display: flex; align-items: center; gap: 5px; font-size: 19px; }
 .st-details, .st-at { font-size: 15px; color: var(--muted); }
+.st-details { white-space: nowrap; }
 .st-at { justify-self: end; white-space: nowrap; }
 .st-empty { margin: 14px 0; font-size: 17px; font-style: italic; }
+@media (max-width: 370px) {
+  .st-best .st-points { font-size: 27px; }
+  .st-details, .st-at { font-size: 14px; }
+  .st-side { gap: 7px; }
+  .st-misses { gap: 2px; }
+  .st-misses .fc-miss { width: 13px; height: 13px; }
+}

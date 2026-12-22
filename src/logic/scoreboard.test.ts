@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dailyBoard, runDetails } from './scoreboard';
+import { dailyBoard, runDetails, runMistakes } from './scoreboard';
 import type { ActivityId, Answer, RoundResult } from '../model/types';
 
 const run = (startedAt: number, points: number, more: Partial<RoundResult> = {}): RoundResult => ({
@@ -30,23 +30,34 @@ describe('daily board', () => {
   });
 });
 
-const text = (r: RoundResult) => runDetails(r).replaceAll('\u00a0', ' ');
-
 describe('run details', () => {
   it('describes each game', () => {
-    expect(text(run(1, 1, { foodChain: { level: 1, placed: 28, total: 30, end: 'cleared', mistakes: 2, hideMs: 2000 } })))
-      .toBe('28 of 30 tiles · 2 mistakes · level 2 · 2 s hide');
-    expect(text(run(1, 1, { pipes: { level: 0, placed: 24, total: 24, end: 'cleared', mistakes: 0, hideMs: null, rotate: false } })))
-      .toBe('24 of 24 pieces · no mistakes · easy · no hiding');
-    expect(text(run(1, 1, { hidden: { n: 4, bonus: 0, studiedS: 60, calls: [
+    expect(runDetails(run(1, 1, { foodChain: { level: 1, placed: 28, total: 30, end: 'cleared', mistakes: 2, hideMs: 2000 } })))
+      .toBe('28 of 30 tiles · level 2');
+    expect(runDetails(run(1, 1, { pipes: { level: 0, placed: 24, total: 24, end: 'cleared', mistakes: 0, hideMs: null, rotate: false } })))
+      .toBe('24 of 24 pieces · easy');
+    expect(runDetails(run(1, 1, { hidden: { n: 4, bonus: 0, studiedS: 60, calls: [
       { target: 12, total: 3, found: 3, mistakes: 0, end: 'all' }, { target: 15, total: 4, found: 2, mistakes: 1, end: 'done' }] } })))
-      .toBe('5 of 7 lines · 1 mistake · 4×4 · second call');
+      .toBe('5 of 7 lines · 4×4 · second call');
     const answers = [answer({ lastNameBonus: true, cluesUsed: 1 }), answer({ correct: false, cluesUsed: 4 })];
-    expect(text(run(1, 1, { activity: 'sprint', answers }))).toBe('1 of 2 named · 1 last name');
-    expect(text(run(1, 1, { activity: 'facts', answers }))).toBe('1 of 2 named · 2.5 clues each · 1 last name');
+    expect(runDetails(run(1, 1, { activity: 'sprint', answers }))).toBe('1 of 2 named · 1 last name');
+    expect(runDetails(run(1, 1, { activity: 'facts', answers }))).toBe('1 of 2 named · 2.5 clues · 1 last name');
   });
   it('copes with rounds saved by older versions', () => {
-    expect(text(run(1, 1, { hidden: { level: 1, unusedS: 3 } as never }))).toBe('');
-    expect(text(run(1, 1, { foodChain: { level: 0, placed: 9, total: 30, end: 'no-food' } }))).toBe('9 of 30 tiles · level 1');
+    expect(runDetails(run(1, 1, { hidden: { level: 1, unusedS: 3 } as never }))).toBe('');
+    expect(runDetails(run(1, 1, { foodChain: { level: 0, placed: 9, total: 30, end: 'no-food' } }))).toBe('9 of 30 tiles · level 1');
+  });
+});
+
+describe('run mistakes', () => {
+  it('gives one count per set of three allowed', () => {
+    expect(runMistakes(run(1, 1, { foodChain: { level: 1, placed: 28, total: 30, end: 'cleared', mistakes: 2 } }))).toEqual([2]);
+    expect(runMistakes(run(1, 1, { hidden: { n: 4, bonus: 0, studiedS: 60, calls: [
+      { target: 12, total: 3, found: 3, mistakes: 0, end: 'all' }, { target: 15, total: 4, found: 2, mistakes: 3, end: 'mistakes' }] } }))).toEqual([0, 3]);
+  });
+  it('is empty when a game has no mistake limit or an old round did not record it', () => {
+    expect(runMistakes(run(1, 1, { activity: 'sprint', answers: [answer({ correct: false })] }))).toEqual([]);
+    expect(runMistakes(run(1, 1, { foodChain: { level: 0, placed: 9, total: 30, end: 'no-food' } }))).toEqual([]);
+    expect(runMistakes(run(1, 1, { hidden: { level: 1, unusedS: 3 } as never }))).toEqual([]);
   });
 });

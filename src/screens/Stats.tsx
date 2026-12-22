@@ -2,9 +2,11 @@ import { useState } from 'preact/hooks';
 import { ActivityIcon, Ornament, Stopwatch } from '../components/icons';
 import { formatTime } from '../components/Timer';
 import { longDate } from '../logic/day';
-import { RECENT_RUNS, dailyBoard, runDetails } from '../logic/scoreboard';
+import { RECENT_RUNS, dailyBoard, runDetails, runMistakes } from '../logic/scoreboard';
 import type { ActivityId, RoundResult } from '../model/types';
 import { ACTIVITIES, STATS_VERSION, useApp } from '../store/app';
+import { MAX_MISTAKES } from '../logic/foodchain';
+import { Miss } from './FoodChain';
 import type { Page } from './Menu';
 import { Nav } from './Nav';
 
@@ -71,7 +73,14 @@ function Run({ r }: { r: RoundResult }) {
   return (
     <div class="st-run">
       <span class="st-points">{r.points} <small>points</small></span>
-      <span class="st-time"><Stopwatch /><span class="visually-hidden">Time </span>{formatTime(Math.floor(r.durationMs / 1000))}</span>
+      <span class="st-side">
+        {runMistakes(r).map((m, k) => (
+          <span key={k} class="st-misses" role="img" aria-label={`${m} of ${MAX_MISTAKES} mistakes`}>
+            {Array.from({ length: MAX_MISTAKES }, (_, i) => <Miss key={i} used={i < m} />)}
+          </span>
+        ))}
+        <span class="st-time"><Stopwatch /><span class="visually-hidden">Time </span>{formatTime(Math.floor(r.durationMs / 1000))}</span>
+      </span>
       <span class="st-details">{runDetails(r)}</span>
       <span class="st-at">{at}</span>
     </div>

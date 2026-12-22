@@ -21,7 +21,16 @@ export function dailyBoard(rounds: RoundResult[], activity: ActivityId, day: str
 }
 
 const count = (n: number, one: string, many = `${one}s`) => `${n === 0 ? 'no' : n} ${n === 1 ? one : many}`;
-const hides = (ms: number | null | undefined) => (ms === undefined ? null : ms === null ? 'no hiding' : `${ms / 1000} s hide`);
+
+/**
+ * Mistakes made, one number per set of three allowed: Hidden Numbers has a fresh set for its second call.
+ * Empty for games without a mistake limit, and for old rounds that didn't record mistakes.
+ */
+export function runMistakes(r: RoundResult): number[] {
+  if (r.hidden) return ((r.hidden as Partial<HiddenRoundStats>).calls ?? []).map((c) => c.mistakes);
+  const m = r.foodChain?.mistakes ?? r.pipes?.mistakes;
+  return m === undefined ? [] : [m];
+}
 
 /** The game-specific line under a run's score. Rounds saved by older versions may lack some parts. */
 export function runDetails(r: RoundResult): string {
@@ -30,25 +39,24 @@ export function runDetails(r: RoundResult): string {
     // Hidden Numbers 1.x saved a different shape, without the calls.
     const h = r.hidden as Partial<HiddenRoundStats>;
     if (h.calls) {
-      const sum = (f: 'found' | 'total' | 'mistakes') => h.calls!.reduce((s, c) => s + c[f], 0);
-      parts.push(`${sum('found')} of ${sum('total')} lines`, count(sum('mistakes'), 'mistake'), `${h.n}×${h.n}`,
+      const sum = (f: 'found' | 'total') => h.calls!.reduce((s, c) => s + c[f], 0);
+      parts.push(`${sum('found')} of ${sum('total')} lines`, `${h.n}×${h.n}`,
         h.calls.length > 1 ? 'second call' : null);
     }
   } else if (r.foodChain) {
     const f = r.foodChain;
-    parts.push(`${f.placed} of ${f.total} tiles`, f.mistakes === undefined ? null : count(f.mistakes, 'mistake'), `level ${f.level + 1}`, hides(f.hideMs));
+    parts.push(`${f.placed} of ${f.total} tiles`, `level ${f.level + 1}`);
   } else if (r.pipes) {
     const p = r.pipes;
-    parts.push(`${p.placed} of ${p.total} pieces`, count(p.mistakes, 'mistake'), PIPE_LEVELS[p.level]?.name.toLowerCase() ?? null, hides(p.hideMs));
+    parts.push(`${p.placed} of ${p.total} pieces`, PIPE_LEVELS[p.level]?.name.toLowerCase() ?? null);
   } else if (r.answers.length) {
     const right = r.answers.filter((a) => a.correct);
     parts.push(`${right.length} of ${r.answers.length} named`);
     if (r.activity === 'facts') {
       const clues = r.answers.reduce((s, a) => s + (a.cluesUsed ?? 1), 0) / r.answers.length;
-      parts.push(`${clues.toFixed(1)} clues each`);
+      parts.push(`${clues.toFixed(1)} clues`);
     }
     parts.push(count(right.filter((a) => a.lastNameBonus).length, 'last name'));
   }
-  // Spaces inside a part don't break, so a long line wraps between parts.
-  return parts.filter(Boolean).map((p) => p!.replaceAll(' ', '\u00a0')).join('\u00a0· ');
+  return parts.filter(Boolean).join(' · ');
 }
