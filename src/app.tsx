@@ -9,6 +9,7 @@ import type { ActivityId, Person, RoundResult, Settings } from './model/types';
 import { Menu, type Page } from './screens/Menu';
 import { ActivityScreen } from './screens/Activity';
 import { Rewards } from './screens/Rewards';
+import { Stats } from './screens/Stats';
 import { Placeholder } from './screens/Placeholder';
 
 const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -92,7 +93,9 @@ export function App() {
             ? <div key={`m${enterKey}`} class={enterKey ? 'fade-in' : ''}><Menu opening={opening} onOpen={open} onNav={goPage} /></div>
             : view.page === 'rewards'
               ? <div key={`r${enterKey}`} class="fade-in"><Rewards onNav={goPage} /></div>
-              : <div key={`p${enterKey}`} class="fade-in"><Placeholder page={view.page} onNav={goPage} /></div>}
+              : view.page === 'stats'
+                ? <div key={`s${enterKey}`} class="fade-in"><Stats onNav={goPage} /></div>
+                : <div key={`p${enterKey}`} class="fade-in"><Placeholder onNav={goPage} /></div>}
       </div>
     </AppCtx.Provider>
   );

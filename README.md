@@ -21,8 +21,9 @@ Every push to `main` builds and deploys to GitHub Pages (`.github/workflows/depl
 - Facts to Name (clues one at a time, the face as the last clue, fewer clues = more points)
 - Rewards: color schemes and background patterns unlocked by lifetime points
 - The menu-to-activity transition from the approved mock-ups
+- Stats: a daily scoreboard per activity, with the day's best run and the five latest runs
 
-People, Stats, Reverse Recall, Hidden Sums and the Party arrive in later phases.
+People, lifetime stats, Reverse Recall, Hidden Sums and the Party arrive in later phases.
 
 ## Content
 

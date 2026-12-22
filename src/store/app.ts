@@ -31,4 +31,7 @@ export const ACTIVITIES: ActivityInfo[] = [
   { id: 'hidden-pipes', title: 'Hidden Pipes', ready: true, people: false, version: '1.1' },
 ];
 
+/** Shown beside the Stats page's title; raise it with every update to Stats. */
+export const STATS_VERSION = '1.0';
+
 export const REGION_NAMES: Record<string, string> = { usa: 'USA', philippines: 'Philippines' };
