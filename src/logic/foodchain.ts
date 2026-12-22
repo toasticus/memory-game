@@ -64,8 +64,8 @@ export interface FoodChainLevel {
 export const FC_LEVELS: FoodChainLevel[] = [
   { tileS: null, snails: [0, 0], minTraps: 2, mult: 1 },
   { tileS: 10, snails: [0, 0], minTraps: 2, mult: 1.25 },
-  { tileS: 6, snails: [1, 2], minTraps: 3, mult: 1.7 },
-  { tileS: 4, snails: [2, 3], minTraps: 3, mult: 2.5 },
+  { tileS: 6, snails: [1, 1], minTraps: 3, mult: 1.7 },
+  { tileS: 4, snails: [2, 2], minTraps: 3, mult: 2.5 },
 ];
 
 export interface FcPuzzle { base: Tile[]; queue: Tile[]; traps: number }
@@ -82,6 +82,21 @@ export function randomBase(rand = Math.random): Tile[] {
 /** True when dealing t now would make a run longer than MAX_RUN. */
 const tooMany = (q: Tile[], t: Tile) => q.length >= MAX_RUN && q.slice(-MAX_RUN).every((x) => x === t);
 
+/** Fish and ducks dealt before the first bear, and in total before the second. */
+export const BEAR_PREY_NEEDED = [2, 3];
+
+/**
+ * Whether the queue may deal a bear next: the first two bears wait until enough fish and ducks have been dealt,
+ * and two bears in a row need at least two ducks among the three tiles before the pair.
+ */
+export function bearAllowed(q: Tile[]): boolean {
+  const bears = q.filter((t) => t === 'bear').length;
+  const prey = q.filter((t) => t === 'fish' || t === 'duck').length;
+  if (bears < BEAR_PREY_NEEDED.length && prey < BEAR_PREY_NEEDED[bears]) return false;
+  if (q[q.length - 1] === 'bear' && q.slice(-4, -1).filter((t) => t === 'duck').length < 2) return false;
+  return true;
+}
+
 export const startBoard = (base: Tile[]): Board => base.map((t) => [t]);
 
 /** A queue built by playing a random legal game, so a winning order always exists. */
@@ -94,9 +109,11 @@ export function randomQueue(base: Tile[], level: FoodChainLevel, rand = Math.ran
   for (let i = 0; i < QUEUE_LEN; i++) {
     const left = QUEUE_LEN - i;
     let t: Tile | undefined;
-    if (snailsLeft > 0 && !tooMany(q, 'snail') && legal(b, 'snail').length && rand() < (2 * snailsLeft) / left) t = 'snail';
+    // A second snail waits for a plant; bears wait for enough fish and ducks, and come in pairs only after ducks.
+    const snailOk = snailsLeft === snails || q.includes('plant');
+    if (snailsLeft > 0 && snailOk && !tooMany(q, 'snail') && legal(b, 'snail').length && rand() < (2 * snailsLeft) / left) t = 'snail';
     if (!t) {
-      const types = COMMON.filter((x) => !tooMany(q, x) && legal(b, x).length);
+      const types = COMMON.filter((x) => (x !== 'bear' || bearAllowed(q)) && !tooMany(q, x) && legal(b, x).length);
       if (!types.length) return null;
       t = types[Math.floor(rand() * types.length)];
     }
@@ -182,15 +199,17 @@ export function makeFcPuzzle(level: FoodChainLevel, rand = Math.random, tries = 
 
 /** The third mistake ends the round. */
 export const MAX_MISTAKES = 3;
+/** What each mistake costs a cleared round. */
 export const MISTAKE_COST = 25;
+/** A round lost to three mistakes earns up to this, for the share of tiles placed. */
+export const FAILED_MAX = 50;
 
 /**
- * 80 for the share of tiles placed, 20 more for reaching the end of the queue, minus 25 per mistake
- * (never below zero), times the level. A perfect level 1 round is 100.
+ * Clearing the queue scores 100, less 25 per mistake (100, 75, 50). A round that ends early scores 50 times the
+ * share of tiles placed, so nearly finishing is worth nearly as much as clearing with two mistakes. Times the level.
  */
 export function fcPoints(s: FoodChainRoundStats): number {
-  const mistakes = s.mistakes ?? 0;
-  const base = (80 * s.placed) / s.total + (s.end === 'cleared' ? 20 : 0) - MISTAKE_COST * mistakes;
+  const base = s.end === 'cleared' ? 100 - MISTAKE_COST * (s.mistakes ?? 0) : (FAILED_MAX * s.placed) / s.total;
   return Math.round(Math.max(0, base) * FC_LEVELS[s.level].mult);
 }
 
