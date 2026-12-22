@@ -24,6 +24,9 @@ export const FACE_LEVELS: FaceLevel[] = [
 /** From this level on, the six faces are also close in age. */
 const SIMILAR_AGES_FROM = 2;
 
+/** Rank from which a face is of another region or gender than the one asked for. */
+const UNLIKE = 2000;
+
 export const ROUND_SIZE = 10;
 export const CHOICES = 6;
 
@@ -56,8 +59,8 @@ export function pickPoints(level: number, a: { correct: boolean; ms: number; use
 export interface Choice { identityId: string; faceId: string }
 
 /**
- * The target and five others, shuffled. The others are people you've met, of the target's gender and region where
- * possible, active before retired. While you know too few people, faces you haven't met fill the grid.
+ * The target and five others, shuffled, all of the target's gender and region. The others are people you've met, active
+ * before retired. While you know too few people like the target, faces you haven't met fill the grid.
  */
 export function pickChoices(bank: Bank, people: Person[], target: Person, level: number, rand = Math.random): Choice[] {
   const t = bank.identity.get(target.identityId)!;
@@ -70,7 +73,7 @@ export function pickChoices(bank: Bank, people: Person[], target: Person, level:
     const i = bank.identity.get(identityId)!;
     // The jitter varies who appears; on the harder levels it's small enough to keep ages close.
     const age = level >= SIMILAR_AGES_FROM ? Math.abs(i.age - t.age) + rand() * 6 : rand() * 100;
-    return (i.gender === t.gender ? 0 : 4000) + (i.region === t.region ? 0 : 2000) + (retired ? 1000 : 0) + age;
+    return (i.gender === t.gender ? 0 : 4000) + (i.region === t.region ? 0 : UNLIKE) + (retired ? 1000 : 0) + age;
   };
   const best = (list: { c: Choice; rank: number }[]) => list.sort((a, b) => a.rank - b.rank).map((x) => x.c);
 
@@ -81,11 +84,16 @@ export function pickChoices(bank: Bank, people: Person[], target: Person, level:
       if (usable(c.identityId, c.faceId)) { out.push(c); faces.add(c.faceId); }
     }
   };
-  fill(best(people.map((p) => ({ c: { identityId: p.identityId, faceId: p.faceId }, rank: rank(p.identityId, p.status === 'retired') }))));
-  if (out.length < CHOICES) {
-    const met = new Set(people.map((p) => p.identityId));
-    fill(best(bank.raw.identities.filter((i) => !met.has(i.id))
-      .map((i) => ({ c: { identityId: i.id, faceId: i.faceId }, rank: rank(i.id, false) }))));
-  }
+  const known = people.map((p) => ({ c: { identityId: p.identityId, faceId: p.faceId }, rank: rank(p.identityId, p.status === 'retired') }));
+  const met = new Set(people.map((p) => p.identityId));
+  const strangers = bank.raw.identities.filter((i) => !met.has(i.id))
+    .map((i) => ({ c: { identityId: i.id, faceId: i.faceId }, rank: rank(i.id, false) }));
+  const alike = (x: { rank: number }) => x.rank < UNLIKE;
+  // Strangers from the same place come before people you know from elsewhere: one Egyptian face
+  // among five others would give away an Egyptian name.
+  fill(best(known.filter(alike)));
+  fill(best(strangers.filter(alike)));
+  fill(best(known));
+  fill(best(strangers));
   return shuffle(out, rand);
 }

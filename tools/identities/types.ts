@@ -22,7 +22,10 @@ export interface Ethnicity {
   /** Share of people of this ethnicity who get a name from ethnicNames instead of the cohort lists. */
   ethnicNameShare: number;
   ethnicNames?: Record<Gender, string[]>;
-  lastNames: string[];
+  /** Used evenly, or, given as [name, weight], as often as their weights say. */
+  lastNames: string[] | [string, number][];
+  /** Share of adult women who wear a headscarf. */
+  headscarfRate?: number;
 }
 
 export interface Job {
@@ -54,12 +57,19 @@ export interface RegionContent {
   ethnicities: Ethnicity[];
   firstNames: Record<Cohort, GenderNames>;
   nicknames?: { rate: number; male: string[]; female: string[] };
+  /** Other common spellings that count as fully correct, by first name. */
+  altSpellings?: Record<string, string[]>;
   /** Names for hosts in "where you met" facts. */
   hostNames: string[];
   highSchools: string[];
+  /** Oldest age at a school with "Middle" in its name. Leave out when schools cover all grades. */
+  middleSchoolUntil?: number;
   /** "{grade}" and "{school}" are filled in. */
   gradeName: (age: number) => string;
   colleges: string[];
+  /** "college" unless set: "{name}'s friend from university". */
+  collegeWord?: string;
+  collegeRate: number;
   workplaces: Workplace[];
   soloJobs: Job[];
   teenJobs: Job[];
@@ -70,8 +80,16 @@ export interface RegionContent {
   quirks: Flavor[];
   friendContexts: Flavor[];
   sameSexCoupleRate: number;
+  /** False where same-sex couples can't marry; they are shown as partners. */
+  sameSexMarriage?: boolean;
   wifeTakesNameRate: number;
   unmarriedPartnerRate: number;
   interethnicRate: number;
-  clothing: string[];
+  /** The word for a larger build, and its share. */
+  heavyBuild: [string, number];
+  hairTextures?: [string, number][];
+  headscarfColors?: string[];
+  /** Words for parents and grandparents, if not mother, father, grandmother and grandfather. */
+  familyWords?: { mother: string; father: string; grandmother: string; grandfather: string };
+  clothing: string[] | Record<Gender, string[]>;
 }

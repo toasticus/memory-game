@@ -13,8 +13,15 @@ import { fileURLToPath } from 'node:url';
 import type { ContentBank, Face, Fact, Gender, Identity, RegionId, RelationType } from '../../src/model/types';
 import { usa } from './content/usa';
 import { philippines } from './content/philippines';
+import { vietnam } from './content/vietnam';
+import { france } from './content/france';
+import { egypt } from './content/egypt';
+import { normalize } from '../../src/logic/names';
 import { cohortFor, type Cohort, type Flavor, type Job, type RegionContent } from './types';
 import { checkBank } from './check';
+
+/** Every region, in the order the app lists them. */
+export const REGIONS: RegionContent[] = [usa, philippines, vietnam, france, egypt];
 
 // ---------- random helpers ----------
 export function makeRng(seedText: string) {
@@ -115,7 +122,7 @@ export function generateRegion(c: RegionContent, count: number, seed = 'v1') {
     people.push({
       idx: i, gender: i % 2 === 0 ? 'female' : 'male', age: ages[i],
       eth: rng.weighted(c.ethnicities.map((e) => [e.id, e.weight] as [string, number])),
-      parents: [], children: [], wentToCollege: rng.chance(c.region === 'usa' ? 0.5 : 0.4),
+      parents: [], children: [], wentToCollege: rng.chance(c.collegeRate),
     });
   }
   const adults = () => people.filter((p) => p.age >= 18);
@@ -137,7 +144,7 @@ export function generateRegion(c: RegionContent, count: number, seed = 'v1') {
     cands.sort((x, y) => Math.abs(x.age - target) - Math.abs(y.age - target));
     const b = cands[0];
     a.spouse = b.idx; b.spouse = a.idx;
-    a.married = b.married = !rng.chance(c.unmarriedPartnerRate);
+    a.married = b.married = !rng.chance(c.unmarriedPartnerRate) && (a.gender !== b.gender || c.sameSexMarriage !== false);
   }
 
   // ---- parents and children ----
@@ -167,7 +174,9 @@ export function generateRegion(c: RegionContent, count: number, seed = 'v1') {
   const ethOf = (id: string) => c.ethnicities.find((e) => e.id === id)!;
   const surnameUse = new Map<string, number>();
   const freshSurname = (eth: string) => {
-    const list = ethOf(eth).lastNames;
+    const names = ethOf(eth).lastNames;
+    if (Array.isArray(names[0])) return rng.weighted(names as [string, number][]);
+    const list = names as string[];
     const min = Math.min(...list.map((n) => surnameUse.get(n) ?? 0));
     const name = rng.pick(list.filter((n) => (surnameUse.get(n) ?? 0) === min));
     surnameUse.set(name, (surnameUse.get(name) ?? 0) + 1);
@@ -198,7 +207,11 @@ export function generateRegion(c: RegionContent, count: number, seed = 'v1') {
   for (const p of people) p.last = currentSurname(p);
 
   // ---- first names (unique within the region) ----
+  // Compared without accents and in every accepted spelling, since that's how answers are checked.
   const used = new Set<string>();
+  const keys = (n: string) => [n, ...(c.altSpellings?.[n] ?? [])].map((x) => normalize(x).replace(/[ '-]/g, ''));
+  const isFree = (n: string) => !keys(n).some((k) => used.has(k));
+  const use = (n: string) => { for (const k of keys(n)) used.add(k); };
   const cohortOrder: Record<Cohort, Cohort[]> = {
     older: ['older', 'middle', 'young', 'youth'], middle: ['middle', 'older', 'young', 'youth'],
     young: ['young', 'middle', 'youth', 'older'], youth: ['youth', 'young', 'middle', 'older'],
@@ -207,27 +220,27 @@ export function generateRegion(c: RegionContent, count: number, seed = 'v1') {
     const e = ethOf(p.eth);
     let first: string | undefined, common = true;
     if (e.ethnicNames && rng.chance(e.ethnicNameShare)) {
-      const free = e.ethnicNames[p.gender].filter((n) => !used.has(n));
+      const free = e.ethnicNames[p.gender].filter(isFree);
       if (free.length) first = rng.pick(free);
     }
     if (!first) {
       for (const co of cohortOrder[cohortFor(p.age)]) {
         const lists = c.firstNames[co][p.gender];
         common = rng.chance(0.75);
-        const primary = (common ? lists.common : lists.uncommon).filter((n) => !used.has(n));
-        const secondary = (common ? lists.uncommon : lists.common).filter((n) => !used.has(n));
+        const primary = (common ? lists.common : lists.uncommon).filter(isFree);
+        const secondary = (common ? lists.uncommon : lists.common).filter(isFree);
         if (primary.length) { first = rng.pick(primary); break; }
         if (secondary.length) { first = rng.pick(secondary); common = !common; break; }
       }
     }
     if (!first) throw new Error(`${c.region}: ran out of ${p.gender} first names`);
-    used.add(first);
+    use(first);
     p.first = first; p.firstCommon = common;
     const co = cohortFor(p.age);
     if (c.nicknames && co !== 'youth') {
       const rate = c.nicknames.rate * (co === 'older' ? 1.3 : co === 'middle' ? 1 : 0.5);
-      const free = c.nicknames[p.gender].filter((n) => !used.has(n));
-      if (free.length && rng.chance(rate)) { p.nickname = rng.pick(free); used.add(p.nickname); }
+      const free = c.nicknames[p.gender].filter(isFree);
+      if (free.length && rng.chance(rate)) { p.nickname = rng.pick(free); use(p.nickname); }
     }
   }
 
@@ -237,8 +250,8 @@ export function generateRegion(c: RegionContent, count: number, seed = 'v1') {
   for (const p of people) {
     if (p.age < 18) {
       p.student = 'school';
-      const middle = c.region === 'usa' && p.age <= 13;
-      const pool = schools.filter((s) => (c.region === 'usa' ? s.includes('Middle') === middle : true));
+      const until = c.middleSchoolUntil;
+      const pool = schools.filter((s) => until === undefined || s.includes('Middle') === (p.age <= until));
       // Siblings go to the same school when they can.
       const sib = p.parents.length ? people[p.parents[0]].children.map((i) => people[i]).find((s) => s.school && s.age < 18) : undefined;
       p.school = sib && pool.includes(sib.school!) ? sib.school : rng.pick(pool);
@@ -298,7 +311,8 @@ export function generateRegion(c: RegionContent, count: number, seed = 'v1') {
   const edges = new Map<number, Edge[]>();
   const add = (a: P, e: Edge) => { const l = edges.get(a.idx) ?? []; if (!l.some((x) => x.other === e.other)) l.push(e); edges.set(a.idx, l); };
   const g = (p: P, f: string, m: string) => (p.gender === 'female' ? f : m);
-  const ph = c.region === 'philippines';
+  const kin = c.familyWords ?? { mother: 'mother', father: 'father', grandmother: 'grandmother', grandfather: 'grandfather' };
+  const college = c.collegeWord ?? 'college';
   for (const a of people) {
     if (a.spouse !== undefined) {
       const b = people[a.spouse];
@@ -308,11 +322,11 @@ export function generateRegion(c: RegionContent, count: number, seed = 'v1') {
     }
     for (const ci of a.children) {
       const ch = people[ci];
-      add(a, { type: 'parent', other: ci, text: `{name}'s ${g(a, ph ? 'mom' : 'mother', ph ? 'dad' : 'father')}`, keywords: g(a, 'mother mom mum', 'father dad').split(' '), family: true });
+      add(a, { type: 'parent', other: ci, text: `{name}'s ${g(a, kin.mother, kin.father)}`, keywords: g(a, 'mother mom mum', 'father dad').split(' '), family: true });
       add(ch, { type: 'child', other: a.idx, text: `{name}'s ${g(ch, 'daughter', 'son')}`, keywords: [g(ch, 'daughter', 'son'), 'child'], family: true });
       for (const gi of ch.children) {
         const gc = people[gi];
-        add(a, { type: 'grandparent', other: gi, text: `{name}'s ${ph ? g(a, 'lola', 'lolo') : g(a, 'grandmother', 'grandfather')}`, keywords: [g(a, 'grandmother', 'grandfather'), g(a, 'lola', 'lolo'), 'grandparent'], family: true });
+        add(a, { type: 'grandparent', other: gi, text: `{name}'s ${g(a, kin.grandmother, kin.grandfather)}`, keywords: [g(a, 'grandmother', 'grandfather'), g(a, 'lola', 'lolo'), 'grandparent'], family: true });
         add(gc, { type: 'grandchild', other: a.idx, text: `{name}'s ${g(gc, 'granddaughter', 'grandson')}`, keywords: [g(gc, 'granddaughter', 'grandson'), 'grandchild'], family: true });
       }
       if (ch.spouse !== undefined && ch.married && a.age - people[ch.spouse].age >= 15) {
@@ -358,7 +372,7 @@ export function generateRegion(c: RegionContent, count: number, seed = 'v1') {
     if (!mates.length || !rng.chance(0.5)) continue;
     const b = rng.pick(mates);
     const roommate = a.gender === b.gender && rng.chance(0.4);
-    const t = roommate ? "{name}'s college roommate" : "{name}'s friend from college";
+    const t = roommate ? `{name}'s ${college} roommate` : `{name}'s friend from ${college}`;
     add(a, { type: 'college-friend', other: b.idx, text: t, keywords: ['college', roommate ? 'roommate' : 'friend'], family: false });
     add(b, { type: 'college-friend', other: a.idx, text: t, keywords: ['college', roommate ? 'roommate' : 'friend'], family: false });
   }
@@ -466,7 +480,7 @@ export function generateRegion(c: RegionContent, count: number, seed = 'v1') {
       { id: 'hobby2', category: 'hobby', text: second.text, prompt: 'Hobby or quirk?', keywords: second.keywords ?? autoKeywords(second.text) },
     ];
     return {
-      id: idOf(p), region: c.region, gender: p.gender, age: p.age, firstName: p.first!, nickname: p.nickname, lastName: p.last!,
+      id: idOf(p), region: c.region, gender: p.gender, age: p.age, firstName: p.first!, nickname: p.nickname, altSpellings: c.altSpellings?.[p.first!], lastName: p.last!,
       firstNameCommon: p.firstCommon!, facts, circleId: `${c.region}-c${String(circleOf.get(p.idx)).padStart(3, '0')}`, faceId: faceIdOf(p),
     };
   });
@@ -485,28 +499,30 @@ function buildFace(c: RegionContent, rng: Rng, p: P, faceId: string): { face: Fa
   const grayP = p.age < 35 ? 0.02 : p.age < 45 ? 0.15 : p.age < 55 ? 0.45 : p.age < 65 ? 0.75 : 0.92;
   let hairColor = rng.weighted(e.hairColors);
   if (rng.chance(grayP)) hairColor = p.age >= 65 ? rng.pick(['gray', 'white', 'silver']) : rng.pick(['salt-and-pepper', 'graying ' + hairColor]);
-  const texture = /black american|multiracial/i.test(e.faceDesc) ? rng.pick(['coily', 'curly', 'tightly curled', 'braided']) : rng.weighted([['straight', 55], ['wavy', 30], ['curly', 15]] as [string, number][]);
+  const texture = /black american|black french|multiracial/i.test(e.faceDesc) ? rng.pick(['coily', 'curly', 'tightly curled', 'braided']) : rng.weighted(c.hairTextures ?? [['straight', 55], ['wavy', 30], ['curly', 15]] as [string, number][]);
   let hairLength: string;
   if (female) hairLength = rng.weighted([['long', 30], ['shoulder-length', 30], ['short bob-length', 15], ['pixie-cut', 7], ['tied-back', 18]] as [string, number][]);
   else if (p.age > 40 && rng.chance(0.3)) hairLength = rng.chance(0.25) ? 'bald' : 'thinning, receding';
   else hairLength = rng.weighted([['short', 55], ['close-cropped', 20], ['medium-length', 18], ['buzz-cut', 7]] as [string, number][]);
-  const hair = hairLength === 'bald' ? 'a bald head' : `${hairLength} ${texture} ${hairColor} hair`;
+  const scarf = female && p.age >= 18 && e.headscarfRate && rng.chance(e.headscarfRate) ? rng.pick(c.headscarfColors!) : undefined;
+  if (scarf) { hairColor = 'covered'; hairLength = 'headscarf'; }
+  const hair = scarf ? `wearing a ${scarf} hijab headscarf that fully covers her hair, ears and neck` : hairLength === 'bald' ? 'a bald head' : `${hairLength} ${texture} ${hairColor} hair`;
   let facialHair: string | undefined;
   if (!female && p.age >= 18) facialHair = rng.weighted([['', 58], ['light stubble', 15], ['a full beard', 12], ['a mustache', 9], ['a goatee', 6]] as [string, number][]) || undefined;
   if (facialHair && /gray|white|silver|salt/.test(hairColor)) facialHair = `a graying ${facialHair.replace(/^an? /, '')}`;
   const glasses = rng.chance(0.12 + Math.max(0, p.age - 20) * 0.006);
-  const build = rng.weighted([['slim', 30], ['average', 45], [c.region === 'usa' ? 'heavyset' : 'stocky', c.region === 'usa' ? 25 : 15]] as [string, number][]);
+  const build = rng.weighted([['slim', 30], ['average', 45], c.heavyBuild] as [string, number][]);
   const eyes = e.eyeColors ? rng.weighted(e.eyeColors) : 'brown';
   const extras: string[] = [];
   if (rng.chance(0.08)) extras.push('dimples');
   if (e.id === 'white' && rng.chance(0.12)) extras.push('freckles');
   if (rng.chance(0.05)) extras.push('a small mole on one cheek');
-  if (female && rng.chance(0.4)) extras.push(rng.pick(['small stud earrings', 'small hoop earrings', 'pearl earrings']));
+  if (female && !scarf && rng.chance(0.4)) extras.push(rng.pick(['small stud earrings', 'small hoop earrings', 'pearl earrings']));
   if (p.age >= 60) extras.push('natural wrinkles and age lines');
   const expression = rng.weighted([['a slight closed-mouth smile', 45], ['a warm smile', 30], ['a neutral relaxed expression', 25]] as [string, number][]);
-  const clothing = rng.pick(c.clothing);
+  const clothing = rng.pick(Array.isArray(c.clothing) ? c.clothing : c.clothing[p.gender]);
   const parts = [
-    `Photorealistic studio headshot of a ${p.age}-year-old ${e.faceDesc} ${noun} with ${build === 'average' ? 'an' : 'a'} ${build} build`,
+    `Photorealistic studio headshot of ${/^(8|18$)/.test(String(p.age)) && c.region !== 'usa' && c.region !== 'philippines' ? 'an' : 'a'} ${p.age}-year-old ${e.faceDesc} ${noun} with ${build === 'average' ? 'an' : 'a'} ${build} build`,
     hair, `${eyes} eyes`,
     facialHair, glasses ? rng.pick(['thin metal-framed glasses', 'dark rectangular glasses', 'round tortoiseshell glasses']) : undefined,
     extras.length ? extras.join(', ') : undefined,
@@ -533,7 +549,7 @@ if (isMain) {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
   const bank: ContentBank = { version: 1, generatedAt: new Date().toISOString().slice(0, 10), regions: [], identities: [], faces: [] };
   const specs: FaceSpec[] = [];
-  for (const region of [usa, philippines]) {
+  for (const region of REGIONS) {
     const out = generateRegion(region, count);
     bank.regions.push(region.region);
     bank.identities.push(...out.identities);

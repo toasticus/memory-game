@@ -1,6 +1,6 @@
 # Face generation (on your own PC)
 
-Faces are made once, locally, with a free open model: **Z-Image-Turbo** (Apache-2.0), run through Hugging Face `diffusers`. About 400 headshots (200 USA, 200 Philippines) take roughly 20–60 minutes depending on the graphics card. The model download is about 20 GB the first time.
+Faces are made once, locally, with a free open model: **Z-Image-Turbo** (Apache-2.0), run through Hugging Face `diffusers`. 200 headshots per region take roughly 30 minutes depending on the graphics card. The model download is about 20 GB the first time.
 
 ## Steps (Windows, PowerShell, from the repo folder)
 

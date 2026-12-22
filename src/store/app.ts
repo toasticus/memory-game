@@ -46,4 +46,4 @@ export const PEOPLE_VERSION = '1.2';
 /** Shown beside the Rewards page's title; raise it with every update to Rewards. */
 export const REWARDS_VERSION = '1.1';
 
-export const REGION_NAMES: Record<string, string> = { usa: 'USA', philippines: 'Philippines' };
+export const REGION_NAMES: Record<string, string> = { usa: 'USA', philippines: 'Philippines', vietnam: 'Vietnam', france: 'France', egypt: 'Egypt' };

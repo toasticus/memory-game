@@ -105,8 +105,11 @@ export const usa: RegionContent = {
   },
   hostNames: ['Sam', 'Jess', 'Marcus', 'Priya', 'Tom', 'Rachel', 'Danny', 'Beth', 'Carlos', 'Nina', 'Greg', 'Alicia', 'Pete', 'Lauren', 'Omar', 'Kate', 'Leo', 'Maya'],
   highSchools: ['Lincoln High', 'Roosevelt High', 'Westview High', 'Oak Ridge High', 'Central High', 'Jefferson Middle School', 'Lakeside Middle School'],
+  middleSchoolUntil: 13,
   gradeName: (age) => grades[age] ?? 'Student',
   colleges: ['Ohio State', 'UCLA', 'Penn State', 'the University of Texas', 'Michigan', 'Arizona State', 'Boston College', 'Georgia Tech'],
+  collegeRate: 0.5,
+  heavyBuild: ['heavyset', 25],
   workplaces: [
     { id: 'hospital', label: 'the hospital', jobs: [
       { text: 'An ER nurse', minAge: 22 }, { text: 'A radiologist', minAge: 32, keywords: ['radiologist', 'radiology', 'doctor'] },

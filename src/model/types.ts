@@ -1,7 +1,7 @@
 // Core data model. Content (identities, faces) is generated ahead of time and
 // shipped as static JSON; progress (people met, rounds) lives in IndexedDB.
 
-export type RegionId = 'usa' | 'philippines';
+export type RegionId = 'usa' | 'philippines' | 'vietnam' | 'france' | 'egypt';
 export type Gender = 'female' | 'male';
 
 /** One picture of a face. A face has a headshot plus optional variants. */
@@ -60,6 +60,8 @@ export interface Identity {
   firstName: string;
   /** Name they go by, if different from firstName (Philippines: Jun, Bong...). */
   nickname?: string;
+  /** Other common spellings of the first name, just as correct when typed (Egypt: Muhammad for Mohamed). */
+  altSpellings?: string[];
   lastName: string;
   firstNameCommon: boolean;
   /** Six facts, all shown at Meet and used as hints in the face games. */
