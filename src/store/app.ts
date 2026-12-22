@@ -41,6 +41,9 @@ export const ACTIVITIES: ActivityInfo[] = [
 /** Shown beside the Stats page's title; raise it with every update to Stats. */
 export const STATS_VERSION = '1.0';
 
+/** Shown beside the People page's title; raise it with every update to People. */
+export const PEOPLE_VERSION = '1.0';
+
 /** Shown beside the Rewards page's title; raise it with every update to Rewards. */
 export const REWARDS_VERSION = '1.1';
 

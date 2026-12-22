@@ -22,8 +22,9 @@ Every push to `main` builds and deploys to GitHub Pages (`.github/workflows/depl
 - Rewards: color schemes and background patterns unlocked by lifetime points
 - The menu-to-activity transition from the approved mock-ups
 - Stats: a daily scoreboard per activity, with the day's best run and the five latest runs
+- People: everyone you have met in a grid of faces, filtered by region, with a page per person (facts, your clue, your record)
 
-People, lifetime stats, Reverse Recall, Hidden Sums and the Party arrive in later phases.
+Lifetime stats and the Party arrive in later phases.
 
 ## Content
 
