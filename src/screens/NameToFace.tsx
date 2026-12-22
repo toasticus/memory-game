@@ -98,7 +98,7 @@ export function NameToFace({ round, level, onDone, recap = false }: {
       <Diamonds results={answers.map((a) => a.correct)} current={i} total={round.length} top />
       <div class="question compact">
         <span class="sc muted nf-ask">{recap ? 'second try: find' : 'find'} <span class="count">· {i + 1} of {round.length}</span></span>
-        <h2 class={fb ? 'nf-name right' : 'nf-name'} aria-live="polite">{displayName(identity)}{fb ? ` ${identity.lastName}` : ''}</h2>
+        <h2 class={fb ? 'nf-name right' : 'nf-name'} aria-live="polite">{displayName(identity)} {identity.lastName}</h2>
       </div>
       <div class="nf-time">
         <div class="meter fc-timer" role="timer" aria-label={`${seconds} seconds left`}>

@@ -545,7 +545,7 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .miss-view > :not(.portrait-fit) { flex: none; }
 
 .nf-ask { font-size: 16px; }
-.question.compact .nf-name { font-size: 36px; }
+.question.compact .nf-name { font-size: clamp(25px, 7.6vw, 34px); }
 .nf-name.right { color: var(--gold-dark); }
 .nf-time { flex: none; display: flex; align-items: center; gap: 10px; font-size: 17px; font-variant-numeric: lining-nums tabular-nums; }
 .nf-time .meter { flex: 1; }
