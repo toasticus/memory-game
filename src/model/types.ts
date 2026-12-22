@@ -163,6 +163,8 @@ export interface FoodChainRoundStats {
   mistakes?: number;
   /** Hide delay chosen on the intro screen; null = tiles never hide (2.1 on). */
   hideMs?: number | null;
+  /** An Unlimited Chain round (2.7 on). These are kept apart and never join the app's rounds. */
+  unlimited?: boolean;
 }
 
 /** One Hidden Pipes round. */

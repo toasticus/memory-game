@@ -6,12 +6,14 @@ import { labelFor } from '../logic/scoring';
 import { ACTIVITIES, useApp } from '../store/app';
 import type { ActivityId, Answer } from '../model/types';
 
-export function Result({ activity, points, answers, recap, summary, children, onAgain, onMenu }: {
+export function Result({ activity, points, answers, recap, summary, children, onAgain, onMenu, bests = true }: {
   activity: ActivityId; points: number; answers: Answer[]; recap?: Answer[];
   /** Replaces the "x of y named" line, for activities without people. */
   summary?: string;
   children?: ComponentChildren;
   onAgain: () => void; onMenu: () => void;
+  /** False for rounds kept out of the app's records (Food Chain's Unlimited Chain): no best notes. */
+  bests?: boolean;
 }) {
   const { rounds, openDailyStats } = useApp();
   const named = ACTIVITIES.find((a) => a.id === activity)!.people;
@@ -20,7 +22,7 @@ export function Result({ activity, points, answers, recap, summary, children, on
   const thisWeek = weekKey();
   const best = Math.max(0, ...earlier.map((r) => r.points));
   const weekBest = Math.max(0, ...earlier.filter((r) => weekKey(new Date(r.startedAt)) === thisWeek).map((r) => r.points));
-  const note = earlier.length && points > best ? 'A new personal best'
+  const note = !bests ? null : earlier.length && points > best ? 'A new personal best'
     : earlier.some((r) => weekKey(new Date(r.startedAt)) === thisWeek) && points > weekBest ? 'Your best this week' : null;
   const right = answers.filter((a) => a.correct).length;
   const lastNames = answers.filter((a) => a.lastNameBonus).length;

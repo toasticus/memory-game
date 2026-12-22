@@ -4,13 +4,17 @@ import { ActivityHeader } from './Activity';
 import { Result } from './Result';
 import {
   COLS, EATS, EMOJI, FC_LEVELS, MAX_MISTAKES, MISTAKE_COST, NEEDS, QUEUE_LEN, ROWS, check, currentFcLevel, fcPoints,
-  DEFAULT_HIDE_MS, HIDE_CHOICES, makeFcPuzzle, neighbours, startBoard,
+  DEFAULT_HIDE_MS, HIDE_CHOICES, anyFits, clearRows, dealUnlimited, makeFcPuzzle, neighbours, randomBase, startBoard,
+  unlimitedPoints, unlimitedTileMs,
   type Board, type FcPuzzle, type Spot, type Tile,
 } from '../logic/foodchain';
 import type { FoodChainRoundStats } from '../model/types';
 import * as sfx from '../logic/sfx';
 
 /**
+ * Food Chain 2.7: Unlimited Chain, an endless mode picked on the intro screen. A full row with a full row above it
+ * drops off the board, tiles are dealt one at a time so each fits somewhere, the timer shrinks after the first
+ * round's worth of tiles, and the round ends on the third mistake. Its rounds are kept apart from the app's.
  * Food Chain 2.4: a falling snail leaves a pink trail over the empty cells it passes, and the queue never deals
  * three of a kind in a row.
  * Food Chain 2.2: an intro screen picks the level and how soon tiles hide. Tiles hide after landing
@@ -44,25 +48,40 @@ export function FoodChain({ onExit }: { onExit: () => void }) {
     .sort((a, b) => a.startedAt - b.startedAt).map((r) => r.foodChain!));
   const [game, setGame] = useState<ReturnType<typeof newGame> | null>(null);
   if (!game) {
-    return <Intro earned={level()} onExit={onExit} onStart={(lv, hideMs) => {
+    return <Intro earned={level()} onExit={onExit} onStart={(lv, hideMs, unlimited) => {
       sfx.unlockAudio();
       saveHide(hideMs);
-      setGame(newGame(lv, hideMs));
+      setGame(newGame(lv, hideMs, unlimited));
     }} />;
   }
-  return <Round key={game.id} level={game.level} hideMs={game.hideMs} puzzle={game.puzzle} startedAt={game.startedAt} onExit={onExit}
-    onAgain={() => setGame(newGame(level(), game.hideMs))} />;
+  return <Round key={game.id} level={game.level} hideMs={game.hideMs} unlimited={game.unlimited} puzzle={game.puzzle}
+    startedAt={game.startedAt} onExit={onExit}
+    onAgain={() => setGame(newGame(game.unlimited ? game.level : level(), game.hideMs, game.unlimited))} />;
 }
 
-function newGame(level: number, hideMs: number | null) {
-  return { id: Date.now(), level, hideMs, puzzle: makeFcPuzzle(FC_LEVELS[level]), startedAt: Date.now() };
+function newGame(level: number, hideMs: number | null, unlimited: boolean) {
+  const puzzle: FcPuzzle = unlimited ? { base: randomBase(), queue: [], traps: 0 } : makeFcPuzzle(FC_LEVELS[level]);
+  return { id: Date.now(), level, hideMs, unlimited, puzzle, startedAt: Date.now() };
 }
 
-const LEVEL_NOTES = ['No timer · no snails', '10 s per tile · no snails', '6 s per tile · 1 to 2 snails', '4 s per tile · 2 to 3 snails'];
+/** Unlimited rounds are kept here, apart from the app's rounds, so they stay out of Stats, levels and rewards. */
+const UNLIMITED_KEY = 'foodChain.unlimitedRounds';
+function saveUnlimited(r: FoodChainRoundStats & { startedAt: number; durationMs: number; points: number }) {
+  try {
+    const all = JSON.parse(localStorage.getItem(UNLIMITED_KEY) ?? '[]');
+    all.push(r);
+    localStorage.setItem(UNLIMITED_KEY, JSON.stringify(all));
+  } catch { /* private mode */ }
+}
 
-function Intro({ earned, onStart, onExit }: { earned: number; onStart: (level: number, hideMs: number | null) => void; onExit: () => void }) {
+const LEVEL_NOTES = ['No timer · no snails', '10 s per tile · no snails', '6 s per tile · 1 snail', '4 s per tile · 2 snails'];
+
+function Intro({ earned, onStart, onExit }: {
+  earned: number; onStart: (level: number, hideMs: number | null, unlimited: boolean) => void; onExit: () => void;
+}) {
   const [level, setLevel] = useState(earned);
   const [hideMs, setHideMs] = useState<number | null>(savedHide);
+  const [unlimited, setUnlimited] = useState(false);
   return (
     <div class="screen activity food-chain">
       <ActivityHeader title={info.title} onExit={onExit} />
@@ -100,7 +119,13 @@ function Intro({ earned, onStart, onExit }: { earned: number; onStart: (level: n
           </div>
           <span class="fc-note">{hideMs === null ? 'Tiles stay visible: practice the rules' : 'Counted from when each tile lands'}</span>
         </div>
-        <button type="button" class="btn-ink btn-wide fc-start" onClick={() => onStart(level, hideMs)}>Start</button>
+        <label class="fc-setting fc-check">
+          <input type="checkbox" checked={unlimited} onChange={(e) => setUnlimited((e.target as HTMLInputElement).checked)} />
+          <span><b>Unlimited Chain</b>
+            <span class="fc-note">A full row with a full row above it drops off. Play until three mistakes; the timer
+              speeds up after {QUEUE_LEN} tiles. Not counted in Stats.</span></span>
+        </label>
+        <button type="button" class="btn-ink btn-wide fc-start" onClick={() => onStart(level, hideMs, unlimited)}>Start</button>
       </div>
     </div>
   );
@@ -124,13 +149,23 @@ type Phase =
 
 interface Feedback { text: string; sub?: string }
 
-function Round({ level, hideMs, puzzle, startedAt, onExit, onAgain }: {
-  level: number; hideMs: number | null; puzzle: FcPuzzle; startedAt: number; onExit: () => void; onAgain: () => void;
+function Round({ level, hideMs, unlimited, puzzle, startedAt, onExit, onAgain }: {
+  level: number; hideMs: number | null; unlimited: boolean; puzzle: FcPuzzle; startedAt: number; onExit: () => void; onAgain: () => void;
 }) {
   const app = useApp();
   const lvl = FC_LEVELS[level];
   const snails = lvl.snails[1] > 0;
   const [board, setBoard] = useState<Board>(() => startBoard(puzzle.base));
+  // The tiles dealt so far. A normal round has its whole queue; an Unlimited one deals the next tile as it goes.
+  const [queue, setQueue] = useState<Tile[]>(() => {
+    if (!unlimited) return puzzle.queue;
+    const b = startBoard(puzzle.base);
+    const first = dealUnlimited(b, null, [], level);
+    return [first, dealUnlimited(b, first, [first], level)];
+  });
+  const [placed, setPlaced] = useState(0);
+  /** Rows dropped so far: a tile's spot moves down by this much, so timers set earlier can find it again. */
+  const shift = useRef(0);
   const [idx, setIdx] = useState(0);
   const [mistakes, setMistakes] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -152,10 +187,11 @@ function Round({ level, hideMs, puzzle, startedAt, onExit, onAgain }: {
   const later = (ms: number, fn: () => void) => { timers.current.push(window.setTimeout(fn, ms)); };
   useEffect(() => () => timers.current.forEach((t) => clearTimeout(t)), []);
 
-  const current = puzzle.queue[idx] as Tile | undefined;
-  const next = puzzle.queue[idx + 1] as Tile | undefined;
-  const timed = lvl.tileS !== null && phase.k === 'play' && !busy && current !== undefined;
-  const leftMs = lvl.tileS !== null ? Math.max(0, lvl.tileS * 1000 - (now - tileStart)) : 0;
+  const current = queue[idx] as Tile | undefined;
+  const next = queue[idx + 1] as Tile | undefined;
+  const limitMs = unlimited ? unlimitedTileMs(level, placed) : lvl.tileS === null ? null : lvl.tileS * 1000;
+  const timed = limitMs !== null && phase.k === 'play' && !busy && current !== undefined;
+  const leftMs = limitMs !== null ? Math.max(0, limitMs - (now - tileStart)) : 0;
 
   useEffect(() => {
     if (!timed) return;
@@ -163,6 +199,12 @@ function Round({ level, hideMs, puzzle, startedAt, onExit, onAgain }: {
     return () => clearInterval(t);
   }, [timed]);
 
+  /** Where tiles that were at these keys are now, after any rows dropped since `since`; dropped tiles are left out. */
+  const moved = (keys: string[], since: number) => {
+    const d = shift.current - since;
+    if (!d) return keys;
+    return keys.flatMap((k) => { const [c, r] = k.split('-').map(Number); return r - d >= 0 ? [`${c}-${r - d}`] : []; });
+  };
   const bump = (keys: string[]) => setFlash((f) => {
     const n = { ...f };
     keys.forEach((x) => { n[x] = (n[x] ?? 0) + 1; });
@@ -176,9 +218,11 @@ function Round({ level, hideMs, puzzle, startedAt, onExit, onAgain }: {
   const peekAt = (keys: string[]) => {
     if (!keys.length) return;
     setPeek((p) => new Set([...p, ...keys]));
+    const since = shift.current;
     later(PEEK_MS, () => {
-      setPeek((p) => { const n = new Set(p); keys.forEach((x) => n.delete(x)); return n; });
-      bump(keys.filter((x) => hiddenRef.current.has(x)));
+      const now = moved(keys, since);
+      setPeek((p) => { const n = new Set(p); now.forEach((x) => n.delete(x)); return n; });
+      bump(now.filter((x) => hiddenRef.current.has(x)));
     });
   };
   const say = (f: Feedback, ms = 1800) => {
@@ -188,15 +232,22 @@ function Round({ level, hideMs, puzzle, startedAt, onExit, onAgain }: {
 
   const placedOf = (b: Board) => b.reduce((n, col) => n + col.length, 0) - COLS;
 
-  const finish = (end: End, from: Spot | null, finalBoard: Board, finalMistakes: number) => {
+  const finish = (end: End, from: Spot | null, finalBoard: Board, finalMistakes: number, finalPlaced = placed) => {
     if (end === 'cleared') sfx.cleared();
     setPhase({ k: 'ending', end });
     setPeek(new Set());
     setRevealFrom(from ?? { c: (COLS - 1) / 2, r: (ROWS - 1) / 2 });
     later(REVEAL_MS + 900, () => {
+      const endedAt = Date.now();
+      if (unlimited) {
+        const stats: FoodChainRoundStats = { level, placed: finalPlaced, total: finalPlaced, end, mistakes: finalMistakes, hideMs, unlimited: true };
+        const points = unlimitedPoints(level, finalPlaced);
+        saveUnlimited({ ...stats, startedAt, durationMs: endedAt - startedAt, points });
+        setPhase({ k: 'result', stats, points, endedAt });
+        return;
+      }
       const stats: FoodChainRoundStats = { level, placed: placedOf(finalBoard), total: QUEUE_LEN, end, mistakes: finalMistakes, hideMs };
       const points = fcPoints(stats);
-      const endedAt = Date.now();
       app.addRound({ activity: 'food-chain', day: app.day, startedAt, durationMs: endedAt - startedAt, input: 'typing', points, answers: [], foodChain: stats });
       setPhase({ k: 'result', stats, points, endedAt });
     });
@@ -205,8 +256,22 @@ function Round({ level, hideMs, puzzle, startedAt, onExit, onAgain }: {
   /** Move on to the next tile, or end the round at the end of the queue. */
   const advance = (b: Board, m: number) => {
     const n = idx + 1;
+    if (unlimited) {
+      // The tile shown as Next was dealt before this drop; after a mistake or a skip it may no longer fit.
+      // Then deal one that does, or, when nothing fits anywhere, a plant (placing it is a mistake).
+      const q = queue.slice(0, n + 1);
+      if (!q[n] || !b.some((_, c) => check(b, c, q[n]).ok)) {
+        if (anyFits(b)) q[n] = dealUnlimited(b, null, q.slice(0, n), level);
+        else {
+          q[n] = 'plant';
+          later(HUH_MS + 400, () => say({ text: 'Nothing fits anywhere', sub: 'Every open column has a snail. Drop this plant to free the board.' }, 3600));
+        }
+      }
+      q.push(dealUnlimited(b, q[n], q, level));
+      setQueue(q);
+    }
     setIdx(n);
-    if (n >= QUEUE_LEN) { finish('cleared', lastSpot.current, b, m); return; }
+    if (!unlimited && n >= QUEUE_LEN) { finish('cleared', lastSpot.current, b, m); return; }
     setTileStart(Date.now());
     setNow(Date.now());
     setBusy(false);
@@ -231,7 +296,7 @@ function Round({ level, hideMs, puzzle, startedAt, onExit, onAgain }: {
     setMistakes(m);
     if (m >= MAX_MISTAKES) { sfx.gameOver(); setBusy(true); finish('mistakes', lastSpot.current, board, m); return; }
     sfx.mistake();
-    say({ text: "Time's up", sub: m < MAX_MISTAKES ? `Mistake ${m} of ${MAX_MISTAKES} · −${MISTAKE_COST} points` : 'Third mistake' });
+    say({ text: "Time's up", sub: m >= MAX_MISTAKES ? 'Third mistake' : unlimited ? `Mistake ${m} of ${MAX_MISTAKES}` : `Mistake ${m} of ${MAX_MISTAKES} · −${MISTAKE_COST} points` });
     advance(board, m);
   }, [timed, leftMs]);
 
@@ -264,8 +329,11 @@ function Round({ level, hideMs, puzzle, startedAt, onExit, onAgain }: {
     setBoard(nextBoard);
     setActive(spot);
     lastSpot.current = spot;
+    const nowPlaced = placed + 1;
+    setPlaced(nowPlaced);
     // The new tile hides after the chosen delay; a bottom-row tile it covers hides with it.
-    if (hideMs !== null) later(hideMs, () => hide(spot.r === 1 ? [keyOf(spot), keyOf({ c, r: 0 })] : [keyOf(spot)]));
+    const since = shift.current;
+    if (hideMs !== null) later(hideMs, () => hide(moved(spot.r === 1 ? [keyOf(spot), keyOf({ c, r: 0 })] : [keyOf(spot)], since)));
     await nextFrame();
     const el = cellEl(spot);
     const dist = ROWS - res.row;
@@ -296,13 +364,13 @@ function Round({ level, hideMs, puzzle, startedAt, onExit, onAgain }: {
       if (m >= MAX_MISTAKES) {
         await wait(HUH_MS);
         setHuh(null);
-        finish('mistakes', spot, nextBoard, m);
+        finish('mistakes', spot, nextBoard, m, nowPlaced);
         return;
       }
-      say({ text: res.reason === 'snail' ? 'No plants above a snail' : 'Nothing to eat there', sub: m < MAX_MISTAKES ? `Mistake ${m} of ${MAX_MISTAKES} · −${MISTAKE_COST} points` : 'Third mistake' }, 2200);
+      say({ text: res.reason === 'snail' ? 'No plants above a snail' : 'Nothing to eat there', sub: m >= MAX_MISTAKES ? 'Third mistake' : unlimited ? `Mistake ${m} of ${MAX_MISTAKES}` : `Mistake ${m} of ${MAX_MISTAKES} · −${MISTAKE_COST} points` }, 2200);
       await wait(HUH_MS);
       setHuh(null);
-      advance(nextBoard, m);
+      advance(await dropRows(nextBoard), m);
       return;
     }
 
@@ -327,7 +395,45 @@ function Round({ level, hideMs, puzzle, startedAt, onExit, onAgain }: {
       await lunge;
     }
     setActive(null);
-    advance(nextBoard, mistakes);
+    advance(await dropRows(nextBoard), mistakes);
+  };
+
+  /**
+   * Unlimited Chain: drop every full row that has a full row above it. Its tiles show, removed snails glow and
+   * lift, they all fall away, and the rest of the board moves down.
+   */
+  const dropRows = async (b: Board): Promise<Board> => {
+    if (!unlimited) return b;
+    const { board: after, gone } = clearRows(b);
+    if (!gone) return b;
+    const keys = b.flatMap((col, c) => col.slice(0, gone).map((_, r) => keyOf({ c, r })));
+    setPeek((p) => new Set([...p, ...keys]));
+    await nextFrame();
+    await wait(reduced() ? 0 : 380);
+    const snailEls = b.flatMap((col, c) => col.slice(0, gone).flatMap((t, r) => (t === 'snail' ? [cellEl({ c, r })] : [])));
+    if (snailEls.length) {
+      sfx.crunch();
+      await Promise.all(snailEls.map((el) => play(el, [
+        { transform: 'translateY(0) scale(1)', filter: 'drop-shadow(0 0 0 rgba(229, 143, 176, 0))' },
+        { transform: 'translateY(-14%) scale(1.1)', filter: 'drop-shadow(0 0 9px rgba(229, 143, 176, 1))' },
+      ], { duration: 480, easing: 'ease-out', fill: 'forwards' })));
+    }
+    await Promise.all(keys.map((k, i) => play(cellEl({ c: Number(k.split('-')[0]), r: Number(k.split('-')[1]) }), [
+      { opacity: 1 },
+      { transform: `translateY(${(ROWS + 1) * 100}%) rotate(${i % 2 ? 9 : -9}deg)`, opacity: 0 },
+    ], { duration: 650, delay: (i % COLS) * 35, easing: 'cubic-bezier(.5,0,1,.5)', fill: 'forwards', composite: 'add' })));
+    shift.current += gone;
+    const down = (k: string) => { const [c, r] = k.split('-').map(Number); return r >= gone ? [`${c}-${r - gone}`] : []; };
+    setHidden((h) => new Set([...h].flatMap(down)));
+    setPeek(new Set());
+    setFlash({});
+    if (lastSpot.current) lastSpot.current = lastSpot.current.r >= gone ? { c: lastSpot.current.c, r: lastSpot.current.r - gone } : null;
+    setBoard(after);
+    await nextFrame();
+    boardRef.current?.querySelectorAll<HTMLElement>('.fc-tile').forEach((el) => el.getAnimations().forEach((a) => a.cancel()));
+    await Promise.all([...(boardRef.current?.querySelectorAll<HTMLElement>('.fc-tile') ?? [])].map((el) =>
+      play(el, [{ transform: `translateY(${-gone * 100}%)` }, { transform: 'translateY(0)' }], { duration: 300, easing: 'cubic-bezier(.3,0,.3,1)' })));
+    return after;
   };
 
   const stopped = phase.k === 'result' ? phase.endedAt : undefined;
@@ -338,8 +444,8 @@ function Round({ level, hideMs, puzzle, startedAt, onExit, onAgain }: {
     return (
       <div class="screen activity food-chain">
         <ActivityHeader title={info.title} onExit={onExit} startedAt={startedAt} stopped={stopped} />
-        <Result activity="food-chain" points={phase.points} answers={[]} onAgain={onAgain} onMenu={onExit}
-          summary={`${stats.placed} of ${stats.total} tiles placed · level ${level + 1}`}>
+        <Result activity="food-chain" points={phase.points} answers={[]} onAgain={onAgain} onMenu={onExit} bests={!unlimited}
+          summary={unlimited ? `${stats.placed} tiles placed · Unlimited Chain · level ${level + 1}` : `${stats.placed} of ${stats.total} tiles placed · level ${level + 1}`}>
           <span class="muted" style={{ fontSize: '16px' }}>
             {m === 0 ? 'No mistakes' : `${m} ${m === 1 ? 'mistake' : 'mistakes'}${stats.end === 'mistakes' ? ', round over' : ''}`}
           </span>
@@ -357,7 +463,9 @@ function Round({ level, hideMs, puzzle, startedAt, onExit, onAgain }: {
       <ActivityHeader title={info.title} onExit={onExit} startedAt={startedAt} stopped={stopped} />
       <div class="fc-body">
         <div class="fc-status">
-          <span class="fc-left"><b>{QUEUE_LEN - idx}</b> {QUEUE_LEN - idx === 1 ? 'tile' : 'tiles'} left</span>
+          {unlimited
+            ? <span class="fc-left"><b>{placed}</b> placed</span>
+            : <span class="fc-left"><b>{QUEUE_LEN - idx}</b> {QUEUE_LEN - idx === 1 ? 'tile' : 'tiles'} left</span>}
           <span class="sc muted fc-small">level {level + 1}</span>
           <span class="fc-misses" role="img" aria-label={`${mistakes} of ${MAX_MISTAKES} mistakes`}>
             {Array.from({ length: MAX_MISTAKES }, (_, k) => <Miss key={k} used={k < mistakes} />)}
@@ -384,9 +492,9 @@ function Round({ level, hideMs, puzzle, startedAt, onExit, onAgain }: {
             <span class="fc-emoji-small" aria-label={next ? `Next: ${next}` : 'Nothing next'}>{next ? EMOJI[next] : '·'}</span>
           </div>
         </div>
-        {lvl.tileS !== null && (
-          <div class="meter fc-timer" role="img" aria-label={`${Math.ceil(leftMs / 1000)} seconds for this tile`}>
-            <div class="fc-countdown" style={{ width: `${phase.k === 'play' && !busy ? (leftMs / (lvl.tileS * 1000)) * 100 : 0}%` }} />
+        {(lvl.tileS !== null || unlimited) && (
+          <div class="meter fc-timer" role="img" aria-label={limitMs === null ? 'No time limit yet' : `${Math.ceil(leftMs / 1000)} seconds for this tile`}>
+            <div class="fc-countdown" style={{ width: `${limitMs !== null && phase.k === 'play' && !busy ? (leftMs / limitMs) * 100 : 0}%` }} />
           </div>
         )}
         <div class="fc-stage" ref={boardRef}>
