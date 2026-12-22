@@ -161,7 +161,7 @@ export interface FoodChainRoundStats {
   end: 'cleared' | 'mistakes' | 'no-food' | 'snail' | 'timeout';
   /** Mistakes made, including timeouts (2.0 on). */
   mistakes?: number;
-  /** Hide delay chosen on the intro screen; null = tiles never hide (2.1 on). */
+  /** Hide delay chosen on the intro screen; null = tiles never hid (2.1 on; since 2.8 those are unsaved practice). */
   hideMs?: number | null;
   /** An Unlimited Chain round (2.7 on). These are kept apart and never join the app's rounds. */
   unlimited?: boolean;
@@ -176,7 +176,7 @@ export interface PipesRoundStats {
   end: 'cleared' | 'mistakes';
   /** Mistakes made, including timeouts. */
   mistakes: number;
-  /** Hide delay chosen on the intro screen; null = pieces never hide. */
+  /** Hide delay chosen on the intro screen; null = pieces never hid (since 1.3 those are unsaved practice). */
   hideMs: number | null;
   /** Whether pieces could be turned. */
   rotate: boolean;

@@ -34,8 +34,8 @@ export const ACTIVITIES: ActivityInfo[] = [
   { id: 'facts', title: 'Facts to Name', ready: true, people: true, version: '1.1' },
   { id: 'reverse', title: 'Reverse Recall', ready: false, people: true, version: '1.0' },
   { id: 'hidden-sums', title: 'Hidden Numbers', ready: true, people: false, version: '2.1' },
-  { id: 'food-chain', title: 'Food Chain', ready: true, people: false, version: '2.7' },
-  { id: 'hidden-pipes', title: 'Hidden Pipes', ready: true, people: false, version: '1.2' },
+  { id: 'food-chain', title: 'Food Chain', ready: true, people: false, version: '2.8' },
+  { id: 'hidden-pipes', title: 'Hidden Pipes', ready: true, people: false, version: '1.3' },
 ];
 
 /** Shown beside the Stats page's title; raise it with every update to Stats. */

@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { CELLS, CENTER, KINDS, PIECES, canFinish, check, deal, kindOf, pipesPoints, placements, startBoard, turn, type Board } from './pipes';
+import { KINDS, PIPE_LEVELS, canFinish, check, deal, kindOf, piecesFor, pipesPoints, placements, startBoard, turn, type Board } from './pipes';
+import { FC_LEVELS, fcPoints } from './foodchain';
+import { labelFor } from './scoring';
 import { seeded } from './rng';
+
+const CELLS = 25, CENTER = 12;
 
 const board = (cells: Record<number, number>): Board => Array.from({ length: CELLS }, (_, i) => cells[i] ?? 0);
 
@@ -44,12 +48,31 @@ describe('finishing the board', () => {
     expect(canFinish(board({ 0: 6, 1: 12, 5: 3, 6: 9 }))).toBe(false);
   });
 
-  for (const rotate of [false, true]) {
-    it(`always fills the board, whatever legal moves are made (rotation ${rotate ? 'on' : 'off'})`, () => {
-      const rand = seeded(`fill-${rotate}`);
+  it('starts with one T in the middle, or two near opposite corners', () => {
+    const rand = seeded('starts');
+    const seen = PIPE_LEVELS.map(() => new Set<string>());
+    PIPE_LEVELS.forEach((level, k) => {
+      for (let g = 0; g < 100; g++) {
+        const b = startBoard(level, rand);
+        expect(b.length).toBe(level.size ** 2);
+        expect(canFinish(b)).toBe(true);
+        const at = b.flatMap((s, i) => (s ? [i] : []));
+        at.forEach((i) => expect(kindOf(b[i])).toBe('tee'));
+        seen[k].add(at.join());
+      }
+    });
+    expect(seen.map((s) => [...s].sort())).toEqual([['12'], ['12'], ['14', '15', '20', '21'], ['10,25', '7,28']]);
+    expect(PIPE_LEVELS.map(piecesFor)).toEqual([24, 24, 35, 34]);
+  });
+
+  // Turning is only checked on the small board: it isn't offered in the game.
+  for (const [k, rotate] of [[0, false], [0, true], [2, false], [3, false]] as const) {
+    const level = PIPE_LEVELS[k];
+    it(`always fills the board, whatever legal moves are made (${level.name}, rotation ${rotate ? 'on' : 'off'})`, () => {
+      const rand = seeded(`fill-${k}-${rotate}`);
       for (let g = 0; g < 60; g++) {
-        let b = startBoard(rand);
-        for (let t = 0; t < PIECES; t++) {
+        let b = startBoard(level, rand);
+        for (let t = 0; t < piecesFor(level); t++) {
           const s = deal(b, rotate, null, rand)!;
           const spots = placements(b, rotate ? KINDS[kindOf(s)] : [s]);
           expect(spots.length).toBeGreaterThan(0);
@@ -78,7 +101,17 @@ describe('points', () => {
   it('takes 25 per mistake off a filled board, times the level', () => {
     expect(pipesPoints(s)).toBe(100);
     expect(pipesPoints({ ...s, mistakes: 1 })).toBe(75);
-    expect(pipesPoints({ ...s, level: 2 })).toBe(160);
+    expect(pipesPoints({ ...s, level: 2 })).toBe(150);
+  });
+  it('gives perfect rounds the planned labels, the same in Food Chain', () => {
+    const labels = ['Brilliant', 'Brilliant', 'Mental Juggernaut', 'Cosmic Genius'];
+    expect(PIPE_LEVELS.map((_, level) => labelFor(pipesPoints({ ...s, level })))).toEqual(labels);
+    expect(FC_LEVELS.map((_, level) => labelFor(fcPoints({ level, placed: 24, total: 24, end: 'cleared', mistakes: 0, hideMs: 2000 })))).toEqual(labels);
+    expect(labelFor(pipesPoints({ ...s, level: 3, mistakes: 1 }))).toBe('Mental Juggernaut');
+  });
+  it('gives nothing when pieces never hide', () => {
+    expect(pipesPoints({ ...s, hideMs: null })).toBe(0);
+    expect(fcPoints({ level: 3, placed: 24, total: 24, end: 'cleared', mistakes: 0, hideMs: null })).toBe(0);
   });
   it('scores a round ended by mistakes by the share laid, always under half', () => {
     const failed = (placed: number, level = 0) => pipesPoints({ ...s, end: 'mistakes', mistakes: 3, placed, level });
@@ -86,6 +119,6 @@ describe('points', () => {
     expect(failed(12)).toBe(25);
     expect(failed(23)).toBe(48);
     // Filling the board with two mistakes always beats failing on the last piece.
-    [0, 1, 2].forEach((level) => expect(failed(23, level)).toBeLessThan(pipesPoints({ ...s, mistakes: 2, level })));
+    [0, 1, 2, 3].forEach((level) => expect(failed(23, level)).toBeLessThan(pipesPoints({ ...s, mistakes: 2, level })));
   });
 });

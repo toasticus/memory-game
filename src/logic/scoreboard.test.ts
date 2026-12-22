@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dailyBoard, runDetails, runMistakes } from './scoreboard';
+import { comparablePoints, dailyBoard, runDetails, runMistakes } from './scoreboard';
 import type { ActivityId, Answer, RoundResult } from '../model/types';
 
 const run = (startedAt: number, points: number, more: Partial<RoundResult> = {}): RoundResult => ({
@@ -30,10 +30,22 @@ describe('daily board', () => {
   });
 });
 
+describe('points for personal bests', () => {
+  const fc = { level: 3, placed: 24, total: 24, end: 'cleared' as const, mistakes: 0, hideMs: 2000 };
+  it("rescores old rounds with today's multipliers", () => {
+    expect(comparablePoints(run(1, 250, { foodChain: fc }))).toBe(180);
+    expect(comparablePoints(run(1, 160, { activity: 'hidden-pipes', pipes: { ...fc, level: 2, rotate: false } }))).toBe(150);
+  });
+  it('leaves out rounds where nothing hid, and other games as they are', () => {
+    expect(comparablePoints(run(1, 250, { foodChain: { ...fc, hideMs: null } }))).toBeNull();
+    expect(comparablePoints(run(1, 88, { activity: 'sprint' }))).toBe(88);
+  });
+});
+
 describe('run details', () => {
   it('describes each game', () => {
     expect(runDetails(run(1, 1, { foodChain: { level: 1, placed: 28, total: 30, end: 'cleared', mistakes: 2, hideMs: 2000 } })))
-      .toBe('28 of 30 tiles · level 2');
+      .toBe('28 of 30 tiles · medium');
     expect(runDetails(run(1, 1, { pipes: { level: 0, placed: 24, total: 24, end: 'cleared', mistakes: 0, hideMs: null, rotate: false } })))
       .toBe('24 of 24 pieces · easy');
     expect(runDetails(run(1, 1, { hidden: { n: 4, bonus: 0, studiedS: 60, calls: [
@@ -45,7 +57,7 @@ describe('run details', () => {
   });
   it('copes with rounds saved by older versions', () => {
     expect(runDetails(run(1, 1, { hidden: { level: 1, unusedS: 3 } as never }))).toBe('');
-    expect(runDetails(run(1, 1, { foodChain: { level: 0, placed: 9, total: 30, end: 'no-food' } }))).toBe('9 of 30 tiles · level 1');
+    expect(runDetails(run(1, 1, { foodChain: { level: 0, placed: 9, total: 30, end: 'no-food' } }))).toBe('9 of 30 tiles · easy');
   });
 });
 
