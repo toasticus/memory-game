@@ -16,7 +16,7 @@ const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matche
 /** Where the activity header card sits: the screen's top padding. */
 const HEADER_TOP = 22;
 
-type View = { k: 'page'; page: Page } | { k: 'activity'; id: ActivityId };
+type View = { k: 'page'; page: Page; statsFor?: ActivityId } | { k: 'activity'; id: ActivityId };
 
 export function App() {
   const [bank, setBank] = useState<Bank | null>(null);
@@ -68,6 +68,7 @@ export function App() {
       saveSettings(next);
       applyTheme(next.scheme, next.pattern);
     },
+    openDailyStats(id) { leaveTo({ k: 'page', page: 'stats', statsFor: id }); },
   };
 
   const later = (ms: number, f: () => void) => { timers.current.push(window.setTimeout(f, reduceMotion() ? 0 : ms)); };
@@ -77,11 +78,12 @@ export function App() {
     setOpening({ id, dy: HEADER_TOP - cardTop });
     later(600, () => { window.scrollTo(0, 0); setView({ k: 'activity', id }); setOpening(null); });
   };
-  const exit = () => {
+  const leaveTo = (next: View) => {
     if (leaving) return;
     setLeaving(true);
-    later(350, () => { window.scrollTo(0, 0); setView({ k: 'page', page: 'menu' }); setLeaving(false); setEnterKey((k) => k + 1); });
+    later(350, () => { window.scrollTo(0, 0); setView(next); setLeaving(false); setEnterKey((k) => k + 1); });
   };
+  const exit = () => leaveTo({ k: 'page', page: 'menu' });
   const goPage = (page: Page) => { window.scrollTo(0, 0); setView({ k: 'page', page }); setEnterKey((k) => k + 1); };
 
   return (
@@ -94,7 +96,7 @@ export function App() {
             : view.page === 'rewards'
               ? <div key={`r${enterKey}`} class="fade-in"><Rewards onNav={goPage} /></div>
               : view.page === 'stats'
-                ? <div key={`s${enterKey}`} class="fade-in"><Stats onNav={goPage} /></div>
+                ? <div key={`s${enterKey}`} class="fade-in"><Stats activity={view.statsFor} onNav={goPage} /></div>
                 : <div key={`p${enterKey}`} class="fade-in"><Placeholder onNav={goPage} /></div>}
       </div>
     </AppCtx.Provider>

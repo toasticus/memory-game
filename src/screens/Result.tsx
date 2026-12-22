@@ -2,7 +2,7 @@ import type { ComponentChildren } from 'preact';
 import { Check } from '../components/icons';
 import { weekKey } from '../logic/day';
 import { labelFor } from '../logic/scoring';
-import { useApp } from '../store/app';
+import { ACTIVITIES, useApp } from '../store/app';
 import type { ActivityId, Answer } from '../model/types';
 
 export function Result({ activity, points, answers, recap, summary, children, onAgain, onMenu }: {
@@ -12,7 +12,8 @@ export function Result({ activity, points, answers, recap, summary, children, on
   children?: ComponentChildren;
   onAgain: () => void; onMenu: () => void;
 }) {
-  const { rounds } = useApp();
+  const { rounds, openDailyStats } = useApp();
+  const named = ACTIVITIES.find((a) => a.id === activity)!.people;
   // Bests stay hidden unless this round beats one. `rounds` already includes this round (the last one).
   const earlier = rounds.filter((r) => r.activity === activity).slice(0, -1);
   const thisWeek = weekKey();
@@ -22,13 +23,13 @@ export function Result({ activity, points, answers, recap, summary, children, on
     : earlier.some((r) => weekKey(new Date(r.startedAt)) === thisWeek) && points > weekBest ? 'Your best this week' : null;
   const right = answers.filter((a) => a.correct).length;
   const lastNames = answers.filter((a) => a.lastNameBonus).length;
-  const tip = activity === 'sprint' || activity === 'facts'
+  const tip = named
     ? (lastNames === 0 ? 'Tip: add the last name after the first for bonus points.' : `${lastNames} last-name ${lastNames === 1 ? 'bonus' : 'bonuses'} this round.`)
     : null;
 
   return (
     <div class="result fade-in">
-      <Check size={64} draw label="Finished" />
+      {named && <Check size={64} draw label="Finished" />}
       <span class="sc big-label">{labelFor(points).toLowerCase()}</span>
       <span class="pts">{points} points</span>
       <span class="muted" style={{ fontSize: '17px' }}>{summary ?? `${right} of ${answers.length} named`}</span>
@@ -40,7 +41,10 @@ export function Result({ activity, points, answers, recap, summary, children, on
       {children}
       <div class="result-actions">
         <button type="button" class="btn-ink btn-wide" onClick={onMenu}>Back to menu</button>
-        <button type="button" class="btn-line" onClick={onAgain}>Play again</button>
+        <div class="result-pair">
+          <button type="button" class="btn-line" onClick={onAgain}>Play again</button>
+          <button type="button" class="btn-line" onClick={() => openDailyStats(activity)}>Daily stats</button>
+        </div>
       </div>
     </div>
   );
