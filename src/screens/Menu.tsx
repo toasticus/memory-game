@@ -1,5 +1,6 @@
 import { useRef } from 'preact/hooks';
 import { ACTIVITIES, REGION_NAMES, useApp } from '../store/app';
+import { CountryFlag } from '../components/CountryFlag';
 import { ActivityIcon, Check, Ornament } from '../components/icons';
 import { longDate } from '../logic/day';
 import { partyMeter } from '../logic/schedule';
@@ -55,7 +56,7 @@ export function Menu({ opening, onOpen, onNav }: {
         <span>{pending
           ? <><span style={{ fontWeight: 500 }}>{pending} new {pending === 1 ? 'person' : 'people'}</span> to meet today</>
           : <>Everyone new for today is met</>}</span>
-        <span class="sc muted" style={{ fontSize: '13px' }}>{regions.map((r) => REGION_NAMES[r].toLowerCase()).join(' · ')}</span>
+        <span class="new-flags">{regions.map((r) => <CountryFlag key={r} region={r} width={27} label={REGION_NAMES[r]} />)}</span>
       </div>
 
       <div class="cards">

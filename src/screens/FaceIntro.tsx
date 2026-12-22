@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { CountryFlag } from '../components/CountryFlag';
 import { CLUE_COST, FACE_LEVELS } from '../logic/faces';
 import type { RegionId } from '../model/types';
 import { REGION_NAMES, useApp } from '../store/app';
@@ -57,7 +58,7 @@ export function FaceIntro({ id, pending, onStart }: {
                 <button key={r} type="button" aria-pressed={on} onClick={() => {
                   const next = on ? regions.filter((x) => x !== r) : [...regions, r];
                   if (next.length) setRegions(next);
-                }}>{REGION_NAMES[r]}</button>
+                }}><CountryFlag region={r} width={36} /><span>{REGION_NAMES[r]}</span></button>
               );
             })}
           </div>

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { ClueInput } from '../components/ClueInput';
+import { CountryFlag } from '../components/CountryFlag';
 import { Ornament } from '../components/icons';
 import { Portrait } from '../components/Portrait';
 import { imageUrl } from '../data/bank';
@@ -35,7 +36,7 @@ export function People({ onNav }: { onNav: (p: Page) => void }) {
       </div>
       <div class="region-pick" role="group" aria-label="Regions shown">
         {app.bank.raw.regions.map((r) => (
-          <button key={r} type="button" aria-pressed={regions.includes(r)} onClick={() => toggle(r)}>{REGION_NAMES[r]}</button>
+          <button key={r} type="button" aria-pressed={regions.includes(r)} onClick={() => toggle(r)}><CountryFlag region={r} width={36} /><span>{REGION_NAMES[r]}</span></button>
         ))}
       </div>
       {shown.length ? (
