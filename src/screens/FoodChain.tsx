@@ -231,7 +231,7 @@ function Round({ level, hideMs, puzzle, startedAt, onExit, onAgain }: {
     setMistakes(m);
     if (m >= MAX_MISTAKES) { sfx.gameOver(); setBusy(true); finish('mistakes', lastSpot.current, board, m); return; }
     sfx.mistake();
-    say({ text: "Time's up", sub: `Mistake ${m} of ${MAX_MISTAKES} · −${MISTAKE_COST} points` });
+    say({ text: "Time's up", sub: m < MAX_MISTAKES ? `Mistake ${m} of ${MAX_MISTAKES} · −${MISTAKE_COST} points` : 'Third mistake' });
     advance(board, m);
   }, [timed, leftMs]);
 
@@ -299,7 +299,7 @@ function Round({ level, hideMs, puzzle, startedAt, onExit, onAgain }: {
         finish('mistakes', spot, nextBoard, m);
         return;
       }
-      say({ text: res.reason === 'snail' ? 'No plants above a snail' : 'Nothing to eat there', sub: `Mistake ${m} of ${MAX_MISTAKES} · −${MISTAKE_COST} points` }, 2200);
+      say({ text: res.reason === 'snail' ? 'No plants above a snail' : 'Nothing to eat there', sub: m < MAX_MISTAKES ? `Mistake ${m} of ${MAX_MISTAKES} · −${MISTAKE_COST} points` : 'Third mistake' }, 2200);
       await wait(HUH_MS);
       setHuh(null);
       advance(nextBoard, m);
