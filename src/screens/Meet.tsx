@@ -1,45 +1,39 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { Diamond, Flag } from '../components/icons';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { ClueInput } from '../components/ClueInput';
+import { Flag } from '../components/icons';
 import { Portrait } from '../components/Portrait';
 import { imageUrl } from '../data/bank';
-import { HOOK_EMOJI } from '../logic/emoji';
 import { displayName } from '../logic/names';
-import { seeded, shuffle } from '../logic/rng';
 import { newPerson } from '../logic/schedule';
 import type { Identity, Person } from '../model/types';
 import { REGION_NAMES, useApp } from '../store/app';
-import { factText } from './recall';
+import { FactList } from './recall';
 
-/** Meet: face, name, job and where you met, plus an emoji hook. Variants and flags show when a face has them. */
+/** Meet: face, name, all six facts, and a clue of your own. Variants and flags show when a face has them. */
 export function Meet({ queue, onBack, onPersonDone, onFinish }: {
   queue: Identity[]; onBack: () => void; onPersonDone: (p: Person) => void; onFinish: (met: Person[]) => void;
 }) {
   const app = useApp();
   const [i, setI] = useState(0);
   const [met, setMet] = useState<Person[]>([]);
-  const [hook, setHook] = useState<string | undefined>();
-  const [note, setNote] = useState('');
   const [focus, setFocus] = useState(0);
   const [flagged, setFlagged] = useState<string[]>([]);
-  const [sheet, setSheet] = useState(false);
   const top = useRef<HTMLDivElement>(null);
 
   const id = queue[i];
   const face = app.bank.face.get(id.faceId);
   const images = face?.images ?? [];
-  const facts = id.facts.filter((f) => f.category === 'job' || f.category === 'met');
-  const suggestions = useMemo(() => shuffle(HOOK_EMOJI, seeded(id.id)).slice(0, 13), [id.id]);
   const name = displayName(id);
 
   useEffect(() => { top.current?.scrollIntoView({ block: 'start' }); }, [i]);
 
-  const next = () => {
-    const p: Person = { ...newPerson(id, app.day), hookEmoji: hook, hookNote: note.trim() || undefined, flaggedImageIds: flagged };
+  const next = (clue: string | undefined) => {
+    const p: Person = { ...newPerson(id, app.day), hookNote: clue, flaggedImageIds: flagged };
     onPersonDone(p);
     const all = [...met, p];
     setMet(all);
     if (i + 1 >= queue.length) onFinish(all);
-    else { setI(i + 1); setHook(undefined); setNote(''); setFocus(0); setFlagged([]); }
+    else { setI(i + 1); setFocus(0); setFlagged([]); }
   };
   const focusImg = images[focus];
   const focusFlagged = focusImg ? flagged.includes(focusImg.id) : false;
@@ -59,14 +53,6 @@ export function Meet({ queue, onBack, onPersonDone, onFinish }: {
         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
           <h1 class="meet-name">{name} {id.lastName}</h1>
           {id.nickname && <span class="center muted" style={{ fontSize: '15px', fontStyle: 'italic', marginTop: '-4px' }}>Goes by {id.nickname}; full first name {id.firstName}</span>}
-          <div class="meet-facts">
-            {facts.map((f, k) => (
-              <>
-                {k > 0 && <div class="clue-rule" />}
-                <div class="clue"><Diamond filled /><span>{factText(app.bank, f)}</span></div>
-              </>
-            ))}
-          </div>
         </div>
 
         <div style={{ display: 'flex', gap: '12px', alignItems: 'flex-start', justifyContent: 'center' }}>
@@ -91,40 +77,8 @@ export function Meet({ queue, onBack, onPersonDone, onFinish }: {
           </button>
         )}
 
-        <div class="hooks">
-          <span class="sc muted" style={{ fontSize: '14px' }}>pick a memory hook for {name.toLowerCase()}</span>
-          <div class="hook-grid">
-            {(hook && !suggestions.some(([e]) => e === hook) ? [[hook, 'chosen'] as [string, string], ...suggestions.slice(0, 12)] : suggestions).map(([e, label]) => (
-              <button type="button" aria-label={label} aria-pressed={hook === e} onClick={() => setHook(hook === e ? undefined : e)}>{e}</button>
-            ))}
-            <button type="button" class="more" onClick={() => setSheet(true)}>More</button>
-          </div>
-          <input class="note-input" type="text" value={note} onInput={(e) => setNote((e.target as HTMLInputElement).value)} placeholder="Optional note, like “rosy cheeks”" aria-label="Hook note" />
-        </div>
-
-        <button type="button" class="btn-ink btn-wide" style={{ marginTop: '6px' }} onClick={next}>
-          {i + 1 >= queue.length ? 'Start the round' : 'Next person'}
-        </button>
-      </div>
-
-      {sheet && <EmojiSheet current={hook} onPick={(e) => { setHook(e); setSheet(false); }} onClose={() => setSheet(false)} />}
-    </div>
-  );
-}
-
-function EmojiSheet({ current, onPick, onClose }: { current?: string; onPick: (e: string) => void; onClose: () => void }) {
-  const [q, setQ] = useState('');
-  const list = HOOK_EMOJI.filter(([, name]) => name.includes(q.trim().toLowerCase()));
-  return (
-    <div class="sheet-backdrop" onClick={onClose}>
-      <div class="sheet" role="dialog" aria-label="All memory hooks" onClick={(e) => e.stopPropagation()}>
-        <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-          <input class="note-input" style={{ flex: 1 }} type="search" value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)} placeholder="Search: rose, owl, violin…" aria-label="Search hooks" />
-          <button type="button" class="btn-line" onClick={onClose}>Close</button>
-        </div>
-        <div class="hook-grid">
-          {list.map(([e, name]) => <button type="button" aria-label={name} aria-pressed={current === e} onClick={() => onPick(e)}>{e}</button>)}
-        </div>
+        <FactList facts={id.facts} />
+        <ClueInput key={id.id} identity={id} onSave={next} saveLabel={i + 1 >= queue.length ? 'Start the round' : 'Next person'} />
       </div>
     </div>
   );

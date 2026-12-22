@@ -1,4 +1,5 @@
 import type { ActivityId, HiddenRoundStats, RoundResult } from '../model/types';
+import { FACE_LEVELS } from './faces';
 import { FC_LEVELS, fcPoints } from './foodchain';
 import { PIPE_LEVELS, pipesPoints } from './pipes';
 
@@ -64,12 +65,20 @@ export function runDetails(r: RoundResult): string {
     parts.push(`${p.placed} of ${p.total} pieces`, PIPE_LEVELS[p.level]?.name.toLowerCase() ?? null);
   } else if (r.answers.length) {
     const right = r.answers.filter((a) => a.correct);
+    const lastNames = right.filter((a) => a.lastNameBonus).length;
+    if (r.faceLevel !== undefined) {
+      const clues = r.answers.filter((a) => a.usedClue).length;
+      parts.push(`${right.length} of ${r.answers.length}`, FACE_LEVELS[r.faceLevel]?.name.toLowerCase() ?? null,
+        clues ? count(clues, 'clue') : null, lastNames ? count(lastNames, 'last name') : null);
+      return parts.filter(Boolean).join(' · ');
+    }
+    // Rounds from before levels: Face to Name Sprint and Facts to Name.
     parts.push(`${right.length} of ${r.answers.length} named`);
     if (r.activity === 'facts') {
       const clues = r.answers.reduce((s, a) => s + (a.cluesUsed ?? 1), 0) / r.answers.length;
       parts.push(`${clues.toFixed(1)} clues`);
     }
-    parts.push(count(right.filter((a) => a.lastNameBonus).length, 'last name'));
+    parts.push(count(lastNames, 'last name'));
   }
   return parts.filter(Boolean).join(' · ');
 }

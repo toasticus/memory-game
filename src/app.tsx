@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import { loadBank, type Bank } from './data/bank';
 import { loadAll, saveRound, saveSettings, savePeople } from './store/db';
 import { AppCtx, type AppApi } from './store/app';
+import { writeOutEmojiHooks } from './logic/clue';
 import { dayKey } from './logic/day';
 import { lifetimePoints, retireDue, summarizeDays } from './logic/schedule';
 import { BEFORE_NOTICES, applyTheme, unlockedRewards, type Reward } from './logic/themes';
@@ -36,8 +37,8 @@ export function App() {
 
   useEffect(() => {
     Promise.all([loadBank(), loadAll()]).then(([b, data]) => {
-      const retired = retireDue(b, data.people, dayKey());
-      if (retired.length) savePeople(retired);
+      const changed = new Set([...writeOutEmojiHooks(data.people), ...retireDue(data.people, dayKey())]);
+      if (changed.size) savePeople([...changed]);
       setBank(b); setPeople(data.people); setRounds(data.rounds);
       let s = data.settings;
       if (!s.announcedRewards) {

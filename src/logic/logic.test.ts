@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { matchName } from './names';
-import { labelFor, sprintPoints, factsWorth } from './scoring';
+import { labelFor } from './scoring';
 import { dayKey, weekKey } from './day';
 
 const kathryn = { firstName: 'Kathryn', lastName: 'Walsh' };
@@ -36,16 +36,10 @@ describe('name matching', () => {
 });
 
 describe('scoring', () => {
-  it('a perfect fast 10-face sprint is about 100', () => {
-    expect(10 * sprintPoints({ correct: true, close: false, lastName: false, ms: 1500 })).toBe(100);
-  });
   it('labels climb', () => {
     expect(labelFor(10)).toBe('Warmed up');
     expect(labelFor(85)).toBe('Excellent');
     expect(labelFor(200)).toBe('Cosmic Genius');
-  });
-  it('facts are worth less with each clue', () => {
-    expect([1, 2, 3, 4, 5, 6, 7].map(factsWorth)).toEqual([100, 80, 60, 40, 20, 20, 20]);
   });
 });
 

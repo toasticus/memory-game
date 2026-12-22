@@ -30,9 +30,8 @@ export const useApp = () => useContext(AppCtx);
 /** version shows on the menu card; raise it with every update to that activity. */
 export interface ActivityInfo { id: ActivityId; title: string; ready: boolean; people: boolean; version: string }
 export const ACTIVITIES: ActivityInfo[] = [
-  { id: 'sprint', title: 'Face to Name Sprint', ready: true, people: true, version: '1.1' },
-  { id: 'facts', title: 'Facts to Name', ready: true, people: true, version: '1.1' },
-  { id: 'reverse', title: 'Reverse Recall', ready: false, people: true, version: '1.0' },
+  { id: 'sprint', title: 'Face to Name', ready: true, people: true, version: '2.0' },
+  { id: 'name-face', title: 'Name to Face', ready: true, people: true, version: '1.0' },
   { id: 'hidden-sums', title: 'Hidden Numbers', ready: true, people: false, version: '2.1' },
   { id: 'food-chain', title: 'Food Chain', ready: true, people: false, version: '2.8' },
   { id: 'hidden-pipes', title: 'Hidden Pipes', ready: true, people: false, version: '1.3' },
@@ -42,7 +41,7 @@ export const ACTIVITIES: ActivityInfo[] = [
 export const STATS_VERSION = '1.0';
 
 /** Shown beside the People page's title; raise it with every update to People. */
-export const PEOPLE_VERSION = '1.0';
+export const PEOPLE_VERSION = '1.1';
 
 /** Shown beside the Rewards page's title; raise it with every update to Rewards. */
 export const REWARDS_VERSION = '1.1';

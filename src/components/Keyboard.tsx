@@ -11,8 +11,8 @@ export function Keyboard({ value, onChange, onSubmit, onSkip, mode }: {
   onChange: (v: string) => void;
   onSubmit: () => void;
   onSkip: () => void;
-  /** answer: typing; next: showing the right answer after a miss; wait: brief pause after a correct answer */
-  mode: 'answer' | 'next' | 'wait';
+  /** answer: typing; wait: brief pause after a correct answer */
+  mode: 'answer' | 'wait';
 }) {
   const typing = mode === 'answer';
   const latest = useRef({ value, onChange, onSubmit, onSkip, mode });
@@ -60,7 +60,7 @@ export function Keyboard({ value, onChange, onSubmit, onSkip, mode }: {
         <button type="button" class="key action skip" disabled={!typing} onClick={() => latest.current.onSkip()}>Skip</button>
         <button type="button" class="key space" aria-label="Space" disabled={!typing} onClick={() => press(' ')}>space</button>
         <button type="button" class="key action submit" disabled={mode === 'wait'} onClick={() => latest.current.onSubmit()}>
-          {mode === 'next' ? 'Next' : 'Submit'}
+          Submit
         </button>
       </div>
     </div>

@@ -1,7 +1,7 @@
-/** Memory-hook emoji: objects, animals, food, nature and symbols only. No faces or people. */
-export const HOOK_EMOJI: [string, string][] = [
-  ['🌹', 'rose flower'], ['🌻', 'sunflower'], ['🌷', 'tulip'], ['🌸', 'blossom'], ['🌵', 'cactus'], ['🌲', 'pine tree'], ['🍁', 'maple leaf'],
-  ['🍀', 'clover luck'], ['🌊', 'wave sea'], ['☀️', 'sun'], ['🌙', 'moon'], ['⭐', 'star'], ['⚡', 'lightning'], ['❄️', 'snowflake'],
+/** The emoji that early versions offered as memory hooks, and their words. Only used to turn saved hooks into written clues. */
+export const HOOK_WORDS = new Map<string, string>([
+  ['🌹', 'rose'], ['🌻', 'sunflower'], ['🌷', 'tulip'], ['🌸', 'blossom'], ['🌵', 'cactus'], ['🌲', 'pine tree'], ['🍁', 'maple leaf'],
+  ['🍀', 'clover'], ['🌊', 'wave'], ['☀️', 'sun'], ['🌙', 'moon'], ['⭐', 'star'], ['⚡', 'lightning'], ['❄️', 'snowflake'],
   ['🔥', 'fire'], ['🌈', 'rainbow'], ['☁️', 'cloud'], ['🌋', 'volcano'], ['🏔️', 'mountain'], ['🌴', 'palm tree'], ['🍄', 'mushroom'],
   ['🐦', 'bird'], ['🦉', 'owl'], ['🦅', 'eagle'], ['🦜', 'parrot'], ['🐧', 'penguin'], ['🦢', 'swan'], ['🦩', 'flamingo'],
   ['🐇', 'rabbit'], ['🦊', 'fox'], ['🐻', 'bear'], ['🐼', 'panda'], ['🐨', 'koala'], ['🦁', 'lion'], ['🐯', 'tiger'], ['🐘', 'elephant'],
@@ -20,8 +20,8 @@ export const HOOK_EMOJI: [string, string][] = [
   ['✈️', 'airplane'], ['🚲', 'bicycle'], ['🏍️', 'motorcycle'], ['🚗', 'car'], ['🚀', 'rocket'], ['🎈', 'balloon'], ['🎁', 'gift'],
   ['🏆', 'trophy'], ['⚽', 'soccer ball'], ['🏀', 'basketball'], ['⚾', 'baseball'], ['🎾', 'tennis'], ['🏐', 'volleyball'], ['♟️', 'chess pawn'],
   ['🎲', 'dice'], ['🧩', 'puzzle'], ['🪁', 'kite'], ['🎣', 'fishing pole'], ['⛺', 'tent'], ['🏰', 'castle'], ['🗼', 'tower'], ['⛲', 'fountain'],
-  ['💎', 'gem diamond'], ['👑', 'crown'], ['🎩', 'top hat'], ['👓', 'glasses'], ['🧣', 'scarf'], ['👟', 'sneaker'], ['☂️', 'umbrella'],
+  ['💎', 'gem'], ['👑', 'crown'], ['🎩', 'top hat'], ['👓', 'glasses'], ['🧣', 'scarf'], ['👟', 'sneaker'], ['☂️', 'umbrella'],
   ['🪶', 'feather'], ['🐚', 'shell'], ['🪨', 'rock'], ['🌍', 'globe'], ['🧲', 'magnet'], ['⚙️', 'gear'], ['🔨', 'hammer'], ['✂️', 'scissors'],
   ['🪴', 'potted plant'], ['🧸', 'teddy bear'], ['🪞', 'mirror'], ['📷', 'camera'], ['📮', 'mailbox'], ['🗝️', 'old key'], ['❤️', 'heart'],
-  ['♠️', 'spade'], ['♣️', 'club'], ['♦️', 'diamond suit'], ['☘️', 'shamrock'], ['☯️', 'yin yang'], ['⚜️', 'fleur-de-lis'], ['🎯', 'target'],
-];
+  ['♠️', 'spade'], ['♣️', 'club'], ['♦️', 'diamond'], ['☘️', 'shamrock'], ['☯️', 'yin yang'], ['⚜️', 'fleur-de-lis'], ['🎯', 'target'],
+]);
