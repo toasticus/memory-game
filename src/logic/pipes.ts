@@ -2,16 +2,11 @@ import type { PipesRoundStats } from '../model/types';
 import { shuffle } from './rng';
 
 /**
- * Hidden Pipes: lay one pipe piece at a time on a 5×5 board that starts with a T in the middle. A piece must
+ * Hidden Pipes: lay one pipe piece at a time on a square board that starts with one or two Ts. A piece must
  * join an open pipe next to it, and every side that touches a neighbour must match: pipe to pipe, blank to
  * blank. Pipes may run into the outer wall. Three mistakes end the round.
  */
 
-export const SIZE = 5;
-export const CELLS = SIZE * SIZE;
-export const CENTER = (CELLS - 1) / 2;
-/** Pieces the player lays; the T in the middle is already there. */
-export const PIECES = CELLS - 1;
 export const MAX_MISTAKES = 3;
 export const MISTAKE_COST = 25;
 
@@ -28,18 +23,20 @@ const SHAPES: Shape[] = [...KINDS.plus, ...KINDS.tee, ...KINDS.corner, ...KINDS.
 
 /** Squares row by row from the top left. */
 export type Board = Shape[];
+/** Squares along one side of a board. */
+export const sizeOf = (b: Board) => Math.sqrt(b.length);
 
 export const isOpen = (s: Shape, side: Side) => (s & (1 << side)) !== 0;
 export const kindOf = (s: Shape) => (Object.keys(KINDS) as Kind[]).find((k) => KINDS[k].includes(s))!;
 /** A quarter turn clockwise. */
 export const turn = (s: Shape): Shape => ((s << 1) | (s >> 3)) & 15;
 
-/** The square next to i on that side, or null at the wall. */
-export function beside(i: number, side: Side): number | null {
-  const r = Math.floor(i / SIZE), c = i % SIZE;
-  if (side === 0) return r > 0 ? i - SIZE : null;
-  if (side === 1) return c < SIZE - 1 ? i + 1 : null;
-  if (side === 2) return r < SIZE - 1 ? i + SIZE : null;
+/** The square next to i on that side of a size × size board, or null at the wall. */
+export function beside(size: number, i: number, side: Side): number | null {
+  const r = Math.floor(i / size), c = i % size;
+  if (side === 0) return r > 0 ? i - size : null;
+  if (side === 1) return c < size - 1 ? i + 1 : null;
+  if (side === 2) return r < size - 1 ? i + size : null;
   return c > 0 ? i - 1 : null;
 }
 
@@ -49,9 +46,10 @@ export type Placement =
   | { ok: false; reason: 'apart' | 'clash' | 'closed'; sides: Side[] };
 
 export function check(b: Board, i: number, s: Shape): Placement {
-  const touching = SIDES.filter((d) => { const n = beside(i, d); return n !== null && b[n] !== 0; });
+  const size = sizeOf(b);
+  const touching = SIDES.filter((d) => { const n = beside(size, i, d); return n !== null && b[n] !== 0; });
   if (!touching.length) return { ok: false, reason: 'apart', sides: [] };
-  const back = (d: Side) => isOpen(b[beside(i, d)!], ((d + 2) % 4) as Side);
+  const back = (d: Side) => isOpen(b[beside(size, i, d)!], ((d + 2) % 4) as Side);
   const clash = touching.filter((d) => back(d) !== isOpen(s, d));
   if (clash.length) return { ok: false, reason: 'clash', sides: clash };
   return touching.some((d) => isOpen(s, d)) ? { ok: true } : { ok: false, reason: 'closed', sides: touching };
@@ -63,23 +61,24 @@ export function check(b: Board, i: number, s: Shape): Placement {
  * each open pipe crossing the frontier which connected group it belongs to; dead ends are remembered.
  */
 export function canFinish(b: Board): boolean {
+  const size = sizeOf(b), cells = b.length;
   const dead = new Set<string>();
-  // front[c] is the group of the pipe coming down into column c; front[SIZE] is the one coming from the left.
+  // front[c] is the group of the pipe coming down into column c; front[size] is the one coming from the left.
   const go = (i: number, front: number[]): boolean => {
-    if (i === CELLS) return true;
+    if (i === cells) return true;
     const key = `${i}:${front.join('')}`;
     if (dead.has(key)) return false;
-    const r = Math.floor(i / SIZE), c = i % SIZE;
-    const up = r ? front[c] : 0, left = c ? front[SIZE] : 0;
+    const r = Math.floor(i / size), c = i % size;
+    const up = r ? front[c] : 0, left = c ? front[size] : 0;
     for (const s of b[i] ? [b[i]] : SHAPES) {
       if (r && isOpen(s, 0) !== up > 0) continue;
       if (c && isOpen(s, 3) !== left > 0) continue;
       const mine = 9;
       const next = front.map((g) => (g && (g === up || g === left) ? mine : g));
-      next[c] = r < SIZE - 1 && isOpen(s, 2) ? mine : 0;
-      next[SIZE] = c < SIZE - 1 && isOpen(s, 1) ? mine : 0;
+      next[c] = r < size - 1 && isOpen(s, 2) ? mine : 0;
+      next[size] = c < size - 1 && isOpen(s, 1) ? mine : 0;
       // A group with no open pipe left can never join the rest, unless this was the last square.
-      if (i < CELLS - 1 && !next.includes(mine)) continue;
+      if (i < cells - 1 && !next.includes(mine)) continue;
       const names = new Map<number, number>();
       if (go(i + 1, next.map((g) => {
         if (!g) return 0;
@@ -90,19 +89,32 @@ export function canFinish(b: Board): boolean {
     dead.add(key);
     return false;
   };
-  return go(0, new Array(SIZE + 1).fill(0));
+  return go(0, new Array(size + 1).fill(0));
 }
 
-export function startBoard(rand = Math.random): Board {
-  const b: Board = new Array(CELLS).fill(0);
-  b[CENTER] = KINDS.tee[Math.floor(rand() * KINDS.tee.length)];
+const pickOne = <T>(xs: T[], rand: () => number): T => xs[Math.floor(rand() * xs.length)];
+
+/**
+ * An empty board with its starting Ts, each turned at random. One T goes in the middle (one of the four middle
+ * squares on an even board). Two go near opposite corners, one square in from each wall, on a random diagonal.
+ */
+export function startBoard(level: PipesLevel, rand = Math.random): Board {
+  const { size, starts } = level;
+  const b: Board = new Array(size * size).fill(0);
+  const at = (r: number, c: number) => r * size + c;
+  const mid = [...new Set([Math.floor((size - 1) / 2), Math.ceil((size - 1) / 2)])];
+  const far = size - 2;
+  const cells = starts === 1
+    ? [at(pickOne(mid, rand), pickOne(mid, rand))]
+    : pickOne([[at(1, 1), at(far, far)], [at(1, far), at(far, 1)]], rand);
+  for (const i of cells) b[i] = pickOne(KINDS.tee, rand);
   return b;
 }
 
 /** Every legal way to lay one of these shapes. */
 export function placements(b: Board, shapes: Shape[]): { i: number; s: Shape }[] {
   const out: { i: number; s: Shape }[] = [];
-  for (let i = 0; i < CELLS; i++) if (!b[i]) for (const s of shapes) if (check(b, i, s).ok) out.push({ i, s });
+  for (let i = 0; i < b.length; i++) if (!b[i]) for (const s of shapes) if (check(b, i, s).ok) out.push({ i, s });
   return out;
 }
 
@@ -133,21 +145,36 @@ export function deal(b: Board, rotate: boolean, avoid: Shape | null = null, rand
   return g && pick(g);
 }
 
-export interface PipesLevel { name: string; pieceS: number; mult: number }
+export interface PipesLevel {
+  name: string;
+  /** Seconds to lay each piece. */
+  pieceS: number;
+  /** Squares along one side of the board. */
+  size: number;
+  /** Ts on the board at the start. */
+  starts: 1 | 2;
+  mult: number;
+}
+/** The multipliers match Food Chain's: a perfect Hard round is a Mental Juggernaut, a perfect Very Hard one a Cosmic Genius. */
 export const PIPE_LEVELS: PipesLevel[] = [
-  { name: 'Easy', pieceS: 20, mult: 1 },
-  { name: 'Medium', pieceS: 12, mult: 1.3 },
-  { name: 'Hard', pieceS: 8, mult: 1.6 },
+  { name: 'Easy', pieceS: 20, size: 5, starts: 1, mult: 1 },
+  { name: 'Medium', pieceS: 12, size: 5, starts: 1, mult: 1.25 },
+  { name: 'Hard', pieceS: 8, size: 6, starts: 1, mult: 1.5 },
+  { name: 'Very Hard', pieceS: 8, size: 6, starts: 2, mult: 1.8 },
 ];
+/** Pieces the player lays: every square but the ones that start with a T. */
+export const piecesFor = (l: PipesLevel) => l.size * l.size - l.starts;
 
 /** What a round ended by the third mistake could reach at most: just under this, since at least one square is still empty. */
 export const FAILED_MAX = 50;
 
 /**
  * A filled board is worth 100, minus 25 per mistake. A round ended by the third mistake is worth up to half of
- * that, by the share of pieces laid. Both are multiplied by the level.
+ * that, by the share of pieces laid. Both are multiplied by the level. A round whose pieces never hid is practice
+ * and earns nothing.
  */
 export function pipesPoints(s: PipesRoundStats): number {
+  if (s.hideMs === null) return 0;
   const base = s.end === 'cleared' ? 100 - MISTAKE_COST * s.mistakes : (FAILED_MAX * s.placed) / s.total;
   return Math.round(base * PIPE_LEVELS[s.level].mult);
 }

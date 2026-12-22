@@ -5,15 +5,15 @@ import { Result } from './Result';
 import { Diamond, Miss, nextFrame, play, reduced, wait } from './FoodChain';
 import { DEFAULT_HIDE_MS, HIDE_CHOICES } from '../logic/foodchain';
 import {
-  CENTER, KINDS, MAX_MISTAKES, MISTAKE_COST, PIECES, PIPE_LEVELS, SIDES, SIZE,
-  beside, check, deal, isOpen, kindOf, pipesPoints, startBoard, turn,
+  KINDS, MAX_MISTAKES, MISTAKE_COST, PIPE_LEVELS, SIDES,
+  beside, check, deal, isOpen, kindOf, piecesFor, pipesPoints, sizeOf, startBoard, turn,
   type Board, type Shape, type Side,
 } from '../logic/pipes';
 import type { PipesRoundStats } from '../model/types';
 import * as sfx from '../logic/sfx';
 
 /**
- * Hidden Pipes 1.1: lay each piece so it joins the pipes already on the board, before its timer runs out. Pieces
+ * Hidden Pipes 1.3: lay each piece so it joins the pipes already on the board, before its timer runs out. Pieces
  * hide after they land. A piece that doesn't fit falls off the screen, and three mistakes end the round. The
  * intro screen picks the level and hide delay, and whether mistakes are explained.
  */
@@ -60,7 +60,7 @@ export function HiddenPipes({ onExit }: { onExit: () => void }) {
 }
 
 function newGame(options: Options) {
-  const start = startBoard();
+  const start = startBoard(PIPE_LEVELS[options.level]);
   return { id: Date.now(), options, start, first: deal(start, options.rotate)!, startedAt: Date.now() };
 }
 
@@ -85,12 +85,12 @@ function Intro({ onStart, onExit }: { onStart: (o: Options) => void; onExit: () 
         </div>
         <div class="fc-setting">
           <span class="sc muted fc-small">level</span>
-          <div class="fc-choices" role="group" aria-label="Level">
+          <div class="fc-choices fc-levels" role="group" aria-label="Level">
             {PIPE_LEVELS.map((l, k) => (
               <button key={l.name} type="button" aria-pressed={o.level === k} onClick={() => set({ level: k })}>{l.name}</button>
             ))}
           </div>
-          <span class="fc-note">{lvl.pieceS} s per piece · points ×{lvl.mult}</span>
+          <span class="fc-note">{lvl.size}×{lvl.size}{lvl.starts > 1 ? ', two starts' : ''} · {lvl.pieceS} s per piece · points ×{lvl.mult}</span>
         </div>
         <div class="fc-setting">
           <span class="sc muted fc-small">hide pieces after</span>
@@ -101,6 +101,7 @@ function Intro({ onStart, onExit }: { onStart: (o: Options) => void; onExit: () 
               </button>
             ))}
           </div>
+          {o.hideMs === null && <span class="fc-note">Practice: pieces stay visible, no points</span>}
         </div>
         <div class="hp-checks">
           {OFFER_TURNING && <CheckRow label="Let me turn pieces" on={o.rotate} onChange={(rotate) => set({ rotate })} />}
@@ -139,6 +140,11 @@ function Round({ options, start, first, startedAt, onExit, onAgain }: {
   const app = useApp();
   const { hideMs, rotate, explain } = options;
   const lvl = PIPE_LEVELS[options.level];
+  const size = lvl.size, pieces = piecesFor(lvl);
+  /** Nothing hides, so the round is unscored and isn't saved. */
+  const practice = hideMs === null;
+  /** The squares that start with a T. */
+  const startCells = start.flatMap((s, i) => (s ? [i] : []));
   const [board, setBoard] = useState<Board>(start);
   const [piece, setPiece] = useState<Shape | null>(first);
   /** Quarter turns so far, so the piece always spins forwards. */
@@ -156,13 +162,14 @@ function Round({ options, start, first, startedAt, onExit, onAgain }: {
   const [now, setNow] = useState(Date.now());
   const boardRef = useRef<HTMLDivElement>(null);
   const nowRef = useRef<HTMLDivElement>(null);
-  const lastSpot = useRef(CENTER);
+  const lastSpot = useRef(startCells[0]);
   const timers = useRef<number[]>([]);
   const alive = useRef(true);
   const later = (ms: number, fn: () => void) => { timers.current.push(window.setTimeout(fn, ms)); };
   useEffect(() => () => { alive.current = false; timers.current.forEach((t) => clearTimeout(t)); }, []);
 
-  const placed = board.filter((s) => s > 0).length - 1;
+  const placedOn = (b: Board) => b.filter((s) => s > 0).length - lvl.starts;
+  const placed = placedOn(board);
   const canPlay = phase.k === 'play' && !busy && piece !== null;
   const leftMs = Math.max(0, lvl.pieceS * 1000 - (now - pieceStart));
 
@@ -196,11 +203,11 @@ function Round({ options, start, first, startedAt, onExit, onAgain }: {
     setRevealFrom(lastSpot.current);
     later(REVEAL_MS + 1200, () => {
       const stats: PipesRoundStats = {
-        level: options.level, placed: finalBoard.filter((s) => s > 0).length - 1, total: PIECES, end, mistakes: finalMistakes, hideMs, rotate,
+        level: options.level, placed: placedOn(finalBoard), total: pieces, end, mistakes: finalMistakes, hideMs, rotate,
       };
       const points = pipesPoints(stats);
       const endedAt = Date.now();
-      app.addRound({ activity: 'hidden-pipes', day: app.day, startedAt, durationMs: endedAt - startedAt, input: 'typing', points, answers: [], pipes: stats });
+      if (!practice) app.addRound({ activity: 'hidden-pipes', day: app.day, startedAt, durationMs: endedAt - startedAt, input: 'typing', points, answers: [], pipes: stats });
       setPhase({ k: 'result', stats, points, endedAt });
     });
   };
@@ -227,7 +234,7 @@ function Round({ options, start, first, startedAt, onExit, onAgain }: {
     const m = mistakes + 1;
     setMistakes(m);
     (m >= MAX_MISTAKES ? sfx.gameOver : sfx.mistake)();
-    setFb({ text, sub: `Mistake ${m} of ${MAX_MISTAKES}${m < MAX_MISTAKES ? ` · −${MISTAKE_COST} points` : ''}` });
+    setFb({ text, sub: `Mistake ${m} of ${MAX_MISTAKES}${m < MAX_MISTAKES && !practice ? ` · −${MISTAKE_COST} points` : ''}` });
     return m;
   };
 
@@ -261,7 +268,7 @@ function Round({ options, start, first, startedAt, onExit, onAgain }: {
     if (!res.ok) {
       setMiss({ i, shape: piece, sides: explain ? res.sides : [], fallen: false });
       const m = countMistake(!explain ? "Doesn't fit" : res.reason === 'clash' ? "The sides don't match" : 'No pipe to join there');
-      if (explain) setPeek(new Set(SIDES.map((d) => beside(i, d)).filter((n): n is number => n !== null && board[n] > 0)));
+      if (explain) setPeek(new Set(SIDES.map((d) => beside(size, i, d)).filter((n): n is number => n !== null && board[n] > 0)));
       await nextFrame();
       const el = boardRef.current?.querySelector('.hp-lost') ?? null;
       const show = wait(explain ? EXPLAIN_MS : NO_EXPLAIN_MS);
@@ -273,7 +280,7 @@ function Round({ options, start, first, startedAt, onExit, onAgain }: {
       await show;
       if (!alive.current) return;
       if (explain) {
-        bump([...hidden].filter((n) => SIDES.some((d) => beside(i, d) === n)));
+        bump([...hidden].filter((n) => SIDES.some((d) => beside(size, i, d) === n)));
         setPeek(new Set());
       }
       setMiss(null);
@@ -286,9 +293,9 @@ function Round({ options, start, first, startedAt, onExit, onAgain }: {
     setBoard(nextBoard);
     setPiece(null);
     lastSpot.current = i;
-    // The new piece hides after the chosen delay. The starting T stays in view until the first piece hides.
+    // The new piece hides after the chosen delay. The starting Ts stay in view until the first piece hides.
     if (hideMs !== null && !filled) {
-      const cells = placed === 0 ? [i, CENTER] : [i];
+      const cells = placed === 0 ? [i, ...startCells] : [i];
       later(hideMs, () => { setHidden((h) => new Set([...h, ...cells])); bump(cells); });
     }
     await nextFrame();
@@ -318,7 +325,7 @@ function Round({ options, start, first, startedAt, onExit, onAgain }: {
     return (
       <div class="screen activity hidden-pipes">
         <ActivityHeader title={info.title} onExit={onExit} startedAt={startedAt} stopped={stopped} />
-        <Result activity="hidden-pipes" points={phase.points} answers={[]} onAgain={onAgain} onMenu={onExit}
+        <Result activity="hidden-pipes" points={phase.points} answers={[]} onAgain={onAgain} onMenu={onExit} practice={practice}
           summary={`${stats.placed} of ${stats.total} pieces laid · ${lvl.name.toLowerCase()}`}>
           <span class="muted" style={{ fontSize: '16px' }}>
             {stats.mistakes === 0 ? 'No mistakes' : `${stats.mistakes} ${stats.mistakes === 1 ? 'mistake' : 'mistakes'}${stats.end === 'mistakes' ? ', round over' : ''}`}
@@ -329,7 +336,7 @@ function Round({ options, start, first, startedAt, onExit, onAgain }: {
     );
   }
 
-  const left = PIECES - placed;
+  const left = pieces - placed;
   // The box spins the shape it was dealt, so turning animates; the shape itself is already turned.
   const dealt = piece === null ? null : Array.from({ length: (4 - (turns % 4)) % 4 }).reduce<Shape>((s) => turn(s), piece);
   const seconds = Math.ceil(leftMs / 1000);
@@ -390,13 +397,14 @@ function PipeBoard({ board, hidden, peek, flash, miss = null, revealFrom = null,
   board: Board; hidden: Set<number>; peek: Set<number>; flash: Record<number, number>;
   miss?: Misfit | null; revealFrom?: number | null; onCell?: (i: number) => void;
 }) {
+  const size = sizeOf(board);
   const dist = (i: number) => (revealFrom === null ? 0
-    : Math.hypot((i % SIZE) - (revealFrom % SIZE), Math.floor(i / SIZE) - Math.floor(revealFrom / SIZE)));
+    : Math.hypot((i % size) - (revealFrom % size), Math.floor(i / size) - Math.floor(revealFrom / size)));
   const far = Math.max(1, ...board.map((_, i) => dist(i)));
   return (
-    <div class="hp-board">
+    <div class="hp-board" style={{ gridTemplate: `repeat(${size}, minmax(0, 1fr)) / repeat(${size}, minmax(0, 1fr))` }}>
       {board.map((s, i) => {
-        const where = `Row ${Math.floor(i / SIZE) + 1}, column ${(i % SIZE) + 1}`;
+        const where = `Row ${Math.floor(i / size) + 1}, column ${(i % size) + 1}`;
         const unveil = revealFrom !== null && hidden.has(i);
         const veiled = s > 0 && !unveil && hidden.has(i) && !peek.has(i);
         const delay = unveil ? `${Math.round((dist(i) / far) * (REVEAL_MS - 350))}ms` : undefined;

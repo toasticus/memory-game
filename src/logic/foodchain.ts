@@ -53,6 +53,7 @@ const legal = (b: Board, t: Tile) => b.map((_, c) => c).filter((c) => check(b, c
 const drop = (b: Board, c: number, t: Tile): Board => b.map((col, i) => (i === c ? [...col, t] : col));
 
 export interface FoodChainLevel {
+  name: string;
   /** Seconds to place each tile, or null for no limit. */
   tileS: number | null;
   snails: [number, number];
@@ -61,11 +62,12 @@ export interface FoodChainLevel {
   mult: number;
 }
 
+/** The multipliers match Hidden Pipes': a perfect Hard round is a Mental Juggernaut, a perfect Very Hard one a Cosmic Genius. */
 export const FC_LEVELS: FoodChainLevel[] = [
-  { tileS: null, snails: [0, 0], minTraps: 2, mult: 1 },
-  { tileS: 10, snails: [0, 0], minTraps: 2, mult: 1.25 },
-  { tileS: 6, snails: [1, 1], minTraps: 3, mult: 1.7 },
-  { tileS: 4, snails: [2, 2], minTraps: 3, mult: 2.5 },
+  { name: 'Easy', tileS: null, snails: [0, 0], minTraps: 2, mult: 1 },
+  { name: 'Medium', tileS: 10, snails: [0, 0], minTraps: 2, mult: 1.25 },
+  { name: 'Hard', tileS: 6, snails: [1, 1], minTraps: 3, mult: 1.5 },
+  { name: 'Very Hard', tileS: 4, snails: [2, 2], minTraps: 3, mult: 1.8 },
 ];
 
 export interface FcPuzzle { base: Tile[]; queue: Tile[]; traps: number }
@@ -207,8 +209,10 @@ export const FAILED_MAX = 50;
 /**
  * Clearing the queue scores 100, less 25 per mistake (100, 75, 50). A round that ends early scores 50 times the
  * share of tiles placed, so nearly finishing is worth nearly as much as clearing with two mistakes. Times the level.
+ * A round whose tiles never hid is practice and earns nothing.
  */
 export function fcPoints(s: FoodChainRoundStats): number {
+  if (s.hideMs === null) return 0;
   const base = s.end === 'cleared' ? 100 - MISTAKE_COST * (s.mistakes ?? 0) : (FAILED_MAX * s.placed) / s.total;
   return Math.round(Math.max(0, base) * FC_LEVELS[s.level].mult);
 }

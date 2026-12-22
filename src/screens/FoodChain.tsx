@@ -56,7 +56,7 @@ export function FoodChain({ onExit }: { onExit: () => void }) {
   }
   return <Round key={game.id} level={game.level} hideMs={game.hideMs} unlimited={game.unlimited} puzzle={game.puzzle}
     startedAt={game.startedAt} onExit={onExit}
-    onAgain={() => setGame(newGame(game.unlimited ? game.level : level(), game.hideMs, game.unlimited))} />;
+    onAgain={() => setGame(newGame(game.unlimited || game.hideMs === null ? game.level : level(), game.hideMs, game.unlimited))} />;
 }
 
 function newGame(level: number, hideMs: number | null, unlimited: boolean) {
@@ -99,10 +99,10 @@ function Intro({ earned, onStart, onExit }: {
         </div>
         <div class="fc-setting">
           <span class="sc muted fc-small">level</span>
-          <div class="fc-choices" role="group" aria-label="Level">
-            {FC_LEVELS.map((_, k) => (
+          <div class="fc-choices fc-levels" role="group" aria-label="Level">
+            {FC_LEVELS.map((l, k) => (
               <button key={k} type="button" aria-pressed={level === k} onClick={() => setLevel(k)}>
-                {k + 1}{k === earned && <i class="fc-earned" aria-label="your level" />}
+                {l.name}{k === earned && <i class="fc-earned" aria-label="your level" />}
               </button>
             ))}
           </div>
@@ -117,7 +117,7 @@ function Intro({ earned, onStart, onExit }: {
               </button>
             ))}
           </div>
-          <span class="fc-note">{hideMs === null ? 'Tiles stay visible: practice the rules' : 'Counted from when each tile lands'}</span>
+          <span class="fc-note">{hideMs === null ? 'Practice: tiles stay visible, no points' : 'Counted from when each tile lands'}</span>
         </div>
         <label class="fc-setting fc-check">
           <input type="checkbox" checked={unlimited} onChange={(e) => setUnlimited((e.target as HTMLInputElement).checked)} />
@@ -154,6 +154,8 @@ function Round({ level, hideMs, unlimited, puzzle, startedAt, onExit, onAgain }:
 }) {
   const app = useApp();
   const lvl = FC_LEVELS[level];
+  /** Nothing hides, so the round is unscored and isn't saved. */
+  const practice = hideMs === null;
   const snails = lvl.snails[1] > 0;
   const [board, setBoard] = useState<Board>(() => startBoard(puzzle.base));
   // The tiles dealt so far. A normal round has its whole queue; an Unlimited one deals the next tile as it goes.
@@ -241,14 +243,14 @@ function Round({ level, hideMs, unlimited, puzzle, startedAt, onExit, onAgain }:
       const endedAt = Date.now();
       if (unlimited) {
         const stats: FoodChainRoundStats = { level, placed: finalPlaced, total: finalPlaced, end, mistakes: finalMistakes, hideMs, unlimited: true };
-        const points = unlimitedPoints(level, finalPlaced);
-        saveUnlimited({ ...stats, startedAt, durationMs: endedAt - startedAt, points });
+        const points = practice ? 0 : unlimitedPoints(level, finalPlaced);
+        if (!practice) saveUnlimited({ ...stats, startedAt, durationMs: endedAt - startedAt, points });
         setPhase({ k: 'result', stats, points, endedAt });
         return;
       }
       const stats: FoodChainRoundStats = { level, placed: placedOf(finalBoard), total: QUEUE_LEN, end, mistakes: finalMistakes, hideMs };
       const points = fcPoints(stats);
-      app.addRound({ activity: 'food-chain', day: app.day, startedAt, durationMs: endedAt - startedAt, input: 'typing', points, answers: [], foodChain: stats });
+      if (!practice) app.addRound({ activity: 'food-chain', day: app.day, startedAt, durationMs: endedAt - startedAt, input: 'typing', points, answers: [], foodChain: stats });
       setPhase({ k: 'result', stats, points, endedAt });
     });
   };
@@ -296,7 +298,7 @@ function Round({ level, hideMs, unlimited, puzzle, startedAt, onExit, onAgain }:
     setMistakes(m);
     if (m >= MAX_MISTAKES) { sfx.gameOver(); setBusy(true); finish('mistakes', lastSpot.current, board, m); return; }
     sfx.mistake();
-    say({ text: "Time's up", sub: m >= MAX_MISTAKES ? 'Third mistake' : unlimited ? `Mistake ${m} of ${MAX_MISTAKES}` : `Mistake ${m} of ${MAX_MISTAKES} · −${MISTAKE_COST} points` });
+    say({ text: "Time's up", sub: m >= MAX_MISTAKES ? 'Third mistake' : unlimited || practice ? `Mistake ${m} of ${MAX_MISTAKES}` : `Mistake ${m} of ${MAX_MISTAKES} · −${MISTAKE_COST} points` });
     advance(board, m);
   }, [timed, leftMs]);
 
@@ -367,7 +369,7 @@ function Round({ level, hideMs, unlimited, puzzle, startedAt, onExit, onAgain }:
         finish('mistakes', spot, nextBoard, m, nowPlaced);
         return;
       }
-      say({ text: res.reason === 'snail' ? 'No plants above a snail' : 'Nothing to eat there', sub: m >= MAX_MISTAKES ? 'Third mistake' : unlimited ? `Mistake ${m} of ${MAX_MISTAKES}` : `Mistake ${m} of ${MAX_MISTAKES} · −${MISTAKE_COST} points` }, 2200);
+      say({ text: res.reason === 'snail' ? 'No plants above a snail' : 'Nothing to eat there', sub: m >= MAX_MISTAKES ? 'Third mistake' : unlimited || practice ? `Mistake ${m} of ${MAX_MISTAKES}` : `Mistake ${m} of ${MAX_MISTAKES} · −${MISTAKE_COST} points` }, 2200);
       await wait(HUH_MS);
       setHuh(null);
       advance(await dropRows(nextBoard), m);
@@ -444,8 +446,8 @@ function Round({ level, hideMs, unlimited, puzzle, startedAt, onExit, onAgain }:
     return (
       <div class="screen activity food-chain">
         <ActivityHeader title={info.title} onExit={onExit} startedAt={startedAt} stopped={stopped} />
-        <Result activity="food-chain" points={phase.points} answers={[]} onAgain={onAgain} onMenu={onExit} bests={!unlimited}
-          summary={unlimited ? `${stats.placed} tiles placed · Unlimited Chain · level ${level + 1}` : `${stats.placed} of ${stats.total} tiles placed · level ${level + 1}`}>
+        <Result activity="food-chain" points={phase.points} answers={[]} onAgain={onAgain} onMenu={onExit} bests={!unlimited} practice={practice}
+          summary={unlimited ? `${stats.placed} tiles placed · Unlimited Chain · ${lvl.name.toLowerCase()}` : `${stats.placed} of ${stats.total} tiles placed · ${lvl.name.toLowerCase()}`}>
           <span class="muted" style={{ fontSize: '16px' }}>
             {m === 0 ? 'No mistakes' : `${m} ${m === 1 ? 'mistake' : 'mistakes'}${stats.end === 'mistakes' ? ', round over' : ''}`}
           </span>
@@ -466,7 +468,7 @@ function Round({ level, hideMs, unlimited, puzzle, startedAt, onExit, onAgain }:
           {unlimited
             ? <span class="fc-left"><b>{placed}</b> placed</span>
             : <span class="fc-left"><b>{QUEUE_LEN - idx}</b> {QUEUE_LEN - idx === 1 ? 'tile' : 'tiles'} left</span>}
-          <span class="sc muted fc-small">level {level + 1}</span>
+          <span class="sc muted fc-small">{lvl.name.toLowerCase()}</span>
           <span class="fc-misses" role="img" aria-label={`${mistakes} of ${MAX_MISTAKES} mistakes`}>
             {Array.from({ length: MAX_MISTAKES }, (_, k) => <Miss key={k} used={k < mistakes} />)}
           </span>

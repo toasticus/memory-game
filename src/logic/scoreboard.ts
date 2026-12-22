@@ -1,5 +1,6 @@
 import type { ActivityId, HiddenRoundStats, RoundResult } from '../model/types';
-import { PIPE_LEVELS } from './pipes';
+import { FC_LEVELS, fcPoints } from './foodchain';
+import { PIPE_LEVELS, pipesPoints } from './pipes';
 
 /** The daily scoreboard: the day's top run of an activity and its latest runs. */
 export const RECENT_RUNS = 5;
@@ -18,6 +19,18 @@ export function dailyBoard(rounds: RoundResult[], activity: ActivityId, day: str
   const best = runs.reduce<RoundResult | null>((top, r) =>
     (!top || r.points > top.points || (r.points === top.points && r.durationMs < top.durationMs) ? r : top), null);
   return { best, recent: runs.slice(0, RECENT_RUNS), played: runs.length };
+}
+
+/**
+ * What a saved round would score under today's rules, for personal bests: the level multipliers have changed, and
+ * an old score could otherwise be out of reach. Null for rounds where nothing hid, which are now unscored practice.
+ * The saved points themselves, and so lifetime points and rewards, stay as they were earned.
+ */
+export function comparablePoints(r: RoundResult): number | null {
+  const s = r.foodChain ?? r.pipes;
+  if (!s) return r.points;
+  if (s.hideMs === null) return null;
+  return r.foodChain ? fcPoints(r.foodChain) : pipesPoints(r.pipes!);
 }
 
 const count = (n: number, one: string, many = `${one}s`) => `${n === 0 ? 'no' : n} ${n === 1 ? one : many}`;
@@ -45,7 +58,7 @@ export function runDetails(r: RoundResult): string {
     }
   } else if (r.foodChain) {
     const f = r.foodChain;
-    parts.push(`${f.placed} of ${f.total} tiles`, `level ${f.level + 1}`);
+    parts.push(`${f.placed} of ${f.total} tiles`, FC_LEVELS[f.level]?.name.toLowerCase() ?? null);
   } else if (r.pipes) {
     const p = r.pipes;
     parts.push(`${p.placed} of ${p.total} pieces`, PIPE_LEVELS[p.level]?.name.toLowerCase() ?? null);

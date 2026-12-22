@@ -72,8 +72,8 @@ describe('Food Chain rounds', () => {
     expect(fcPoints({ level: 0, placed: 24, total: 24, end: 'cleared', mistakes: 2 })).toBe(50);
     expect(fcPoints({ level: 0, placed: 8, total: 24, end: 'mistakes', mistakes: 3 })).toBe(17);
     expect(fcPoints({ level: 0, placed: 22, total: 24, end: 'mistakes', mistakes: 3 })).toBe(46);
-    expect(fcPoints({ level: 3, placed: 22, total: 24, end: 'mistakes', mistakes: 3 })).toBe(115);
-    expect(fcPoints({ level: 2, placed: 24, total: 24, end: 'cleared', mistakes: 1 })).toBe(128);
+    expect(fcPoints({ level: 3, placed: 22, total: 24, end: 'mistakes', mistakes: 3 })).toBe(83);
+    expect(fcPoints({ level: 2, placed: 24, total: 24, end: 'cleared', mistakes: 1 })).toBe(113);
     const clear = { level: 0, placed: 24, total: 24, end: 'cleared' as const };
     expect(currentFcLevel([clear, clear])).toBe(1);
     expect(currentFcLevel([clear, clear, { ...clear, placed: 10, end: 'timeout' }])).toBe(0);
@@ -107,7 +107,7 @@ describe('Unlimited Chain', () => {
   });
   it('scores 50 per round of tiles, times the level', () => {
     expect(unlimitedPoints(0, 48)).toBe(100);
-    expect(unlimitedPoints(3, 24)).toBe(125);
+    expect(unlimitedPoints(3, 24)).toBe(90);
   });
   it('deals a plant when nothing fits anywhere', () => {
     // Every open column has a snail; the tops are bears that nothing here can eat beside.
