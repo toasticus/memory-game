@@ -149,6 +149,22 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .region-pick button { flex: 1; min-height: 48px; border: 1px solid var(--future); background: var(--card); font-size: 17px; }
 .region-pick button[aria-pressed="true"] { border: 1.5px solid var(--gold); background: rgba(var(--gold-rgb), .14); }
 
+/* People */
+.people-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 12px; }
+.person-tile { min-width: 0; padding: 0; border: none; background: none; display: flex; flex-direction: column; align-items: center; }
+.person-face { width: 100%; aspect-ratio: 288 / 348; border: 1px solid var(--gold); padding: 4px; background: var(--paper); }
+.person-face img { width: 100%; height: 100%; object-fit: cover; display: block; background: var(--slot); }
+.person-name { max-width: 100%; margin-top: 5px; font-family: var(--display); font-size: 20px; font-weight: 600; line-height: 1.15; overflow-wrap: anywhere; }
+.person-tile.retired img { opacity: .5; }
+.person-tile.retired .person-name, .person-retired { color: var(--muted); }
+.person-retired { font-size: 14px; line-height: 1.1; }
+.people-empty { font-size: 17px; font-style: italic; }
+.person-goes-by { margin: 2px 0 0; font-size: 15px; font-style: italic; }
+.person-rule { margin-bottom: 6px; }
+.person-clue { display: flex; gap: 10px; align-items: flex-end; }
+.person-clue .note-input { flex: 1; min-width: 0; height: 46px; font-size: 19px; border-bottom-color: var(--gold); }
+.person-record { margin: 0; font-size: 16px; }
+
 /* Sheet (emoji search) */
 .sheet-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, .35); display: flex; align-items: flex-end; justify-content: center; z-index: 20; }
 .sheet { width: 100%; max-width: 460px; max-height: 78dvh; background: var(--paper); border-top: 1px solid var(--gold); padding: 16px 18px 22px; display: flex; flex-direction: column; gap: 10px; }

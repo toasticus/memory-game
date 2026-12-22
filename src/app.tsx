@@ -11,7 +11,7 @@ import { ActivityScreen } from './screens/Activity';
 import { Rewards } from './screens/Rewards';
 import { PreviewBar, UnlockNotice } from './components/rewards';
 import { Stats } from './screens/Stats';
-import { Placeholder } from './screens/Placeholder';
+import { People } from './screens/People';
 
 const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** Where the activity header card sits: the screen's top padding. */
@@ -111,7 +111,7 @@ export function App() {
               ? <div key={`r${enterKey}`} class="fade-in"><Rewards onNav={goPage} /></div>
               : view.page === 'stats'
                 ? <div key={`s${enterKey}`} class="fade-in"><Stats activity={view.statsFor} onNav={goPage} /></div>
-                : <div key={`p${enterKey}`} class="fade-in"><Placeholder onNav={goPage} /></div>}
+                : <div key={`p${enterKey}`} class="fade-in"><People onNav={goPage} /></div>}
         {view.k === 'page' && !opening && <UnlockNotice />}
         {preview && <PreviewBar key={preview.id} reward={preview} onEnd={() => setPreview(null)} />}
       </div>
