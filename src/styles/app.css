@@ -132,7 +132,7 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .meet-flag { min-width: 44px; display: flex; justify-content: flex-end; }
 .region-pick { display: flex; gap: 7px; }
 .region-pick button {
-  flex: 1; min-width: 0; padding: 7px 0 5px; border: 1px solid var(--future); background: var(--card); font-size: 13px; color: var(--ink);
+  flex: 1; min-width: 0; padding: 7px 0 5px; border: 1px solid var(--future); background: var(--card); font-size: min(13px, 3.3vw); color: var(--ink);
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
 }
 .region-pick button[aria-pressed="false"] { color: var(--muted); }

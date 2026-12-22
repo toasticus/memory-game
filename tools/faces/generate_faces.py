@@ -4,7 +4,7 @@ Default model: Z-Image-Turbo (Apache-2.0, photoreal portraits, 8-step).
 Runs locally on an NVIDIA card. Safe to stop and rerun: finished faces are skipped.
 
   tools\\faces\\.venv\\Scripts\\python tools\\faces\\generate_faces.py --limit 6      # quick test
-  tools\\faces\\.venv\\Scripts\\python tools\\faces\\generate_faces.py                # all 400
+  tools\\faces\\.venv\\Scripts\\python tools\\faces\\generate_faces.py                # every face still missing
   tools\\faces\\.venv\\Scripts\\python tools\\faces\\generate_faces.py --sheet        # contact sheets only
 
 Every image is logged with its prompt, seed and model in tools/faces/out/log.jsonl,

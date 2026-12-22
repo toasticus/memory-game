@@ -1,3 +1,4 @@
+import { REGION_NAMES } from '../store/app';
 import { useState } from 'preact/hooks';
 import { imageUrl } from '../data/bank';
 import type { Face, FaceImage } from '../model/types';
@@ -28,7 +29,7 @@ function Silhouette({ label, face }: { label: string; face?: Face }) {
     <svg viewBox="0 0 120 145" width="70%" role="img" aria-label={`${label} (picture not generated yet)`}>
       <ellipse cx="60" cy="55" rx="24" ry="30" fill="none" stroke="var(--gold)" stroke-width="1.2" />
       <path d="M14 140C18 112 36 100 60 100S102 112 106 140" fill="none" stroke="var(--gold)" stroke-width="1.2" />
-      {face && <text x="60" y="58" text-anchor="middle" font-size="9" fill="var(--muted)" font-family="var(--body)">{face.age} · {face.region === 'usa' ? 'USA' : 'PH'}</text>}
+      {face && <text x="60" y="58" text-anchor="middle" font-size="9" fill="var(--muted)" font-family="var(--body)">{face.age} · {REGION_NAMES[face.region]}</text>}
     </svg>
   );
 }
