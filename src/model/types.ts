@@ -62,7 +62,7 @@ export interface Identity {
   nickname?: string;
   lastName: string;
   firstNameCommon: boolean;
-  /** Six facts. Order = reveal order: job + where met at Meet, then one per later appearance. */
+  /** Six facts, all shown at Meet and used as hints in the face games. */
   facts: Fact[];
   circleId: string;
   /** Face generated for this identity in the starter set. */
@@ -79,8 +79,11 @@ export interface ContentBank {
 
 // ---------- Progress (IndexedDB) ----------
 
-/** 'hidden-sums' is Hidden Numbers; the id stays so saved rounds keep matching. */
-export type ActivityId = 'sprint' | 'facts' | 'reverse' | 'hidden-sums' | 'food-chain' | 'hidden-pipes';
+/**
+ * Ids stay the same when a game is renamed, so saved rounds keep matching: 'sprint' is Face to Name and
+ * 'hidden-sums' is Hidden Numbers. 'facts' is the retired Facts to Name, kept for its saved rounds.
+ */
+export type ActivityId = 'sprint' | 'name-face' | 'facts' | 'hidden-sums' | 'food-chain' | 'hidden-pipes';
 
 export interface Person {
   /** = identity id (an identity is met at most once; reused faces get new identities). */
@@ -89,9 +92,7 @@ export interface Person {
   faceId: string;
   metDay: string;        // day key, see logic/day.ts
   metAt: number;
-  revealedFactIds: string[];
-  lastRevealDay?: string;
-  hookEmoji?: string;
+  /** The clue you wrote for this person ("Duck" for Donald). Missing when there is none. */
   hookNote?: string;
   flaggedImageIds: string[];
   status: 'active' | 'retired';
@@ -106,7 +107,10 @@ export interface Answer {
   lastNameBonus: boolean;
   ms: number;
   given: string;
+  /** Facts to Name only: clues shown. */
   cluesUsed?: number;
+  /** Your own clue was shown before answering. */
+  usedClue?: boolean;
   points: number;
 }
 
@@ -119,6 +123,8 @@ export interface RoundResult {
   input: 'typing' | 'voice';
   points: number;
   answers: Answer[];
+  /** Face to Name (2.0 on) and Name to Face: index into FACE_LEVELS. */
+  faceLevel?: number;
   /** Hidden Numbers only. */
   hidden?: HiddenRoundStats;
   /** Food Chain only. */

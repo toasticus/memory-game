@@ -54,6 +54,8 @@ describe('run details', () => {
     const answers = [answer({ lastNameBonus: true, cluesUsed: 1 }), answer({ correct: false, cluesUsed: 4 })];
     expect(runDetails(run(1, 1, { activity: 'sprint', answers }))).toBe('1 of 2 named · 1 last name');
     expect(runDetails(run(1, 1, { activity: 'facts', answers }))).toBe('1 of 2 named · 2.5 clues · 1 last name');
+    expect(runDetails(run(1, 1, { activity: 'sprint', answers, faceLevel: 3 }))).toBe('1 of 2 · very hard · 1 last name');
+    expect(runDetails(run(1, 1, { activity: 'name-face', answers: [answer({ usedClue: true })], faceLevel: 0 }))).toBe('1 of 1 · easy · 1 clue');
   });
   it('copes with rounds saved by older versions', () => {
     expect(runDetails(run(1, 1, { hidden: { level: 1, unusedS: 3 } as never }))).toBe('');

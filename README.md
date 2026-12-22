@@ -16,9 +16,10 @@ Every push to `main` builds and deploys to GitHub Pages (`.github/workflows/depl
 ## What's in the first playable
 
 - Today's menu with checkmarks and labels, the Party meter and lifetime points
-- Meet: face, name, job and where you met, a region picker (USA, Philippines) and an emoji memory hook
-- Face to Name Sprint (10 faces, typed answers, misspellings forgiven, last-name bonus)
-- Facts to Name (clues one at a time, the face as the last clue, fewer clues = more points)
+- Meet: face, name, all six facts, a region picker (USA, Philippines) and a written clue of your own
+- Face to Name: 10 faces, typed answers, misspellings forgiven, last-name bonus
+- Name to Face: pick the right one of six portraits before the countdown ends
+- Both face games have four levels, which set how many facts are shown as hints; your own clue can be shown for 20% of the points
 - Rewards: color schemes and background patterns unlocked by lifetime points
 - The menu-to-activity transition from the approved mock-ups
 - Stats: a daily scoreboard per activity, with the day's best run and the five latest runs

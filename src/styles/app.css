@@ -119,31 +119,13 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .diamonds .wrong { border-color: var(--ink); }
 .diamonds .now { border: 1.5px solid var(--gold); }
 
-/* Facts list */
-.clues { position: relative; border: 1px solid var(--gold); padding: 20px 20px 16px; background: var(--card); display: flex; flex-direction: column; gap: 12px; }
-.clue { display: flex; gap: 14px; align-items: flex-start; font-size: 19px; line-height: 1.35; }
-.clue.hidden { font-size: 17px; font-style: italic; color: var(--muted); }
-.clue svg { flex: none; margin-top: 9px; }
-.clue-rule { height: 1px; background: var(--rule-light); }
-.clue img.face { width: 96px; height: 116px; object-fit: cover; border: 1px solid var(--gold); }
-.worth { display: flex; flex-direction: column; align-items: flex-end; }
-.worth b { font-family: var(--display); font-size: 26px; font-weight: 600; line-height: 1; }
-
 /* Meet */
 .meet-top { display: flex; justify-content: space-between; align-items: center; }
 .meet-name { margin: 0; text-align: center; font-family: var(--display); font-weight: 600; font-size: 34px; line-height: 1.1; }
-.meet-facts { display: flex; flex-direction: column; gap: 6px; padding: 0 4px; }
-.meet-facts .clue { font-size: 18px; }
-.meet-facts .clue svg { margin-top: 8px; }
 .variants { display: flex; flex-direction: column; gap: 7px; }
 .variants button { width: 56px; height: 52px; padding: 0; position: relative; background: var(--slot); border: 1px solid var(--future); overflow: hidden; }
 .variants button[aria-pressed="true"] { border: 1.5px solid var(--gold); }
 .variants img { width: 100%; height: 100%; object-fit: cover; }
-.hooks { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--rule); padding-top: 10px; }
-.hook-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
-.hook-grid button { height: 44px; border: 1px solid var(--future); background: var(--card); font-size: 21px; padding: 0; }
-.hook-grid button[aria-pressed="true"] { border: 1.5px solid var(--gold); background: rgba(var(--gold-rgb), .14); }
-.hook-grid .more { font-size: 14px; }
 .note-input { height: 38px; border: none; border-bottom: 1px solid var(--rule); background: transparent; font-family: var(--body); font-size: 16px; color: var(--ink); padding: 0 4px; }
 .region-pick { display: flex; gap: 10px; }
 .region-pick button { flex: 1; min-height: 48px; border: 1px solid var(--future); background: var(--card); font-size: 17px; }
@@ -160,15 +142,10 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .person-retired { font-size: 14px; line-height: 1.1; }
 .people-empty { font-size: 17px; font-style: italic; }
 .person-goes-by { margin: 2px 0 0; font-size: 15px; font-style: italic; }
-.person-rule { margin-bottom: 6px; }
-.person-clue { display: flex; gap: 10px; align-items: flex-end; }
-.person-clue .note-input { flex: 1; min-width: 0; height: 46px; font-size: 19px; border-bottom-color: var(--gold); }
 .person-record { margin: 0; font-size: 16px; }
 
-/* Sheet (emoji search) */
+/* Dimmed background behind a pop-up */
 .sheet-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, .35); display: flex; align-items: flex-end; justify-content: center; z-index: 20; }
-.sheet { width: 100%; max-width: 460px; max-height: 78dvh; background: var(--paper); border-top: 1px solid var(--gold); padding: 16px 18px 22px; display: flex; flex-direction: column; gap: 10px; }
-.sheet .hook-grid { overflow-y: auto; grid-template-columns: repeat(7, minmax(0, 1fr)); }
 
 /* Result */
 .result { display: flex; flex-direction: column; align-items: center; gap: 10px; padding-top: 18px; text-align: center; }
@@ -272,15 +249,6 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .key.submit { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
 .key.submit:disabled { opacity: .55; }
 .key.skip { border-color: var(--gold); }
-
-.clues.scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 16px 12px; gap: 9px; }
-.clues.scroll .clue { font-size: 17px; }
-.clues.scroll .clue.hidden { font-size: 15px; }
-.clues.scroll .clue svg { margin-top: 7px; }
-.clues.scroll img.face { width: 64px; height: 78px; }
-.facts-tools { flex: none; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.facts-tools .btn-line { min-height: 42px; font-size: 16px; }
-.facts-tools .worth b { font-size: 22px; }
 
 @media (max-height: 700px) {
   .screen.recall .activity-card { min-height: 64px; padding: 10px 14px; }
@@ -554,3 +522,45 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .fc-check input:checked { background: var(--ink); border-color: var(--ink); }
 .fc-check input:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .fc-check > span { display: flex; flex-direction: column; gap: 3px; font-size: 18px; }
+
+/* Face to Name and Name to Face */
+.fact-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 5px; }
+.fact-list li { display: flex; gap: 10px; align-items: flex-start; font-size: 17px; line-height: 1.25; }
+.fact-list svg { flex: none; margin-top: 6px; }
+.own-clue { margin: 0; text-align: center; font-family: var(--display); font-size: 21px; font-weight: 600; line-height: 1.15; color: var(--gold-dark); overflow-wrap: anywhere; }
+.own-clue .sc { font-family: var(--body); font-size: 14px; font-weight: 400; margin-right: 4px; }
+.clue-form { display: flex; flex-direction: column; gap: 14px; }
+.clue-form label { display: flex; flex-direction: column; gap: 2px; border-top: 1px solid var(--rule); padding-top: 10px; font-size: 14px; }
+.clue-form .note-input { height: 44px; font-size: 19px; border-bottom-color: var(--ink); }
+
+.face-and-hints { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.hints { flex: none; display: flex; flex-direction: column; gap: 8px; }
+.hints .fact-list { gap: 3px; }
+.hints .fact-list li { font-size: 16px; }
+.hints .clue-btn, .hints .own-clue { min-height: 38px; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.hints .clue-btn { align-self: center; font-size: 16px; padding: 0 12px; white-space: nowrap; }
+.clue-btn small { color: var(--muted); font-size: 14px; }
+.miss-view { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }
+.miss-view .portrait-fit { min-height: 150px; }
+.miss-view > :not(.portrait-fit) { flex: none; }
+
+.nf-ask { font-size: 16px; }
+.question.compact .nf-name { font-size: 36px; }
+.nf-name.right { color: var(--gold-dark); }
+.nf-time { flex: none; display: flex; align-items: center; gap: 10px; font-size: 17px; font-variant-numeric: lining-nums tabular-nums; }
+.nf-time .meter { flex: 1; }
+.nf-time span { min-width: 34px; text-align: right; }
+.nf-grid { flex: 1; min-height: 0; max-height: calc(min(100vw, 460px) * 1.1); display: grid; grid-template: repeat(2, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr)); gap: 8px; }
+.nf-grid button { min-width: 0; padding: 4px; border: 1px solid var(--gold); background: var(--card); touch-action: manipulation; }
+.nf-grid img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.nf-grid .right { outline: 3px solid var(--gold); outline-offset: -1px; }
+.nf-grid .dim { opacity: .35; }
+
+/* Short screens: hints sit beside the portrait. */
+@media (max-height: 740px) {
+  .face-and-hints { flex-direction: row; align-items: center; }
+  .face-and-hints .portrait-fit { height: 100%; }
+  .face-and-hints .hints { flex: 1; min-width: 0; }
+  .face-and-hints .hints .clue-btn { font-size: 15px; padding: 0 8px; gap: 5px; }
+  .face-and-hints .hints .fact-list li { font-size: 15px; }
+}

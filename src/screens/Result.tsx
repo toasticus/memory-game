@@ -29,9 +29,10 @@ export function Result({ activity, points, answers, recap, summary, children, on
   const weekBest = Math.max(0, ...earlier.filter((r) => weekKey(new Date(r.startedAt)) === thisWeek).map((r) => r.points));
   const note = !bests || practice ? null : earlier.length && points > best ? 'A new personal best'
     : earlier.some((r) => weekKey(new Date(r.startedAt)) === thisWeek) && points > weekBest ? 'Your best this week' : null;
+  const verb = activity === 'name-face' ? 'found' : 'named';
   const right = answers.filter((a) => a.correct).length;
   const lastNames = answers.filter((a) => a.lastNameBonus).length;
-  const tip = named
+  const tip = activity === 'sprint'
     ? (lastNames === 0 ? 'Tip: add the last name after the first for bonus points.' : `${lastNames} last-name ${lastNames === 1 ? 'bonus' : 'bonuses'} this round.`)
     : null;
 
@@ -40,9 +41,9 @@ export function Result({ activity, points, answers, recap, summary, children, on
       {named && <Check size={64} draw label="Finished" />}
       <span class="sc big-label">{practice ? 'practice round' : labelFor(points).toLowerCase()}</span>
       <span class="pts">{practice ? 'No points' : `${points} points`}</span>
-      <span class="muted" style={{ fontSize: '17px' }}>{summary ?? `${right} of ${answers.length} named`}</span>
+      <span class="muted" style={{ fontSize: '17px' }}>{summary ?? `${right} of ${answers.length} ${verb}`}</span>
       {recap && recap.length > 0 && (
-        <span class="muted" style={{ fontSize: '16px' }}>Second try: {recap.filter((a) => a.correct).length} of {recap.length} named</span>
+        <span class="muted" style={{ fontSize: '16px' }}>Second try: {recap.filter((a) => a.correct).length} of {recap.length} {verb}</span>
       )}
       {note && <span class="best-note">{note}</span>}
       {tip && <span class="muted" style={{ fontSize: '15px', fontStyle: 'italic' }}>{tip}</span>}

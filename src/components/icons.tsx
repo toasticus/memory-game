@@ -7,11 +7,9 @@ export function ActivityIcon({ id }: { id: ActivityId }) {
   const common = { width: 40, height: 40, viewBox: '0 0 46 46', 'aria-hidden': true as const, style: { flex: 'none' } };
   switch (id) {
     case 'sprint':
-      return <svg {...common}><circle cx="23" cy="26" r="16" fill="none" stroke={ink} stroke-width="1.3" /><circle cx="23" cy="26" r="12" fill="none" stroke={gold} stroke-width="1" /><path d="M23 26L23 16M23 26L30 30" stroke={ink} stroke-width="1.3" stroke-linecap="round" /><path d="M19 5H27M23 5V10M35 11L38 8" stroke={ink} stroke-width="1.3" stroke-linecap="round" /></svg>;
-    case 'facts':
-      return <svg {...common}><rect x="7" y="6" width="32" height="36" fill="none" stroke={ink} stroke-width="1.3" /><rect x="10" y="9" width="26" height="30" fill="none" stroke={gold} stroke-width="1" /><path d="M15 17H31M15 23H31M15 29H25" stroke={ink} stroke-width="1.3" stroke-linecap="round" /></svg>;
-    case 'reverse':
-      return <svg {...common}><path d="M9 20A14 14 0 0 1 35 15" fill="none" stroke={ink} stroke-width="1.3" /><path d="M35 6V15H26" fill="none" stroke={ink} stroke-width="1.3" /><path d="M37 26A14 14 0 0 1 11 31" fill="none" stroke={ink} stroke-width="1.3" /><path d="M11 40V31H20" fill="none" stroke={ink} stroke-width="1.3" /><path d="M23 18L28 23L23 28L18 23Z" fill="none" stroke={gold} /></svg>;
+      return <svg {...common}><rect x="7" y="4" width="32" height="38" fill="none" stroke={ink} stroke-width="1.3" /><rect x="10" y="7" width="26" height="32" fill="none" stroke={gold} stroke-width="1" /><ellipse cx="23" cy="19" rx="5.5" ry="7" fill="none" stroke={ink} stroke-width="1.3" /><path d="M13 36C14 30 18 28.5 23 28.5S32 30 33 36" fill="none" stroke={ink} stroke-width="1.3" stroke-linecap="round" /></svg>;
+    case 'name-face':
+      return <svg {...common}><path d="M5 7H15.5V21H5ZM17.8 7H28.3V21H17.8ZM30.5 7H41V21H30.5ZM5 25H15.5V39H5ZM30.5 25H41V39H30.5Z" fill="none" stroke={ink} stroke-width="1.2" /><rect x="17.8" y="25" width="10.5" height="14" fill="none" stroke={gold} stroke-width="2.2" /><ellipse cx="23" cy="30" rx="2.2" ry="2.8" fill={gold} /><path d="M19.5 37.5C20 35 21.5 34.3 23 34.3S26 35 26.5 37.5" fill={gold} /></svg>;
     case 'hidden-sums':
       return <svg {...common}><rect x="6" y="6" width="34" height="34" fill="none" stroke={ink} stroke-width="1.3" /><path d="M17.3 6V40M28.7 6V40M6 17.3H40M6 28.7H40" stroke={ink} stroke-width="1" /><path d="M9 37L37 9" stroke={gold} stroke-width="2" stroke-linecap="round" /></svg>;
     case 'food-chain':
@@ -55,8 +53,4 @@ export function Lock() {
 
 export function Flag({ fill = 'none' }: { fill?: string }) {
   return <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 13V1.5M3 2H11L9 5L11 8H3" fill={fill} stroke={ink} stroke-width="1.2" /></svg>;
-}
-
-export function FaceGlyph() {
-  return <svg width="22" height="26" viewBox="0 0 22 26" role="img" aria-label="Face" style={{ flex: 'none', marginTop: '1px' }}><ellipse cx="11" cy="11" rx="7" ry="8.5" fill="none" stroke={ink} stroke-width="1.2" /><path d="M2 25C3 20 7 18.5 11 18.5S19 20 20 25" fill="none" stroke={ink} stroke-width="1.2" /><path d="M8.5 10H8.6M13.4 10H13.5" stroke={ink} stroke-width="1.8" stroke-linecap="round" /></svg>;
 }

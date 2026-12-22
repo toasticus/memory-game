@@ -1,4 +1,4 @@
-/** Who to meet next, who appears in a round, and when facts are revealed. */
+/** Who to meet next, who appears in a round, and when people retire. */
 import type { Bank } from '../data/bank';
 import type { ActivityId, Identity, Person, RegionId, RoundResult } from '../model/types';
 import { daysBetween } from './day';
@@ -9,10 +9,10 @@ import { shuffle } from './rng';
 export const RETIRE_AFTER_DAYS = 21;
 
 /**
- * Pick identities to meet next. Order of preference:
- * A. people already named in a fact you've seen ("Jenny's coworker" → Jenny), from any region;
- * B. unmet people from circles you've started, in the chosen regions;
- * C. a fresh circle in the chosen regions (spread across regions when several are chosen).
+ * Pick identities to meet next, taking turns between the chosen regions. In each region, in order of preference:
+ * A. people named in a fact of someone you've met ("Jenny's coworker" → Jenny);
+ * B. unmet people from circles you've started;
+ * C. a fresh circle.
  * Nobody whose first name matches someone in your active pool, so answers stay unambiguous.
  */
 export function pickNewPeople(bank: Bank, people: Person[], regions: RegionId[], count: number, rand = Math.random): Identity[] {
@@ -24,29 +24,24 @@ export function pickNewPeople(bank: Bank, people: Person[], regions: RegionId[],
     !!i && !met.has(i.id) && !chosen.includes(i) && !acceptedNames(i).some((n) => activeNames.has(normalize(n)));
   const take = (i: Identity) => { chosen.push(i); for (const n of acceptedNames(i)) activeNames.add(normalize(n)); };
 
-  // A. Owed introductions.
-  for (const p of [...people].sort((a, b) => a.metAt - b.metAt)) {
-    const id = bank.identity.get(p.identityId)!;
-    for (const f of id.facts) {
-      if (chosen.length >= count) break;
-      if (f.relation && p.revealedFactIds.includes(f.id)) {
-        const other = bank.identity.get(f.relation.otherId);
-        if (ok(other)) take(other);
-      }
-    }
-  }
+  const named = [...people].sort((a, b) => a.metAt - b.metAt)
+    .flatMap((p) => bank.identity.get(p.identityId)!.facts)
+    .flatMap((f) => (f.relation ? [bank.identity.get(f.relation.otherId)] : []));
   const regionList = regions.length ? regions : bank.raw.regions;
   let turn = Math.floor(rand() * regionList.length);
   let guard = 0;
   while (chosen.length < count && guard++ < 200) {
     const region = regionList[turn++ % regionList.length];
+    // A. Someone you've heard about.
+    let next = named.find((i) => i?.region === region && ok(i));
     // B. Continue a started circle (most recently met first).
     const started = [...people].sort((a, b) => b.metAt - a.metAt).map((p) => bank.identity.get(p.identityId)!)
       .concat(chosen).filter((i) => i.region === region).map((i) => i.circleId);
-    let next: Identity | undefined;
-    for (const circle of new Set(started)) {
-      next = shuffle(bank.raw.identities.filter((i) => i.circleId === circle), rand).find(ok);
-      if (next) break;
+    if (!next) {
+      for (const circle of new Set(started)) {
+        next = shuffle(bank.raw.identities.filter((i) => i.circleId === circle), rand).find(ok);
+        if (next) break;
+      }
     }
     // C. Start a fresh circle.
     if (!next) {
@@ -63,35 +58,14 @@ export function pickNewPeople(bank: Bank, people: Person[], regions: RegionId[],
 export function newPerson(i: Identity, day: string): Person {
   return {
     id: i.id, identityId: i.id, faceId: i.faceId, metDay: day, metAt: Date.now(),
-    revealedFactIds: i.facts.filter((f) => f.category === 'job' || f.category === 'met').map((f) => f.id),
-    lastRevealDay: day, flaggedImageIds: [], status: 'active', appearances: 0,
+    flaggedImageIds: [], status: 'active', appearances: 0,
   };
 }
 
-/**
- * Each later appearance (on a day after the person was met) reveals one more fact,
- * at most one per person per day. Returns the revealed fact id, if any.
- */
-export function revealNext(bank: Bank, p: Person, day: string): string | undefined {
-  if (p.metDay === day || p.lastRevealDay === day) return undefined;
-  const id = bank.identity.get(p.identityId)!;
-  const next = id.facts.find((f) => !p.revealedFactIds.includes(f.id));
-  if (!next) return undefined;
-  p.revealedFactIds = [...p.revealedFactIds, next.id];
-  p.lastRevealDay = day;
-  return next.id;
-}
-
-/** Retire people after about three weeks once all six facts are known. */
-export function retireDue(bank: Bank, people: Person[], day: string): Person[] {
-  const changed: Person[] = [];
-  for (const p of people) {
-    const id = bank.identity.get(p.identityId)!;
-    if (p.status === 'active' && daysBetween(p.metDay, day) >= RETIRE_AFTER_DAYS && p.revealedFactIds.length >= id.facts.length) {
-      p.status = 'retired';
-      changed.push(p);
-    }
-  }
+/** Retire people after about three weeks. */
+export function retireDue(people: Person[], day: string): Person[] {
+  const changed = people.filter((p) => p.status === 'active' && daysBetween(p.metDay, day) >= RETIRE_AFTER_DAYS);
+  for (const p of changed) p.status = 'retired';
   return changed;
 }
 

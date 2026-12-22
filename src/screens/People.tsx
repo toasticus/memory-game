@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { Diamond, Ornament } from '../components/icons';
+import { ClueInput } from '../components/ClueInput';
+import { Ornament } from '../components/icons';
 import { Portrait } from '../components/Portrait';
 import { imageUrl } from '../data/bank';
 import { displayName } from '../logic/names';
@@ -8,7 +9,7 @@ import type { Person, RegionId } from '../model/types';
 import { PEOPLE_VERSION, REGION_NAMES, useApp } from '../store/app';
 import type { Page } from './Menu';
 import { Nav } from './Nav';
-import { factText } from './recall';
+import { FactList } from './recall';
 
 /** Everyone you've met, in a grid of faces; tapping one opens that person's page. */
 export function People({ onNav }: { onNav: (p: Page) => void }) {
@@ -80,35 +81,13 @@ function PersonPage({ person, onBack, onNav }: { person: Person; onBack: () => v
         <h1 class="meet-name">{name} {id.lastName}</h1>
         {id.nickname && <p class="center muted person-goes-by">Goes by {id.nickname}; full first name {id.firstName}</p>}
       </div>
-      <div class="meet-facts">
-        {id.facts.map((f, k) => (
-          <div key={f.id}>
-            {k > 0 && <div class="clue-rule person-rule" />}
-            <div class="clue"><Diamond filled /><span>{factText(app.bank, f)}</span></div>
-          </div>
-        ))}
-      </div>
-      <ClueField value={person.hookNote ?? ''} onSave={(hookNote) => app.upsertPeople([{ ...person, hookNote }])} />
+      <FactList facts={id.facts} />
+      <ClueInput identity={id} value={person.hookNote} onSave={(hookNote) => app.upsertPeople([{ ...person, hookNote }])} />
       <p class="center muted person-record">
         Met {metDate(person.metDay, app.day)} · {asked ? `Correct ${right} of ${asked} ${asked === 1 ? 'time' : 'times'}` : 'Not asked about yet'}
         {person.status === 'retired' && ' · Retired'}
       </p>
       <Nav current="people" onNav={onNav} />
     </div>
-  );
-}
-
-/** Your own clue for a person; Save appears once it's changed. */
-function ClueField({ value, onSave }: { value: string; onSave: (text: string | undefined) => void }) {
-  const [text, setText] = useState(value);
-  const changed = text.trim() !== value;
-  return (
-    <form class="hooks" onSubmit={(e) => { e.preventDefault(); if (changed) onSave(text.trim() || undefined); (document.activeElement as HTMLElement | null)?.blur(); }}>
-      <label class="sc muted" for="person-clue">your clue</label>
-      <div class="person-clue">
-        <input id="person-clue" class="note-input" type="text" autocomplete="off" value={text} onInput={(e) => setText(e.currentTarget.value)} placeholder="Something that brings the name to mind" />
-        {changed && <button type="submit" class="btn-line">Save</button>}
-      </div>
-    </form>
   );
 }
