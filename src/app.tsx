@@ -4,7 +4,7 @@ import { loadAll, saveRound, saveSettings, savePeople } from './store/db';
 import { AppCtx, type AppApi } from './store/app';
 import { dayKey } from './logic/day';
 import { lifetimePoints, retireDue, summarizeDays } from './logic/schedule';
-import { applyTheme, unlockedRewards, type Reward } from './logic/themes';
+import { BEFORE_NOTICES, applyTheme, unlockedRewards, type Reward } from './logic/themes';
 import type { ActivityId, Person, RoundResult, Settings } from './model/types';
 import { Menu, type Page } from './screens/Menu';
 import { ActivityScreen } from './screens/Activity';
@@ -41,8 +41,8 @@ export function App() {
       setBank(b); setPeople(data.people); setRounds(data.rounds);
       let s = data.settings;
       if (!s.announcedRewards) {
-        // First start with unlock notices: rewards already earned don't need one.
-        s = { ...s, announcedRewards: unlockedRewards(lifetimePoints(summarizeDays(data.rounds))).map((r) => r.id) };
+        // First start with unlock notices: older rewards already earned don't need one, newly added ones do.
+        s = { ...s, announcedRewards: unlockedRewards(lifetimePoints(summarizeDays(data.rounds))).map((r) => r.id).filter((id) => BEFORE_NOTICES.includes(id)) };
         saveSettings(s);
       }
       setSettingsState(s);
