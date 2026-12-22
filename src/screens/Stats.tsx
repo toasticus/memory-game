@@ -13,7 +13,8 @@ import { Nav } from './Nav';
 type Tab = 'daily' | 'lifetime';
 const TABS: [Tab, string][] = [['daily', 'Daily'], ['lifetime', 'Lifetime']];
 
-export function Stats({ onNav }: { onNav: (p: Page) => void }) {
+/** `activity` opens the daily tab on that activity, from its end screen. */
+export function Stats({ activity, onNav }: { activity?: ActivityId; onNav: (p: Page) => void }) {
   const [tab, setTab] = useState<Tab>('daily');
   return (
     <div class="screen stats">
@@ -27,17 +28,17 @@ export function Stats({ onNav }: { onNav: (p: Page) => void }) {
           <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}>{name}</button>
         ))}
       </div>
-      {tab === 'daily' ? <Daily /> : <p class="center muted st-empty">Lifetime stats will be added in a future update.</p>}
+      {tab === 'daily' ? <Daily activity={activity} /> : <p class="center muted st-empty">Lifetime stats will be added in a future update.</p>}
       <Nav current="stats" onNav={onNav} />
     </div>
   );
 }
 
-function Daily() {
+function Daily({ activity }: { activity?: ActivityId }) {
   const { rounds, day } = useApp();
   const activities = ACTIVITIES.filter((a) => a.ready);
-  // Open on whatever was played last today.
-  const [id, setId] = useState<ActivityId>(() => rounds.filter((r) => r.day === day)
+  // Unless told which, open on whatever was played last today.
+  const [id, setId] = useState<ActivityId>(() => activity ?? rounds.filter((r) => r.day === day)
     .reduce<RoundResult | null>((l, r) => (!l || r.startedAt > l.startedAt ? r : l), null)?.activity ?? activities[0].id);
   const info = activities.find((a) => a.id === id)!;
   const { best, recent, played } = dailyBoard(rounds, id, day);

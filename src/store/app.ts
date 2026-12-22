@@ -15,6 +15,8 @@ export interface AppApi {
   upsertPeople(ps: Person[]): void;
   addRound(r: RoundResult): void;
   setSettings(s: Partial<Settings>): void;
+  /** Leave the current activity for its daily scoreboard on the Stats page. */
+  openDailyStats(id: ActivityId): void;
 }
 
 export const AppCtx = createContext<AppApi>(null as unknown as AppApi);
@@ -23,12 +25,12 @@ export const useApp = () => useContext(AppCtx);
 /** version shows on the menu card; raise it with every update to that activity. */
 export interface ActivityInfo { id: ActivityId; title: string; ready: boolean; people: boolean; version: string }
 export const ACTIVITIES: ActivityInfo[] = [
-  { id: 'sprint', title: 'Face to Name Sprint', ready: true, people: true, version: '1.0' },
-  { id: 'facts', title: 'Facts to Name', ready: true, people: true, version: '1.0' },
+  { id: 'sprint', title: 'Face to Name Sprint', ready: true, people: true, version: '1.1' },
+  { id: 'facts', title: 'Facts to Name', ready: true, people: true, version: '1.1' },
   { id: 'reverse', title: 'Reverse Recall', ready: false, people: true, version: '1.0' },
-  { id: 'hidden-sums', title: 'Hidden Numbers', ready: true, people: false, version: '2.0' },
-  { id: 'food-chain', title: 'Food Chain', ready: true, people: false, version: '2.4' },
-  { id: 'hidden-pipes', title: 'Hidden Pipes', ready: true, people: false, version: '1.1' },
+  { id: 'hidden-sums', title: 'Hidden Numbers', ready: true, people: false, version: '2.1' },
+  { id: 'food-chain', title: 'Food Chain', ready: true, people: false, version: '2.5' },
+  { id: 'hidden-pipes', title: 'Hidden Pipes', ready: true, people: false, version: '1.2' },
 ];
 
 /** Shown beside the Stats page's title; raise it with every update to Stats. */

@@ -161,6 +161,8 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .check-draw path { stroke-dasharray: 60; stroke-dashoffset: 60; animation: draw .7s ease-out .2s forwards; }
 @keyframes draw { to { stroke-dashoffset: 0; } }
 .best-note { font-size: 16px; font-style: italic; color: var(--gold-dark); }
+.result-pair { display: flex; gap: 10px; }
+.result-pair .btn-line { flex: 1; }
 .result-actions { display: flex; flex-direction: column; gap: 10px; width: 100%; margin-top: 8px; }
 
 /* Rewards */
