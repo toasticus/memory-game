@@ -1,12 +1,12 @@
 import { Check, Lock, Ornament } from '../components/icons';
-import { PATTERNS, REWARDS, SCHEMES, shownScheme } from '../logic/themes';
+import { PATTERNS, REWARDS, SCHEMES, patternSample, shownScheme } from '../logic/themes';
 import { REWARDS_VERSION, useApp } from '../store/app';
 import type { Page } from './Menu';
 import { Nav } from './Nav';
 
 export function Rewards({ onNav }: { onNav: (p: Page) => void }) {
   const { lifetime, settings, setSettings, preview, setPreview } = useApp();
-  const rgb = shownScheme(settings, preview).vars['--gold-rgb'];
+  const shown = shownScheme(settings, preview);
   /** A locked reward is tried on for a few seconds; an unlocked one is used from now on. */
   const pick = (id: string, unlockAt: number, use: () => void) => {
     if (lifetime < unlockAt) { setPreview(REWARDS.find((r) => r.id === id) ?? null); return; }
@@ -54,7 +54,7 @@ export function Rewards({ onNav }: { onNav: (p: Page) => void }) {
             return (
               <button type="button" class={`reward${locked ? ' locked' : ''}`} aria-pressed={inUse}
                 onClick={() => pick(p.id, p.unlockAt, () => setSettings({ pattern: p.id }))}>
-                <span class="pattern" style={{ backgroundImage: p.css(3.2, rgb), backgroundSize: p.sampleSize ?? p.size }} />
+                <span class="pattern" style={{ backgroundImage: patternSample(p, shown), backgroundSize: p.sampleSize ?? p.size }} />
                 <span class="reward-name">{p.name}</span>
                 {state(p.id, inUse, p.unlockAt)}
               </button>

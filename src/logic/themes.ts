@@ -3,6 +3,8 @@ export interface Scheme {
   id: string; name: string; unlockAt: number;
   vars: Record<string, string>;
   swatch: [string, string, string];
+  /** Pattern lines are drawn in the gold color unless the scheme gives its own color and strength. */
+  pattern?: { rgb: string; strength: number };
 }
 
 const base = (v: {
@@ -23,15 +25,24 @@ export const SCHEMES: Scheme[] = [
   { id: 'wisteria', name: 'Wisteria', unlockAt: 500, swatch: ['#EFE8F3', '#3B2150', '#8E62A8'],
     vars: base({ paper: '#EFE8F3', card: '#F7F2F9', ink: '#3B2150', gold: '#8E62A8', goldDark: '#6F4389', muted: '#665872',
       rule: '#D3C2DD', ruleLight: '#E2D6E9', slot: '#E3D8E9', future: '#C4AFD1', goldRgb: '142,98,168', onInk: '#EFE8F3' }) },
+  { id: 'gilded', name: 'Gilded', unlockAt: 1750, swatch: ['#E8D3A0', '#2E1A0E', '#FFFFFF'], pattern: { rgb: '255,255,255', strength: 4.2 },
+    vars: base({ paper: '#E8D3A0', card: '#F3E5C2', ink: '#2E1A0E', gold: '#8A6420', goldDark: '#6B4A12', muted: '#5F4A33',
+      rule: '#C9AE72', ruleLight: '#D9C38E', slot: '#DFC992', future: '#BC9F62', goldRgb: '138,100,32', onInk: '#F7ECD2' }) },
   { id: 'midnight', name: 'Midnight', unlockAt: 2500, swatch: ['#141B2B', '#C9A85A', '#EDE6D6'],
     vars: base({ paper: '#141B2B', card: '#1A2335', ink: '#EDE6D6', gold: '#C9A85A', goldDark: '#D9BE7E', muted: '#A7A9B0',
       rule: '#3B4359', ruleLight: '#2C3447', slot: '#222B3E', future: '#4B536A', goldRgb: '201,168,90', onInk: '#141B2B' }) },
+  { id: 'walnut', name: 'Walnut', unlockAt: 5000, swatch: ['#2C1B12', '#DDC284', '#FFFFFF'], pattern: { rgb: '230,205,145', strength: 1.25 },
+    vars: base({ paper: '#2C1B12', card: '#38241A', ink: '#FFFFFF', gold: '#DDC284', goldDark: '#E8D29C', muted: '#CDBFB4',
+      rule: '#5E4535', ruleLight: '#482F22', slot: '#432C20', future: '#7A5E4B', goldRgb: '221,194,132', onInk: '#2C1B12' }) },
   { id: 'emerald', name: 'Emerald Salon', unlockAt: 7500, swatch: ['#1F3B32', '#B89650', '#F1EBDD'],
     vars: base({ paper: '#F1EBDD', card: '#F7F2E7', ink: '#1F3B32', gold: '#B89650', goldDark: '#755C24', muted: '#53605A',
       rule: '#D5C9A9', ruleLight: '#E2D9C2', slot: '#E4DCC8', future: '#CABD9C', goldRgb: '184,150,80', onInk: '#F1EBDD' }) },
   { id: 'rose', name: 'Rose & Copper', unlockAt: 15000, swatch: ['#F4E7E1', '#4A2C2A', '#B4703F'],
     vars: base({ paper: '#F4E7E1', card: '#F9F0EB', ink: '#4A2C2A', gold: '#B4703F', goldDark: '#8A4A22', muted: '#6E5A57',
       rule: '#E2C6B7', ruleLight: '#EBD6CB', slot: '#EADBD2', future: '#D8BBAA', goldRgb: '180,112,63', onInk: '#F4E7E1' }) },
+  { id: 'opera', name: 'Opera House', unlockAt: 20000, swatch: ['#5A0F18', '#C79A45', '#FFF3D6'], pattern: { rgb: '190,146,62', strength: 1.7 },
+    vars: base({ paper: '#5A0F18', card: '#681621', ink: '#FFF3D6', gold: '#C79A45', goldDark: '#E6C27A', muted: '#E0C3AE',
+      rule: '#8C3A3C', ruleLight: '#7A2A30', slot: '#74222B', future: '#A3574F', goldRgb: '199,154,69', onInk: '#5A0F18' }) },
   { id: 'peacock', name: 'Peacock', unlockAt: 25000, swatch: ['#0F3036', '#D08B57', '#F1E6D3'],
     vars: base({ paper: '#0F3036', card: '#143A41', ink: '#F1E6D3', gold: '#D08B57', goldDark: '#E5AB7C', muted: '#A9BDBC',
       rule: '#2F5B61', ruleLight: '#21494F', slot: '#1B434A', future: '#47757A', goldRgb: '208,139,87', onInk: '#0F3036' }) },
@@ -91,6 +102,11 @@ export const PATTERNS: Pattern[] = [
       + `<path transform='translate(90 90) rotate(32) scale(.86)' d='${GINKGO}'/></g>`) },
 ];
 
+/** A pattern in a scheme's colors, as the app's background. */
+export const patternCss = (p: Pattern, s: Scheme) => p.css(s.pattern?.strength ?? 1, s.pattern?.rgb ?? s.vars['--gold-rgb']);
+/** The same, bolder, for small samples. */
+export const patternSample = (p: Pattern, s: Scheme) => p.css(3.2 * Math.min(2, s.pattern?.strength ?? 1), s.pattern?.rgb ?? s.vars['--gold-rgb']);
+
 /** One entry on the Rewards page, whichever kind it is. */
 export interface Reward { kind: 'scheme' | 'pattern'; id: string; name: string; unlockAt: number }
 
@@ -120,7 +136,7 @@ export function applyTheme(schemeId: string, patternId: string) {
   const p = PATTERNS.find((x) => x.id === patternId) ?? PATTERNS[0];
   const root = document.documentElement;
   for (const [k, v] of Object.entries(s.vars)) root.style.setProperty(k, v);
-  root.style.setProperty('--pattern', p.css(1, s.vars['--gold-rgb']));
+  root.style.setProperty('--pattern', patternCss(p, s));
   root.style.setProperty('--pattern-size', p.size ?? 'auto');
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', s.vars['--paper']);
 }
