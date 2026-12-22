@@ -181,6 +181,7 @@ export const france: RegionContent = {
   wifeTakesNameRate: 0.75,
   unmarriedPartnerRate: 0.25,
   interethnicRate: 0.35,
+  distinctFeatures: true,
   heavyBuild: ['heavyset', 15],
   clothing: {
     female: ['a navy and white striped top', 'a white blouse', 'a black turtleneck', 'a beige trench coat', 'a burgundy sweater', 'a light blue shirt', 'a gray blazer', 'a mustard cardigan', 'a dark green blouse', 'a denim jacket', 'a cream knit sweater', 'a floral blouse'],

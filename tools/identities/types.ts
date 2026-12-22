@@ -87,6 +87,8 @@ export interface RegionContent {
   interethnicRate: number;
   /** The word for a larger build, and its share. */
   heavyBuild: [string, number];
+  /** Describe the features of each face too, so people with the same age and hair don't come out as look-alikes. */
+  distinctFeatures?: boolean;
   hairTextures?: [string, number][];
   headscarfColors?: string[];
   /** Words for parents and grandparents, if not mother, father, grandmother and grandfather. */

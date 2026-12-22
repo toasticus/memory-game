@@ -184,6 +184,7 @@ export const egypt: RegionContent = {
   wifeTakesNameRate: 0,
   unmarriedPartnerRate: 0,
   interethnicRate: 0,
+  distinctFeatures: true,
   heavyBuild: ['heavyset', 18],
   hairTextures: [['straight', 30], ['wavy', 40], ['curly', 30]],
   headscarfColors: ['cream', 'dusty pink', 'navy blue', 'black', 'light gray', 'olive green', 'burgundy', 'sky blue', 'white', 'beige', 'lavender', 'teal'],

@@ -492,6 +492,19 @@ export function generateRegion(c: RegionContent, count: number, seed = 'v1') {
 // ---------- faces ----------
 export interface FaceSpec { faceId: string; region: RegionId; seed: number; prompt: string; width: number; height: number }
 
+const FEATURES = [
+  ['a round face with full cheeks', 'a long narrow face', 'a square face with a strong jaw', 'a heart-shaped face with a pointed chin', 'a broad face with wide cheekbones', 'an oval face with a high forehead', 'a lean angular face with hollow cheeks', 'a small face with a receding chin'],
+  ['a wide flat nose', 'a long straight nose', 'a small upturned nose', 'a prominent curved nose', 'a short rounded nose', 'a slightly crooked nose', 'a narrow pointed nose'],
+  ['wide-set eyes', 'close-set eyes', 'deep-set eyes', 'large round eyes', 'small narrow eyes', 'heavy-lidded eyes', 'downturned eyes'],
+  ['thick straight eyebrows', 'thin arched eyebrows', 'bushy eyebrows', 'sparse light eyebrows', 'short angled eyebrows'],
+  ['full lips', 'thin lips', 'a wide mouth', 'a small mouth', 'slightly protruding ears', 'a cleft chin', 'visible smile lines', 'uneven skin with a few old acne marks'],
+];
+/** One of each kind of feature. Drawn from its own random stream, so everything else about a person stays the same. */
+function features(faceId: string): string {
+  const rng = makeRng(`features:${faceId}`);
+  return FEATURES.map((xs) => rng.pick(xs)).join(', ');
+}
+
 function buildFace(c: RegionContent, rng: Rng, p: P, faceId: string): { face: Face; spec: FaceSpec } {
   const e = c.ethnicities.find((x) => x.id === p.eth)!;
   const female = p.gender === 'female';
@@ -523,6 +536,7 @@ function buildFace(c: RegionContent, rng: Rng, p: P, faceId: string): { face: Fa
   const clothing = rng.pick(Array.isArray(c.clothing) ? c.clothing : c.clothing[p.gender]);
   const parts = [
     `Photorealistic studio headshot of ${/^(8|18$)/.test(String(p.age)) && c.region !== 'usa' && c.region !== 'philippines' ? 'an' : 'a'} ${p.age}-year-old ${e.faceDesc} ${noun} with ${build === 'average' ? 'an' : 'a'} ${build} build`,
+    c.distinctFeatures ? `with distinctive, ordinary looks: ${features(faceId)}` : undefined,
     hair, `${eyes} eyes`,
     facialHair, glasses ? rng.pick(['thin metal-framed glasses', 'dark rectangular glasses', 'round tortoiseshell glasses']) : undefined,
     extras.length ? extras.join(', ') : undefined,

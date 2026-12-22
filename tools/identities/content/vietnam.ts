@@ -168,6 +168,7 @@ export const vietnam: RegionContent = {
   wifeTakesNameRate: 0,
   unmarriedPartnerRate: 0.08,
   interethnicRate: 0.3,
+  distinctFeatures: true,
   heavyBuild: ['stocky', 12],
   hairTextures: [['straight', 82], ['wavy', 15], ['curly', 3]],
   clothing: {
