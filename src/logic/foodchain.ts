@@ -234,3 +234,72 @@ export function currentFcLevel(history: FoodChainRoundStats[]): number {
 /** Hide-delay choices on the intro screen, in milliseconds; null never hides. */
 export const HIDE_CHOICES: (number | null)[] = [1000, 2000, 3000, 5000, null];
 export const DEFAULT_HIDE_MS = 2000;
+
+/* ---------- Unlimited Chain ---------- */
+
+/**
+ * Rows are full from the bottom up, and a full row with another full row above it drops off. So every full row
+ * but the top one goes, and everything above moves down that many rows.
+ */
+export function clearRows(b: Board): { board: Board; gone: number } {
+  let full = 0;
+  while (full < ROWS && b.every((col) => col.length > full)) full++;
+  const gone = Math.max(0, full - 1);
+  return gone ? { board: b.map((col) => col.slice(gone)), gone } : { board: b, gone: 0 };
+}
+
+/** The per-tile limit holds for one normal round's worth of tiles, then shrinks to a third by three rounds' worth. */
+export const RAMP_FROM = QUEUE_LEN;
+export const RAMP_TO = 3 * QUEUE_LEN;
+/** Level 1 has no timer until the ramp starts, then this one. */
+export const UNTIMED_RAMP_S: [number, number] = [20, 5];
+
+export function unlimitedTileMs(level: number, placed: number): number | null {
+  const s = FC_LEVELS[level].tileS;
+  if (placed < RAMP_FROM && s === null) return null;
+  const [from, to] = s === null ? UNTIMED_RAMP_S : [s, s / 3];
+  const f = Math.min(1, Math.max(0, (placed - RAMP_FROM) / (RAMP_TO - RAMP_FROM)));
+  return Math.round((from - (from - to) * f) * 1000);
+}
+
+/** Every Unlimited round ends on three mistakes: 50 for each normal round's worth of tiles, times the level. */
+export function unlimitedPoints(level: number, placed: number): number {
+  return Math.round(((FAILED_MAX * placed) / QUEUE_LEN) * FC_LEVELS[level].mult);
+}
+
+/** How often a snail is dealt while the board has room for one more. */
+const SNAIL_CHANCE = 0.15;
+
+const snailsIn = (b: Board) => b.reduce((n, col) => n + col.filter((t) => t === 'snail').length, 0);
+
+/** Whether some tile type could go somewhere on this board. */
+export const anyFits = (b: Board) => (['plant', ...COMMON, 'snail'] as Tile[]).some((t) => legal(b, t).length > 0);
+
+/**
+ * Deal the tile after `current` (null when dealing the first one). It must fit somewhere wherever the player puts
+ * `current` legally. The level's snail count caps the snails on the board, the bear waits and the two-bears rule
+ * apply, and no more than two of a kind come in a row unless nothing else fits. Only when nothing at all fits
+ * (every open column has a snail in it) is a plant dealt anyway: placing it is a mistake, and it gives the board
+ * new food.
+ */
+export function dealUnlimited(b: Board, current: Tile | null, q: Tile[], level: number, rand = Math.random): Tile {
+  const after: Board[] = [];
+  if (current) for (const c of legal(b, current)) after.push(clearRows(drop(b, c, current)).board);
+  if (!after.length) after.push(b);
+  const fitsAfter = (t: Tile) => after.every((bb) => legal(bb, t).length > 0);
+  const fitsNow = (t: Tile) => after.some((bb) => legal(bb, t).length > 0);
+  const room = snailsIn(b) + (current === 'snail' ? 1 : 0) < FC_LEVELS[level].snails[1];
+  if (room && !tooMany(q, 'snail') && fitsAfter('snail') && rand() < SNAIL_CHANCE) return 'snail';
+  const pick = (ts: Tile[]) => ts[Math.floor(rand() * ts.length)];
+  const tiers: ((t: Tile) => boolean)[] = [
+    (t) => (t !== 'bear' || bearAllowed(q)) && !tooMany(q, t) && fitsAfter(t),
+    (t) => (t !== 'bear' || bearAllowed(q)) && fitsAfter(t),
+    fitsAfter,
+    fitsNow,
+  ];
+  for (const ok of tiers) {
+    const ts = COMMON.filter(ok);
+    if (ts.length) return pick(ts);
+  }
+  return room && fitsNow('snail') ? 'snail' : 'plant';
+}

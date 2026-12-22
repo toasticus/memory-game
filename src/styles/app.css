@@ -529,3 +529,10 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
   .st-misses { gap: 2px; }
   .st-misses .fc-miss { width: 13px; height: 13px; }
 }
+/* Unlimited Chain checkbox (Food Chain 2.7) */
+.fc-check { flex-direction: row; align-items: flex-start; gap: 12px; cursor: pointer; padding: 10px 12px; border: 1px solid var(--rule-light); }
+.fc-check input { appearance: none; flex: 0 0 auto; width: 22px; height: 22px; margin: 2px 0 0; border: 1.5px solid var(--gold); background: var(--card); display: grid; place-content: center; cursor: pointer; }
+.fc-check input::after { content: ''; width: 11px; height: 6px; border-left: 2px solid var(--card); border-bottom: 2px solid var(--card); transform: rotate(-45deg) translate(1px, -1px); }
+.fc-check input:checked { background: var(--ink); border-color: var(--ink); }
+.fc-check input:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.fc-check > span { display: flex; flex-direction: column; gap: 3px; font-size: 18px; }

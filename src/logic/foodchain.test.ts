@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COLS, bearAllowed, FC_LEVELS, MAX_RUN, QUEUE_LEN, analyse, check, currentFcLevel, fcPoints, makeFcPuzzle, simpleMove, startBoard, type Board } from './foodchain';
+import { COLS, anyFits, bearAllowed, clearRows, dealUnlimited, randomBase, unlimitedPoints, unlimitedTileMs, type Tile, FC_LEVELS, MAX_RUN, QUEUE_LEN, analyse, check, currentFcLevel, fcPoints, makeFcPuzzle, simpleMove, startBoard, type Board } from './foodchain';
 import { seeded } from './rng';
 
 describe('Food Chain rules', () => {
@@ -83,5 +83,54 @@ describe('Food Chain rounds', () => {
     expect(currentFcLevel([clear, { ...clear, level: 3 }])).toBe(3);
     expect(currentFcLevel([{ ...clear, level: 3, placed: 5, end: 'mistakes', mistakes: 3 }])).toBe(2);
     expect(currentFcLevel([{ ...clear, level: 2 }, { ...clear, level: 2 }])).toBe(3);
+  });
+});
+
+describe('Unlimited Chain', () => {
+  const B = (...cols: string[]): Board => cols.map((s) => [...s].map((ch) => ({ p: 'plant', f: 'fish', d: 'duck', b: 'bear', s: 'snail' } as Record<string, Tile>)[ch]));
+  it('drops every full row but the top one', () => {
+    expect(clearRows(B('pf', 'pf', 'pf', 'pf', 'pf', 'p')).gone).toBe(0);
+    const r = clearRows(B('pfd', 'pfd', 'pf', 'pfp', 'pfd', 'pf'));
+    expect(r.gone).toBe(1);
+    expect(r.board[0]).toEqual(['fish', 'duck']);
+    expect(clearRows(B('pfdp', 'pfdp', 'pfd', 'pfd', 'pfd', 'pfd')).gone).toBe(2);
+  });
+  it('shrinks the timer to a third between one and three rounds of tiles', () => {
+    expect(unlimitedTileMs(1, 0)).toBe(10000);
+    expect(unlimitedTileMs(1, 24)).toBe(10000);
+    expect(unlimitedTileMs(1, 48)).toBe(6667);
+    expect(unlimitedTileMs(1, 72)).toBe(3333);
+    expect(unlimitedTileMs(1, 200)).toBe(3333);
+    expect(unlimitedTileMs(0, 23)).toBeNull();
+    expect(unlimitedTileMs(0, 24)).toBe(20000);
+    expect(unlimitedTileMs(0, 72)).toBe(5000);
+  });
+  it('scores 50 per round of tiles, times the level', () => {
+    expect(unlimitedPoints(0, 48)).toBe(100);
+    expect(unlimitedPoints(3, 24)).toBe(125);
+  });
+  it('deals a plant when nothing fits anywhere', () => {
+    // Every open column has a snail; the tops are bears that nothing here can eat beside.
+    const b = B('fsbbbb', 'bbbbbb', 'bbbbbb', 'bbbbbb', 'bbbbbb', 'fsbbb');
+    expect(anyFits(b)).toBe(false);
+    expect(dealUnlimited(b, null, [], 3)).toBe('plant');
+  });
+  it('keeps a perfect simple player going for a long time', () => {
+    const rand = seeded('endless');
+    for (const level of [0, 2, 3]) {
+      let b = startBoard(randomBase(rand));
+      const q: Tile[] = [];
+      let cur = dealUnlimited(b, null, q, level, rand);
+      q.push(cur);
+      let next = dealUnlimited(b, cur, q, level, rand);
+      for (let n = 0; n < 300; n++) {
+        const c = simpleMove(b, cur);
+        expect(c).not.toBeNull();
+        b = clearRows(b.map((col, i) => (i === c ? [...col, cur] : col))).board;
+        expect(b.reduce((s, col) => s + col.filter((t) => t === 'snail').length, 0)).toBeLessThanOrEqual(FC_LEVELS[level].snails[1]);
+        cur = next; q.push(next);
+        next = dealUnlimited(b, cur, q, level, rand);
+      }
+    }
   });
 });
