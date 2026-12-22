@@ -42,6 +42,21 @@ export const PATTERNS: Pattern[] = [
     css: (k) => `radial-gradient(circle at 25% 60%,transparent 9px,${g(0.1 * k)} 9px 10px,transparent 10px),radial-gradient(circle at 70% 40%,transparent 12px,${g(0.1 * k)} 12px 13px,transparent 13px)` },
 ];
 
+/** One entry on the Rewards page, whichever kind it is. */
+export interface Reward { kind: 'scheme' | 'pattern'; id: string; name: string; unlockAt: number }
+
+/** Everything that has to be earned, cheapest first. */
+export const REWARDS: Reward[] = [
+  ...SCHEMES.map((s) => ({ kind: 'scheme' as const, id: s.id, name: s.name, unlockAt: s.unlockAt })),
+  ...PATTERNS.map((p) => ({ kind: 'pattern' as const, id: p.id, name: p.name, unlockAt: p.unlockAt })),
+].filter((r) => r.unlockAt > 0).sort((a, b) => a.unlockAt - b.unlockAt);
+
+export const unlockedRewards = (lifetime: number) => REWARDS.filter((r) => lifetime >= r.unlockAt);
+
+/** Unlocked rewards whose notice has not been shown yet, cheapest first. */
+export const newUnlocks = (lifetime: number, announced: string[]) =>
+  unlockedRewards(lifetime).filter((r) => !announced.includes(r.id));
+
 export function applyTheme(schemeId: string, patternId: string) {
   const s = SCHEMES.find((x) => x.id === schemeId) ?? SCHEMES[0];
   const p = PATTERNS.find((x) => x.id === patternId) ?? PATTERNS[0];

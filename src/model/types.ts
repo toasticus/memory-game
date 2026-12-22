@@ -185,4 +185,6 @@ export interface Settings {
   scheme: string;
   pattern: string;
   newPerDay: number;
+  /** Rewards whose "Unlocked!" notice has been shown. Missing until the first start with notices. */
+  announcedRewards?: string[];
 }
