@@ -167,16 +167,19 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 
 /* Rewards */
 .rewards h2 { margin: 0; font-size: 17px; font-weight: 500; border-bottom: 1px solid var(--rule); padding-bottom: 4px; }
-.reward-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.reward { padding: 8px; border: 1px solid var(--future); background: var(--card); display: flex; flex-direction: column; gap: 6px; text-align: left; }
-.reward[aria-pressed="true"] { border: 1.5px solid var(--gold); }
-.reward .swatch { display: flex; height: 34px; border: 1px solid var(--future); }
-.reward .swatch span { flex: 1; }
-.reward .pattern { height: 44px; border: 1px solid var(--future); background-color: var(--paper); }
-.reward.locked .swatch, .reward.locked .pattern { opacity: .55; }
-.reward-name { font-family: var(--display); font-size: 18px; font-weight: 600; line-height: 1.1; }
-.reward-state { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--muted); }
-.reward-state.on { color: var(--gold-dark); }
+.reward-rows { display: flex; flex-direction: column; gap: 8px; }
+.reward-row { width: 100%; padding: 8px 14px 8px 8px; border: 1px solid var(--future); background: var(--card); display: flex; align-items: center; gap: 14px; text-align: left; }
+.reward-row[aria-checked="true"], .reward-row.trying { border: 1.5px solid var(--gold); }
+.reward-row .swatch, .reward-row .pattern { flex: none; width: 104px; height: 52px; display: flex; border: 1px solid var(--future); background-color: var(--paper); }
+.reward-row .swatch span { flex: 1; }
+.reward-row.locked .swatch, .reward-row.locked .pattern { opacity: .7; }
+.reward-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.reward-name { font-family: var(--display); font-size: 21px; font-weight: 600; line-height: 1.1; }
+.reward-points { font-size: 15px; color: var(--muted); font-variant-numeric: lining-nums; }
+.reward-row.trying .reward-points { color: var(--gold-dark); }
+.reward-box { flex: none; width: 26px; height: 26px; border: 1.5px solid var(--gold); display: flex; align-items: center; justify-content: center; }
+.reward-box.on { background: var(--ink); border-color: var(--ink); }
+.reward-row.locked .reward-box { border-color: var(--future); }
 
 /* Trying on a locked reward */
 .app.previewing { padding-bottom: 66px; }

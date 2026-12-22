@@ -1,4 +1,5 @@
-import { Check, Lock, Ornament } from '../components/icons';
+import type { ComponentChildren } from 'preact';
+import { Lock, Ornament } from '../components/icons';
 import { PATTERNS, REWARDS, SCHEMES, patternSample, shownScheme } from '../logic/themes';
 import { REWARDS_VERSION, useApp } from '../store/app';
 import type { Page } from './Menu';
@@ -13,13 +14,23 @@ export function Rewards({ onNav }: { onNav: (p: Page) => void }) {
     setPreview(null);
     use();
   };
-  const state = (id: string, inUse: boolean, unlockAt: number) =>
-    inUse ? <span class="reward-state on"><Check size={16} label="" /><span class="sc">in use</span></span>
-      : lifetime >= unlockAt ? <span class="reward-state sc">tap to use</span>
-        : <>
-          <span class="reward-state" style={{ fontSize: '13px' }}><Lock />at {unlockAt.toLocaleString('en-US')} points</span>
-          <span class={`reward-state sc${preview?.id === id ? ' on' : ''}`}>{preview?.id === id ? 'previewing' : 'tap to preview'}</span>
-        </>;
+  const row = (id: string, name: string, unlockAt: number, inUse: boolean, use: () => void, thumb: ComponentChildren) => {
+    const locked = lifetime < unlockAt, trying = preview?.id === id;
+    const points = `${unlockAt.toLocaleString('en-US')} points`;
+    return (
+      <button key={id} type="button" role="radio" aria-checked={inUse} class={`reward-row${locked ? ' locked' : ''}${trying ? ' trying' : ''}`} onClick={() => pick(id, unlockAt, use)}>
+        {thumb}
+        <span class="reward-text">
+          <span class="reward-name">{name}</span>
+          <span class="reward-points">{trying ? 'Previewing now' : unlockAt === 0 ? 'Yours from the start' : locked ? `Unlocks at ${points}` : `Unlocked at ${points}`}</span>
+        </span>
+        <span class={`reward-box${inUse ? ' on' : ''}`} aria-hidden="true">
+          {inUse ? <svg width="16" height="14" viewBox="0 0 16 14"><path d="M2 7.5C4 9 5.2 10.5 6.2 12C8.5 7 11 4 14.5 1.8" fill="none" stroke="var(--on-ink)" stroke-width="2" stroke-linecap="round" /></svg>
+            : locked ? <Lock /> : null}
+        </span>
+      </button>
+    );
+  };
 
   return (
     <div class="screen rewards">
@@ -31,39 +42,21 @@ export function Rewards({ onNav }: { onNav: (p: Page) => void }) {
 
       <section style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
         <h2 class="sc">color schemes</h2>
-        <div class="reward-grid">
-          {SCHEMES.map((s) => {
-            const locked = lifetime < s.unlockAt, inUse = settings.scheme === s.id;
-            return (
-              <button type="button" class={`reward${locked ? ' locked' : ''}`} aria-pressed={inUse}
-                onClick={() => pick(s.id, s.unlockAt, () => setSettings({ scheme: s.id }))}>
-                <span class="swatch">{s.swatch.map((c) => <span style={{ background: c }} />)}</span>
-                <span class="reward-name">{s.name}</span>
-                {state(s.id, inUse, s.unlockAt)}
-              </button>
-            );
-          })}
+        <div class="reward-rows" role="radiogroup" aria-label="Color schemes">
+          {SCHEMES.map((s) => row(s.id, s.name, s.unlockAt, settings.scheme === s.id, () => setSettings({ scheme: s.id }),
+            <span class="swatch">{s.swatch.map((c) => <span key={c} style={{ background: c }} />)}</span>))}
         </div>
       </section>
 
       <section style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
         <h2 class="sc">background patterns</h2>
-        <div class="reward-grid">
-          {PATTERNS.map((p) => {
-            const locked = lifetime < p.unlockAt, inUse = settings.pattern === p.id;
-            return (
-              <button type="button" class={`reward${locked ? ' locked' : ''}`} aria-pressed={inUse}
-                onClick={() => pick(p.id, p.unlockAt, () => setSettings({ pattern: p.id }))}>
-                <span class="pattern" style={{ backgroundImage: patternSample(p, shown), backgroundSize: p.sampleSize ?? p.size }} />
-                <span class="reward-name">{p.name}</span>
-                {state(p.id, inUse, p.unlockAt)}
-              </button>
-            );
-          })}
+        <div class="reward-rows" role="radiogroup" aria-label="Background patterns">
+          {PATTERNS.map((p) => row(p.id, p.name, p.unlockAt, settings.pattern === p.id, () => setSettings({ pattern: p.id }),
+            <span class="pattern" style={{ backgroundImage: patternSample(p, shown), backgroundSize: p.sampleSize ?? p.size }} />))}
         </div>
       </section>
 
-      <p class="center muted" style={{ margin: 0, fontSize: '14px', fontStyle: 'italic' }}>New rewards unlock as your lifetime points grow.</p>
+      <p class="center muted" style={{ margin: 0, fontSize: '14px', fontStyle: 'italic' }}>Tap a locked reward to preview it.</p>
       <Nav current="rewards" onNav={onNav} />
     </div>
   );
