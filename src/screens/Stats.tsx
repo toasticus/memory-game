@@ -1,0 +1,88 @@
+import { useState } from 'preact/hooks';
+import { ActivityIcon, Ornament, Stopwatch } from '../components/icons';
+import { formatTime } from '../components/Timer';
+import { longDate } from '../logic/day';
+import { RECENT_RUNS, dailyBoard, runDetails, runMistakes } from '../logic/scoreboard';
+import type { ActivityId, RoundResult } from '../model/types';
+import { ACTIVITIES, STATS_VERSION, useApp } from '../store/app';
+import { MAX_MISTAKES } from '../logic/foodchain';
+import { Miss } from './FoodChain';
+import type { Page } from './Menu';
+import { Nav } from './Nav';
+
+type Tab = 'daily' | 'lifetime';
+const TABS: [Tab, string][] = [['daily', 'Daily'], ['lifetime', 'Lifetime']];
+
+export function Stats({ onNav }: { onNav: (p: Page) => void }) {
+  const [tab, setTab] = useState<Tab>('daily');
+  return (
+    <div class="screen stats">
+      <div class="page-head">
+        <p class="sc">{longDate()}</p>
+        <h1>Stats <span class="card-ver">{STATS_VERSION}</span></h1>
+        <Ornament />
+      </div>
+      <div class="fc-choices" role="group" aria-label="Period">
+        {TABS.map(([id, name]) => (
+          <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}>{name}</button>
+        ))}
+      </div>
+      {tab === 'daily' ? <Daily /> : <p class="center muted st-empty">Lifetime stats will be added in a future update.</p>}
+      <Nav current="stats" onNav={onNav} />
+    </div>
+  );
+}
+
+function Daily() {
+  const { rounds, day } = useApp();
+  const activities = ACTIVITIES.filter((a) => a.ready);
+  // Open on whatever was played last today.
+  const [id, setId] = useState<ActivityId>(() => rounds.filter((r) => r.day === day)
+    .reduce<RoundResult | null>((l, r) => (!l || r.startedAt > l.startedAt ? r : l), null)?.activity ?? activities[0].id);
+  const info = activities.find((a) => a.id === id)!;
+  const { best, recent, played } = dailyBoard(rounds, id, day);
+
+  return (
+    <>
+      <div class="st-icons" role="group" aria-label="Activity">
+        {activities.map((a) => (
+          <button key={a.id} type="button" aria-label={a.title} aria-pressed={a.id === id} onClick={() => setId(a.id)}><ActivityIcon id={a.id} /></button>
+        ))}
+      </div>
+      <h2 class="st-title">{info.title}</h2>
+      {best ? (
+        <>
+          <section class="deco st-best">
+            <h3 class="sc">best today</h3>
+            <Run r={best} />
+          </section>
+          <section>
+            <h3 class="sc st-recent">{played > RECENT_RUNS ? `latest ${RECENT_RUNS} of ${played} runs` : 'latest runs'}</h3>
+            <ol class="st-runs">
+              {recent.map((r) => <li key={r.startedAt}><Run r={r} /></li>)}
+            </ol>
+          </section>
+        </>
+      ) : <p class="center muted st-empty">Not yet played today.</p>}
+    </>
+  );
+}
+
+function Run({ r }: { r: RoundResult }) {
+  const at = new Date(r.startedAt + r.durationMs).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  return (
+    <div class="st-run">
+      <span class="st-points">{r.points} <small>points</small></span>
+      <span class="st-side">
+        {runMistakes(r).map((m, k) => (
+          <span key={k} class="st-misses" role="img" aria-label={`${m} of ${MAX_MISTAKES} mistakes`}>
+            {Array.from({ length: MAX_MISTAKES }, (_, i) => <Miss key={i} used={i < m} />)}
+          </span>
+        ))}
+        <span class="st-time"><Stopwatch /><span class="visually-hidden">Time </span>{formatTime(Math.floor(r.durationMs / 1000))}</span>
+      </span>
+      <span class="st-details">{runDetails(r)}</span>
+      <span class="st-at">{at}</span>
+    </div>
+  );
+}
