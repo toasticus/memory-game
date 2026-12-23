@@ -4,6 +4,9 @@
  * A settings screen with a sound switch is planned for later.
  */
 
+import { CHOSEN, renderCall } from './animalSounds';
+import type { Animal } from './kingdom';
+
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
 let noiseBuf: AudioBuffer | null = null;
@@ -301,6 +304,34 @@ export function clink(kind: 'straight' | 'corner' | 'tee' | 'plus') {
   const c = audio(); if (!c) return;
   const s = c.createBufferSource();
   s.buffer = clinkBuffer(c, kind === 'straight' || kind === 'corner' ? kind : 'junction');
+  s.connect(master!);
+  s.start();
+}
+
+const callBufs = new Map<Animal, AudioBuffer>();
+function callBuffer(c: AudioContext, animal: Animal): AudioBuffer {
+  let buf = callBufs.get(animal);
+  if (!buf) {
+    const d = renderCall(animal, CHOSEN[animal], c.sampleRate);
+    buf = c.createBuffer(1, d.length, c.sampleRate);
+    buf.getChannelData(0).set(d);
+    callBufs.set(animal, buf);
+  }
+  return buf;
+}
+
+/** Works out these animals' calls ahead of time, so the first one plays on cue. */
+export function prepareCalls(animals: Animal[]) {
+  const c = audio(); if (!c) return;
+  animals.forEach((a) => callBuffer(c, a));
+}
+
+/** An animal appears (Animal Kingdom). The pitch shifts a touch each time, so a group doesn't sound like a loop. */
+export function call(animal: Animal) {
+  const c = audio(); if (!c) return;
+  const s = c.createBufferSource();
+  s.buffer = callBuffer(c, animal);
+  s.playbackRate.value = 0.96 + Math.random() * 0.08;
   s.connect(master!);
   s.start();
 }

@@ -16,6 +16,8 @@ export function ActivityIcon({ id }: { id: ActivityId }) {
       return <svg {...common}><path d="M6 14V40H40V14" fill="none" stroke={ink} stroke-width="1.3" /><path d="M17.3 14V40M28.7 14V40M6 31.3H40M17.3 22.7H28.7" stroke={ink} stroke-width="1" /><rect x="19.5" y="25" width="7" height="4.5" fill={gold} /><path d="M23 3V10M19.5 7L23 10.5L26.5 7" fill="none" stroke={gold} stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>;
     case 'hidden-pipes':
       return <svg {...common}><rect x="6" y="6" width="34" height="34" fill="none" stroke={ink} stroke-width="1.3" /><path d="M6 18H16Q18 18 18 20V40M28 40V20Q28 8 16 8H6" fill="none" stroke={ink} stroke-width="1.2" /><path d="M6 13H15Q23 13 23 21V40" fill="none" stroke={gold} stroke-width="3" /></svg>;
+    case 'animal-kingdom':
+      return <svg {...common}><rect x="6" y="6" width="34" height="34" fill="none" stroke={ink} stroke-width="1.3" /><ellipse cx="14.5" cy="22" rx="2.6" ry="3.6" transform="rotate(-24 14.5 22)" fill="none" stroke={ink} stroke-width="1.2" /><ellipse cx="19.8" cy="16" rx="2.7" ry="4" transform="rotate(-8 19.8 16)" fill="none" stroke={ink} stroke-width="1.2" /><ellipse cx="26.2" cy="16" rx="2.7" ry="4" transform="rotate(8 26.2 16)" fill="none" stroke={ink} stroke-width="1.2" /><ellipse cx="31.5" cy="22" rx="2.6" ry="3.6" transform="rotate(24 31.5 22)" fill="none" stroke={ink} stroke-width="1.2" /><path d="M23 23.5C27 23.5 30.5 28 30.5 31.5C30.5 35.5 26 34 23 34S15.5 35.5 15.5 31.5C15.5 28 19 23.5 23 23.5Z" fill={gold} /></svg>;
   }
 }
 
