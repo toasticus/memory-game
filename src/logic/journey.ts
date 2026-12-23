@@ -1,23 +1,24 @@
 import { shuffle } from './rng';
 
 /**
- * Hero's Journey: a knight walks through every open tile of the board once and ends at his castle. Food, tools and
+ * Hero's Journey: a knight walks through every open tile of the board once and ends at his castle. Food, keys and
  * fights limit where he can go, so that each board has exactly one way home.
  */
-export const SIZE = 7;
+export const SIZE = 8;
 export const CELLS = SIZE * SIZE;
 export const ROCKS = 9;
 export const START_ENERGY = 6;
-export const MAX_ENERGY = 10;
-export const FOOD = { croissant: 4, ham: 6 } as const;
+export const MAX_ENERGY = 8;
+/** What a ham bone gives. */
+export const FOOD = 6;
 
-export type Item = 'shovel' | 'key' | 'sword' | 'shield';
-export const ITEMS: Item[] = ['shovel', 'key', 'sword', 'shield'];
-export type Tile = 'plain' | 'rock' | 'start' | 'castle' | 'croissant' | 'ham' | 'hole' | 'lock' | 'monster' | Item;
+export type Item = 'key' | 'sword' | 'shield';
+export const ITEMS: Item[] = ['key', 'sword', 'shield'];
+export type Tile = 'plain' | 'rock' | 'start' | 'castle' | 'ham' | 'lock' | 'monster' | Item;
 
-/** How many of each go on a board. Tools and obstacles match, so his pack is empty at the end. */
+/** How many of each go on a board. Keys and arms match, so his pack is empty at the end. */
 export const COUNTS: Partial<Record<Tile, number>> = {
-  croissant: 4, ham: 3, shovel: 2, hole: 2, key: 3, lock: 3, sword: 4, shield: 4, monster: 4,
+  ham: 8, key: 3, lock: 3, sword: 4, shield: 4, monster: 4,
 };
 /** One kind per board. */
 export const MONSTERS = ['👹', '🐲', '👻', '🧟', '🧛', '🧌'];
@@ -33,7 +34,7 @@ export interface Knight { energy: number; pack: Record<Item, boolean> }
 
 /** Why he can't enter a tile. */
 export type Refusal =
-  | 'rock' | 'castle' | 'tired' | 'full' | 'noShovel' | 'noKey' | 'noSword' | 'noShield' | 'unarmed'
+  | 'rock' | 'castle' | 'tired' | 'full' | 'noKey' | 'noSword' | 'noShield' | 'unarmed'
   | `has-${Item}`;
 
 export const LINES: Record<Refusal, string> = {
@@ -41,12 +42,10 @@ export const LINES: Record<Refusal, string> = {
   castle: "I can't go home yet! There's more to explore.",
   tired: "I'm too tired to go on.",
   full: "I'm not hungry.",
-  noShovel: 'I need a shovel to cross that.',
   noKey: "It's locked. I need a key.",
   noSword: "I can't fight without a sword!",
   noShield: "I can't fight without a shield!",
   unarmed: "I can't fight empty-handed!",
-  'has-shovel': 'I can only carry one shovel.',
   'has-key': 'I can only carry one key.',
   'has-sword': 'I can only carry one sword.',
   'has-shield': 'I can only carry one shield.',
@@ -62,7 +61,7 @@ const NEIGHBORS: number[][] = Array.from({ length: CELLS }, (_, i) => {
 });
 export const neighbors = (i: number): readonly number[] => NEIGHBORS[i];
 
-export const newKnight = (): Knight => ({ energy: START_ENERGY, pack: { shovel: false, key: false, sword: false, shield: false } });
+export const newKnight = (): Knight => ({ energy: START_ENERGY, pack: { key: false, sword: false, shield: false } });
 
 /** The knight after stepping onto a tile, or why he can't. Doesn't know about the castle coming last. */
 export function enter(k: Knight, tile: Tile): Knight | Refusal {
@@ -71,11 +70,10 @@ export function enter(k: Knight, tile: Tile): Knight | Refusal {
   const energy = k.energy - 1;
   const swap = (part: Partial<Knight['pack']>): Knight => ({ energy, pack: { ...k.pack, ...part } });
   switch (tile) {
-    case 'croissant': case 'ham':
-      return energy + FOOD[tile] > MAX_ENERGY ? 'full' : { energy: energy + FOOD[tile], pack: k.pack };
-    case 'shovel': case 'key': case 'sword': case 'shield':
+    case 'ham':
+      return energy + FOOD > MAX_ENERGY ? 'full' : { energy: energy + FOOD, pack: k.pack };
+    case 'key': case 'sword': case 'shield':
       return k.pack[tile] ? `has-${tile}` : swap({ [tile]: true });
-    case 'hole': return k.pack.shovel ? swap({ shovel: false }) : 'noShovel';
     case 'lock': return k.pack.key ? swap({ key: false }) : 'noKey';
     case 'monster':
       if (k.pack.sword && k.pack.shield) return swap({ sword: false, shield: false });
@@ -161,17 +159,23 @@ export function countSolutions(tiles: Tile[], limit = 2): number {
 /** A random path through every open tile, or null if none turns up quickly. */
 function randomPath(rocks: Set<number>, rand: () => number): number[] | null {
   const open = Array.from({ length: CELLS }, (_, i) => i).filter((i) => !rocks.has(i));
-  // Steps alternate between the two colors of a checkerboard, so the colors have to be even.
-  const odd = open.filter((i) => i % 2).length;
-  if (Math.abs(open.length - 2 * odd) > 1) return null;
+  // Steps alternate between the two colors of a checkerboard, so the colors have to be even. With an odd number of
+  // tiles, the path starts and ends on the color with one more.
+  const color = (i: number) => (Math.floor(i / SIZE) + i) % 2;
+  const odd = open.filter(color).length, extra = 2 * odd - open.length;
+  if (Math.abs(extra) > 1) return null;
+  // Only the two ends of the path can be dead ends.
+  if (open.filter((i) => NEIGHBORS[i].filter((n) => !rocks.has(n)).length < 2).length > 2) return null;
   const left = new Uint8Array(CELLS);
   open.forEach((i) => { left[i] = 1; });
-  const start = open[Math.floor(rand() * open.length)];
+  const starts = extra === 0 ? open : open.filter((i) => color(i) === (extra > 0 ? 1 : 0));
+  const start = starts[Math.floor(rand() * starts.length)];
   left[start] = 0;
   if (!connected(left, open.length - 1, start)) return null;
 
   const path = [start];
-  let budget = 3000;
+  // Most sets of rocks have no such path, so it pays to give up early and try others.
+  let budget = 100;
   const go = (at: number): boolean => {
     const count = open.length - path.length;
     if (!count) return true;
@@ -196,7 +200,7 @@ function randomPath(rocks: Set<number>, rand: () => number): number[] | null {
   return go(start) ? path : null;
 }
 
-/** Lays food, tools and obstacles along a path so that the path works, or null if it hits a dead end. */
+/** Lays food, items and obstacles along a path so that the path works, or null if it hits a dead end. */
 function furnish(path: number[], rand: () => number): Tile[] | null {
   const tiles = Array<Tile>(CELLS).fill('rock');
   const between = path.slice(1, -1);
