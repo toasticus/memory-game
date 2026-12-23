@@ -45,6 +45,8 @@ function saveOptions(o: Options) {
 const START_MS = 900, TILE_MS = 900, GROUP_GAP_MS = 900;
 /** The lion: time per square (it glides for 300 of it, see .ak-lion), and how long a meal takes. */
 const STEP_MS = 330, CHEW_MS = 700;
+/** How long it stays after a meal before moving on, and the pause between its leaving the board and the first question. */
+const FED_MS = 750, LION_GONE_MS = 1000;
 /** Lets the last pick show before the answers. */
 const LAST_PICK_MS = 450;
 /** Answers: time per answer shown, the pause before the lion question, and before the end screen. */
@@ -194,12 +196,13 @@ function Round({ options, board, startedAt, onExit, onAgain }: {
       // The tile empties under the lion, so nothing shows what it was.
       setEaten((e) => new Set([...e, cell]));
       void play(lionRef.current, SHAKE, { duration: CHEW_MS, easing: 'ease-in-out' });
-      if (!await pause(CHEW_MS + 250)) return;
+      if (!await pause(CHEW_MS + FED_MS)) return;
     }
     setLion({ ...exit, visible: false });
     setWalked(path.length);
-    if (!await pause(700)) return;
+    if (!await pause(STEP_MS)) return;
     setLion(null);
+    if (!await pause(LION_GONE_MS)) return;
     setPhase('find');
     sfx.call(board.asked);
   };
@@ -224,11 +227,11 @@ function Round({ options, board, startedAt, onExit, onAgain }: {
     void wait(LAST_PICK_MS).then(() => { if (alive.current) judge(next); });
   };
 
-  /** What the answers to both questions come to. */
-  const tally = (animals: number[], meals: number[]) => ({
+  /** What these answers come to. `all` is every answer to the lion question, when only some are showing. */
+  const tally = (animals: number[], meals: number[], all = meals) => ({
     animalsRight: animals.filter((i) => answers.includes(i)).length,
     mealsRight: meals.filter((i) => board.meals.includes(i)).length,
-    mealsNear: meals.filter((i) => nearMiss(i, board.meals, meals)).length,
+    mealsNear: meals.filter((i) => nearMiss(i, board.meals, all)).length,
   });
 
   /** Ends the current question with these picks. After a timeout there may be too few; the missing ones are mistakes. */
@@ -290,7 +293,7 @@ function Round({ options, board, startedAt, onExit, onAgain }: {
 
   const foundRight = found.filter((i) => answers.includes(i) && (phase !== 'found' || revealed.has(i))).length;
   const allShown = [...answers, ...found].every((i) => revealed.has(i));
-  const { mealsRight, mealsNear } = tally([], phase === 'end' ? picks : picks.filter((i) => revealed.has(i)));
+  const { mealsRight, mealsNear } = tally([], phase === 'end' ? picks : picks.filter((i) => revealed.has(i)), picks);
 
   /** What stands on a square now. */
   const tileAt = (i: number) => {

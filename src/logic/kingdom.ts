@@ -202,13 +202,12 @@ export function remaining(g: KingdomGame): number[] {
 export type Direction = 'up' | 'down' | 'left' | 'right';
 
 /**
- * A wrong lion answer directly above, below, left or right of a square where the lion ate is a near miss: this is
- * the way to that square, or null if none is beside it. With several to point at, one the player didn't find wins.
+ * A wrong lion answer directly above, below, left or right of a square where the lion ate is a near miss, unless the
+ * player found that square: this is the way to it, or null if there is none. `picks` are all the player's answers.
  */
 export function nearMiss(cell: number, meals: number[], picks: number[]): Direction | null {
   if (meals.includes(cell)) return null;
-  const beside = meals.filter((m) => adjacent(m, cell));
-  const to = beside.find((m) => !picks.includes(m)) ?? beside[0];
+  const to = meals.find((m) => adjacent(m, cell) && !picks.includes(m));
   if (to === undefined) return null;
   if (rowOf(to) !== rowOf(cell)) return rowOf(to) < rowOf(cell) ? 'up' : 'down';
   return colOf(to) < colOf(cell) ? 'left' : 'right';

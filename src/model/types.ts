@@ -203,7 +203,7 @@ export interface KingdomRoundStats {
   askedSpread: 'close' | 'far';
   animalsRight: number;
   mealsRight: number;
-  /** Wrong lion answers right beside a square where it ate. */
+  /** Wrong lion answers right beside a square where it ate that the player didn't find. */
   mealsNear: number;
 }
 
