@@ -32,11 +32,11 @@ export const KINDS = 3;
 export const GROUP_SIZES = [3, 4, 5, 6];
 export const DEFAULT_GROUP = 4;
 /** How long a full group stays in view; null = never hides, which is practice. */
-export const KINGDOM_HIDE_CHOICES: (number | null)[] = [3000, 6000, 9000, 15000, null];
-export const DEFAULT_KINGDOM_HIDE = 6000;
+export const KINGDOM_HIDE_CHOICES: (number | null)[] = [2000, 4000, 6000, 12000, null];
+export const DEFAULT_KINGDOM_HIDE = 4000;
 /** Time to answer each question; null = no limit. */
-export const ANSWER_CHOICES: (number | null)[] = [3000, 6000, 12000, null];
-export const DEFAULT_ANSWER = 12000;
+export const ANSWER_CHOICES: (number | null)[] = [5000, 10000, 20000, null];
+export const DEFAULT_ANSWER = 20000;
 
 export const rowOf = (i: number) => Math.floor(i / SIZE);
 export const colOf = (i: number) => i % SIZE;
@@ -45,6 +45,8 @@ const gap = (a: number, b: number) => [Math.abs(rowOf(a) - rowOf(b)), Math.abs(c
 /** Next to each other: above, below, left or right. */
 export const adjacent = (a: number, b: number) => { const [r, c] = gap(a, b); return r + c === 1; };
 export const diagonal = (a: number, b: number) => { const [r, c] = gap(a, b); return r === 1 && c === 1; };
+/** Steps from one square to another; a diagonal is two. */
+export const steps = (a: number, b: number) => { const [r, c] = gap(a, b); return r + c; };
 const NEIGHBOURS = CELLS.map((i) => CELLS.filter((j) => adjacent(i, j)));
 
 /**
@@ -68,10 +70,25 @@ export function sceneryOk(cells: number[]): boolean {
   return true;
 }
 
+/** How a group is laid out: one loose cluster, or well apart. Each game has two close groups and one far one. */
+export type Spread = 'close' | 'far';
+const SPREADS: Spread[] = ['close', 'close', 'far'];
+/** Each animal of a close group is at most this many steps from one placed before it. */
+export const CLOSE_STEPS = 2;
+/** Animals of a far group are at least this many steps from each other. */
+export const FAR_STEPS = 3;
+
+/** Whether an animal stands between two animals of other kinds, above and below it or left and right of it. */
+export function boxedIn(i: number, kindAt: Map<number, unknown>): boolean {
+  const other = (j: number) => kindAt.has(j) && kindAt.get(j) !== kindAt.get(i);
+  return (rowOf(i) > 0 && rowOf(i) < SIZE - 1 && other(i - SIZE) && other(i + SIZE))
+    || (colOf(i) > 0 && colOf(i) < SIZE - 1 && other(i - 1) && other(i + 1));
+}
+
 export interface KingdomGame {
   scenery: Map<number, Scenery>;
   /** In the order they appear, each with its squares in the order they appear. */
-  groups: { animal: Animal; cells: number[] }[];
+  groups: { animal: Animal; spread: Spread; cells: number[] }[];
   /** Every square the lion steps on, in order. */
   path: number[];
   /** Where the lion eats, in order: one animal of each kind. */
@@ -112,6 +129,35 @@ function chooseMeals(path: number[], kindAt: Map<number, Animal>, kinds: Animal[
   return null;
 }
 
+/**
+ * Squares for each group, in the order given, so that no animal ends up boxed in. The whole board is planned before
+ * anything shows. The far group is placed first, while there is room. Null if a group runs out of squares.
+ */
+function placeGroups(spreads: Spread[], size: number, blocked: Set<number>, rand: () => number): number[][] | null {
+  const groups: number[][] = spreads.map(() => []);
+  const groupAt = new Map<number, number>();
+  const order = [...spreads.keys()].sort((a, b) => Number(spreads[b] === 'far') - Number(spreads[a] === 'far'));
+  for (const g of order) {
+    const mine = groups[g];
+    while (mine.length < size) {
+      const open = CELLS.filter((i) => {
+        if (blocked.has(i) || groupAt.has(i)) return false;
+        if (mine.length && !(spreads[g] === 'close' ? mine.some((m) => steps(m, i) <= CLOSE_STEPS) : mine.every((m) => steps(m, i) >= FAR_STEPS))) return false;
+        // Neither this animal nor a neighbor may become boxed in.
+        groupAt.set(i, g);
+        const boxes = [i, ...NEIGHBOURS[i]].some((j) => groupAt.has(j) && boxedIn(j, groupAt));
+        groupAt.delete(i);
+        return !boxes;
+      });
+      if (!open.length) return null;
+      const cell = pick(open, rand);
+      mine.push(cell);
+      groupAt.set(cell, g);
+    }
+  }
+  return groups;
+}
+
 /** Gives each scenery square its look, with at most one mushroom. */
 function dress(cells: number[], rand: () => number): Map<number, Scenery> {
   const looks = Object.keys(SCENERY) as Scenery[];
@@ -125,15 +171,16 @@ function dress(cells: number[], rand: () => number): Map<number, Scenery> {
 
 export function makeKingdom(groupSize: number, rand: () => number = Math.random): KingdomGame {
   for (;;) {
-    const cells = shuffle(CELLS, rand);
-    const rocks = cells.slice(0, SCENERY_COUNT);
+    const rocks = shuffle(CELLS, rand).slice(0, SCENERY_COUNT);
     if (!sceneryOk(rocks)) continue;
     const animals = shuffle(Object.keys(ANIMALS) as Animal[], rand).slice(0, KINDS);
-    const groups = animals.map((animal, k) => ({
-      animal, cells: cells.slice(SCENERY_COUNT + k * groupSize, SCENERY_COUNT + (k + 1) * groupSize),
-    }));
-    const kindAt = new Map(groups.flatMap((g) => g.cells.map((i) => [i, g.animal] as const)));
+    const spreads = shuffle(SPREADS, rand);
     const blocked = new Set(rocks);
+    // Nearly every try works; the rare board where a group runs out of squares starts over.
+    const placed = placeGroups(spreads, groupSize, blocked, rand);
+    if (!placed) continue;
+    const groups = animals.map((animal, k) => ({ animal, spread: spreads[k], cells: placed[k] }));
+    const kindAt = new Map(groups.flatMap((g) => g.cells.map((i) => [i, g.animal] as const)));
     // A walk usually turns up within 20 tries. A board that needs far more is dropped for a new one.
     for (let tries = 0; tries < 2000; tries++) {
       const path = walk(blocked, rand);
@@ -158,6 +205,8 @@ export interface KingdomRecord {
   hideMs: number;
   /** Time allowed per question, null for no limit (1.1 on). */
   answerMs?: number | null;
+  /** Whether the first question was about a close or a far group (1.4 on). */
+  askedSpread?: Spread;
   animalsRight: number;
   mealsRight: number;
 }

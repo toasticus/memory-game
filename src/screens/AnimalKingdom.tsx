@@ -10,7 +10,8 @@ import {
 import * as sfx from '../logic/sfx';
 
 /**
- * Animal Kingdom 1.3: the lion's path is drawn as it walks and stays up, and each question's answers have a color.
+ * Animal Kingdom 1.4: two groups appear in loose clusters and one spread out, and no animal is boxed in by others.
+ * 1.3: the lion's path is drawn as it walks and stays up, and each question's answers have a color.
  * 1.2: answers show one at a time, each with its own sound, and the lion question follows by itself.
  * 1.1: a timer bar shows how long a full group stays in view, and each question can have a time limit.
  * 1.0: three groups of animals appear one tile at a time and hide, then a lion walks over the board
@@ -240,6 +241,7 @@ function Round({ options, board, startedAt, onExit, onAgain }: {
     if (hideMs !== null) {
       saveKingdomGame({
         day, startedAt, durationMs: now - startedAt, groupSize, hideMs, answerMs,
+        askedSpread: board.groups.find((g) => g.animal === board.asked)!.spread,
         animalsRight: found.filter((x) => answers.includes(x)).length, mealsRight: given.filter((x) => board.meals.includes(x)).length,
       });
     }

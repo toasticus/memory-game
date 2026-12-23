@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ANIMALS, GROUP_SIZES, MAX_MUSHROOMS, SCENERY_COUNT, SIZE, adjacent, makeKingdom, onEdge, remaining, sceneryOk } from './kingdom';
+import { ANIMALS, CLOSE_STEPS, FAR_STEPS, GROUP_SIZES, MAX_MUSHROOMS, SCENERY_COUNT, SIZE, adjacent, boxedIn, makeKingdom, onEdge, remaining, sceneryOk, steps } from './kingdom';
 import { seeded } from './rng';
 
 const at = (r: number, c: number) => r * SIZE + c;
@@ -16,6 +16,19 @@ describe('scenery', () => {
   });
 });
 
+describe('boxedIn', () => {
+  const kinds = (cells: [number, string][]) => new Map(cells);
+  it('needs other animals on both sides of one line', () => {
+    expect(boxedIn(at(2, 2), kinds([[at(2, 2), 'a'], [at(1, 2), 'b'], [at(3, 2), 'c']]))).toBe(true);
+    expect(boxedIn(at(2, 2), kinds([[at(2, 2), 'a'], [at(2, 1), 'b'], [at(2, 3), 'b']]))).toBe(true);
+    expect(boxedIn(at(2, 2), kinds([[at(2, 2), 'a'], [at(1, 2), 'b'], [at(2, 3), 'b']]))).toBe(false);
+    expect(boxedIn(at(2, 2), kinds([[at(2, 2), 'a'], [at(1, 2), 'a'], [at(3, 2), 'b']]))).toBe(false);
+  });
+  it('does not wrap around the edge', () => {
+    expect(boxedIn(at(2, 0), kinds([[at(2, 0), 'a'], [at(1, 6), 'b'], [at(2, 1), 'b']]))).toBe(false);
+  });
+});
+
 describe('makeKingdom', () => {
   for (const n of GROUP_SIZES) {
     it(`makes fair boards with groups of ${n}`, () => {
@@ -29,6 +42,14 @@ describe('makeKingdom', () => {
         expect(new Set([...rocks, ...animals]).size).toBe(SCENERY_COUNT + 3 * n);
         expect(new Set(g.groups.map((x) => x.animal)).size).toBe(3);
         g.groups.forEach((x) => { expect(ANIMALS[x.animal]).toBeDefined(); expect(x.cells).toHaveLength(n); });
+        // Two close groups, each one linked cluster, and one far group; no animal is boxed in by other kinds.
+        expect(g.groups.map((x) => x.spread).sort()).toEqual(['close', 'close', 'far']);
+        g.groups.forEach((x) => x.cells.forEach((c, j) => {
+          const before = x.cells.slice(0, j).map((b) => steps(b, c));
+          if (j) expect(x.spread === 'close' ? Math.min(...before) <= CLOSE_STEPS : Math.min(...before) >= FAR_STEPS).toBe(true);
+        }));
+        const kindAt = new Map(g.groups.flatMap((x) => x.cells.map((c) => [c, x.animal] as const)));
+        expect(animals.some((c) => boxedIn(c, kindAt))).toBe(false);
         // The lion walks edge to edge, one square at a time, around the scenery and never over the same square twice.
         expect(onEdge(g.path[0]) && onEdge(g.path[g.path.length - 1])).toBe(true);
         expect(new Set(g.path).size).toBe(g.path.length);
