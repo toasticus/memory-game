@@ -548,7 +548,7 @@ function buildFace(c: RegionContent, rng: Rng, p: P, faceId: string): { face: Fa
     'looking straight at the camera, head and shoulders centered, plain light warm-gray backdrop, soft even studio lighting, natural skin texture, sharp focus, 85mm portrait photograph',
   ].filter(Boolean);
   const band = p.age < 20 ? '12-19' : `${Math.floor(p.age / 10) * 10}-${Math.floor(p.age / 10) * 10 + 9}`;
-  const seed = Math.floor(rng.next() * 2 ** 31) + (redo ? 1 : 0);
+  const seed = Math.floor(rng.next() * 2 ** 31) + (redo ? redo.take ?? 1 : 0);
   return {
     face: {
       id: faceId, region: c.region, gender: p.gender, age: p.age,
