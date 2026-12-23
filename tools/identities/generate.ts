@@ -19,6 +19,7 @@ import { egypt } from './content/egypt';
 import { normalize } from '../../src/logic/names';
 import { cohortFor, type Cohort, type Flavor, type Job, type RegionContent } from './types';
 import { checkBank } from './check';
+import { REDO } from './redo';
 
 /** Every region, in the order the app lists them. */
 export const REGIONS: RegionContent[] = [usa, philippines, vietnam, france, egypt];
@@ -534,21 +535,23 @@ function buildFace(c: RegionContent, rng: Rng, p: P, faceId: string): { face: Fa
   if (p.age >= 60) extras.push('natural wrinkles and age lines');
   const expression = rng.weighted([['a slight closed-mouth smile', 45], ['a warm smile', 30], ['a neutral relaxed expression', 25]] as [string, number][]);
   const clothing = rng.pick(Array.isArray(c.clothing) ? c.clothing : c.clothing[p.gender]);
+  const redo = REDO[faceId];
+  if (redo) facialHair = redo.facialHair;
   const parts = [
     `Photorealistic studio headshot of ${/^(8|18$)/.test(String(p.age)) && c.region !== 'usa' && c.region !== 'philippines' ? 'an' : 'a'} ${p.age}-year-old ${e.faceDesc} ${noun} with ${build === 'average' ? 'an' : 'a'} ${build} build`,
-    c.distinctFeatures ? `with distinctive, ordinary looks: ${features(faceId)}` : undefined,
-    hair, `${eyes} eyes`,
+    c.distinctFeatures ? `with distinctive, ordinary looks: ${redo?.features ?? features(faceId)}` : undefined,
+    redo?.hair ?? hair, `${eyes} eyes`,
     facialHair, glasses ? rng.pick(['thin metal-framed glasses', 'dark rectangular glasses', 'round tortoiseshell glasses']) : undefined,
     extras.length ? extras.join(', ') : undefined,
-    `wearing ${clothing}`, expression,
+    `wearing ${redo?.clothing ?? clothing}`, expression,
     'looking straight at the camera, head and shoulders centered, plain light warm-gray backdrop, soft even studio lighting, natural skin texture, sharp focus, 85mm portrait photograph',
   ].filter(Boolean);
   const band = p.age < 20 ? '12-19' : `${Math.floor(p.age / 10) * 10}-${Math.floor(p.age / 10) * 10 + 9}`;
-  const seed = Math.floor(rng.next() * 2 ** 31);
+  const seed = Math.floor(rng.next() * 2 ** 31) + (redo ? 1 : 0);
   return {
     face: {
       id: faceId, region: c.region, gender: p.gender, age: p.age,
-      attrs: { ageBand: band, ethnicity: e.id, hairColor, hairLength, facialHair, glasses, build },
+      attrs: { ageBand: band, ethnicity: e.id, hairColor, hairLength, facialHair, glasses, build, ...redo?.attrs },
       images: [{ id: `${faceId}-headshot`, kind: 'headshot', file: `${c.region}/${faceId}-headshot.webp`, minDifficulty: 0 }],
     },
     spec: { faceId, region: c.region, seed, prompt: parts.join(', '), width: 832, height: 1024 },
