@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CELLS, LINES, MONSTERS, NO_ENERGY, WITH_ENERGY, countSolutions, enter, legalPath, makeJourney, neighbors, newKnight, tryStep, usesEnergy, walk,
+  bare, isDoorway, reachableKeys,
+  CELLS, LINES, NEAR_KEYS, MONSTERS, NO_ENERGY, WITH_ENERGY, countSolutions, enter, legalPath, makeJourney, neighbors, newKnight, tryStep, usesEnergy, walk,
   type Knight, type Tile,
 } from './journey';
 import { seeded } from './rng';
@@ -56,10 +57,10 @@ function bruteForce(tiles: Tile[]): number {
 }
 
 describe.each([['with energy', WITH_ENERGY, 0], ['without energy', NO_ENERGY, null]] as const)('makeJourney %s', (name, recipe, energyLeft) => {
+  const rand = seeded(`journey ${name}`);
+  const boards = Array.from({ length: 60 }, () => makeJourney(recipe, rand));
   it('makes boards with one solution that uses up everything', () => {
-    const rand = seeded(`journey ${name}`);
-    for (let n = 0; n < 60; n++) {
-      const { tiles, solution, monster } = makeJourney(recipe, rand);
+    for (const { tiles, solution, monster } of boards) {
       expect(tiles.filter((t) => t === 'rock')).toHaveLength(recipe.rocks);
       for (const [tile, count] of Object.entries(recipe.counts)) expect(tiles.filter((t) => t === tile)).toHaveLength(count);
       expect(new Set(solution).size).toBe(CELLS - recipe.rocks);
@@ -72,6 +73,50 @@ describe.each([['with energy', WITH_ENERGY, 0], ['without energy', NO_ENERGY, nu
   it('agrees with a plain search of every path', () => {
     const rand = seeded(`brute ${name}`);
     for (let n = 0; n < 8; n++) expect(bruteForce(makeJourney(recipe, rand).tiles)).toBe(1);
+  });
+});
+
+describe('boards without energy', () => {
+  const rand = seeded('doors');
+  const boards = Array.from({ length: 60 }, () => makeJourney(NO_ENERGY, rand));
+  it('start beside the castle', () => {
+    for (const { tiles } of boards) expect(neighbors(tiles.indexOf('start'))).toContain(tiles.indexOf('castle'));
+  });
+  it('put every lock in a doorway', () => {
+    for (const { tiles } of boards) {
+      tiles.forEach((t, i) => { if (t === 'lock') expect(isDoorway(i, (x) => tiles[x] === 'rock')).toBe(true); });
+    }
+  });
+  it('have a lock before each monster', () => {
+    for (const { tiles, solution } of boards) {
+      let locks = 0, monsters = 0;
+      for (const i of solution) {
+        if (tiles[i] === 'lock') locks++;
+        if (tiles[i] === 'monster') expect(++monsters).toBeLessThanOrEqual(locks);
+      }
+    }
+  });
+  it('have keys within reach and are not given away by the rocks', () => {
+    for (const { tiles } of boards) {
+      expect(reachableKeys(tiles)).toBeGreaterThanOrEqual(NEAR_KEYS);
+      expect(countSolutions(bare(tiles))).toBeGreaterThan(1);
+    }
+  });
+});
+
+describe('isDoorway', () => {
+  const at = (row: number, col: number) => row * 8 + col;
+  const door = (i: number, ...rocks: number[]) => isDoorway(i, (x) => rocks.includes(x));
+  it('needs rocks on opposite sides', () => {
+    expect(door(at(3, 3), at(2, 3), at(4, 3))).toBe(true);
+    expect(door(at(3, 3), at(3, 2), at(3, 4))).toBe(true);
+    expect(door(at(3, 3), at(2, 3), at(3, 4))).toBe(false);
+  });
+  it('counts the outer wall as one side, but not in a corner', () => {
+    expect(door(at(0, 3), at(1, 3))).toBe(true);
+    expect(door(at(3, 7), at(3, 6))).toBe(true);
+    expect(door(at(3, 7), at(3, 0))).toBe(false);
+    expect(door(at(0, 0), at(1, 0), at(0, 1))).toBe(false);
   });
 });
 
