@@ -1,6 +1,7 @@
 import type { ActivityId, HiddenRoundStats, RoundResult } from '../model/types';
 import { FACE_LEVELS } from './faces';
 import { FC_LEVELS, fcPoints } from './foodchain';
+import { KINGDOM_LEVELS, answerCount } from './kingdom';
 import { PIPE_LEVELS, pipesPoints } from './pipes';
 
 /** The daily scoreboard: the day's top run of an activity and its latest runs. */
@@ -63,6 +64,10 @@ export function runDetails(r: RoundResult): string {
   } else if (r.pipes) {
     const p = r.pipes;
     parts.push(`${p.placed} of ${p.total} pieces`, PIPE_LEVELS[p.level]?.name.toLowerCase() ?? null);
+  } else if (r.kingdom) {
+    const k = r.kingdom;
+    parts.push(`${k.animalsRight + k.mealsRight} of ${answerCount(k.level)} right`, k.mealsNear ? `${k.mealsNear} close` : null,
+      KINGDOM_LEVELS[k.level].name.toLowerCase());
   } else if (r.answers.length) {
     const right = r.answers.filter((a) => a.correct);
     const lastNames = right.filter((a) => a.lastNameBonus).length;

@@ -36,7 +36,7 @@ export function Stats({ activity, onNav }: { activity?: ActivityId; onNav: (p: P
 
 function Daily({ activity }: { activity?: ActivityId }) {
   const { rounds, day } = useApp();
-  const activities = ACTIVITIES.filter((a) => a.ready && !a.unscored);
+  const activities = ACTIVITIES.filter((a) => a.ready);
   // Unless told which, open on whatever was played last today.
   const [id, setId] = useState<ActivityId>(() => activity ?? rounds.filter((r) => r.day === day && activities.some((a) => a.id === r.activity))
     .reduce<RoundResult | null>((l, r) => (!l || r.startedAt > l.startedAt ? r : l), null)?.activity ?? activities[0].id);
