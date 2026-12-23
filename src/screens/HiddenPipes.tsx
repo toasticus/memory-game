@@ -3,19 +3,18 @@ import { ACTIVITIES, useApp } from '../store/app';
 import { ActivityHeader } from './Activity';
 import { Result } from './Result';
 import { Diamond, Miss, nextFrame, play, reduced, wait } from './FoodChain';
-import { DEFAULT_HIDE_MS, HIDE_CHOICES } from '../logic/foodchain';
 import {
   KINDS, MAX_MISTAKES, MISTAKE_COST, PIPE_LEVELS, SIDES,
-  beside, check, deal, isOpen, kindOf, piecesFor, pipesPoints, sizeOf, startBoard, turn,
+  beside, check, deal, hidesNow, isOpen, kindOf, piecesFor, pipesPoints, sizeOf, startBoard, turn,
   type Board, type Shape, type Side,
 } from '../logic/pipes';
 import type { PipesRoundStats } from '../model/types';
 import * as sfx from '../logic/sfx';
 
 /**
- * Hidden Pipes 1.3: lay each piece so it joins the pipes already on the board, before its timer runs out. Pieces
- * hide after they land. A piece that doesn't fit falls off the screen, and three mistakes end the round. The
- * intro screen picks the level and hide delay, and whether mistakes are explained.
+ * Hidden Pipes 1.4: lay each piece so it joins the pipes already on the board, before its timer runs out. Pieces
+ * hide once a few more have been laid (fewer at harder levels). A piece that doesn't fit falls off the screen, and
+ * three mistakes end the round. The intro screen picks the level, whether mistakes are explained, and practice.
  */
 
 const info = ACTIVITIES.find((a) => a.id === 'hidden-pipes')!;
@@ -26,15 +25,16 @@ const OPTIONS_KEY = 'hiddenPipes.options';
  */
 const OFFER_TURNING: boolean = false;
 
-interface Options { level: number; hideMs: number | null; rotate: boolean; explain: boolean }
-const DEFAULTS: Options = { level: 0, hideMs: DEFAULT_HIDE_MS, rotate: false, explain: true };
+/** With practice on nothing hides, so the round is unscored and isn't saved. */
+interface Options { level: number; practice: boolean; rotate: boolean; explain: boolean }
+const DEFAULTS: Options = { level: 0, practice: false, rotate: false, explain: true };
 
 function savedOptions(): Options {
   try {
     const o = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? '{}') } as Options;
     return {
       level: PIPE_LEVELS[o.level] ? o.level : DEFAULTS.level,
-      hideMs: HIDE_CHOICES.includes(o.hideMs) ? o.hideMs : DEFAULTS.hideMs,
+      practice: o.practice === true,
       rotate: OFFER_TURNING && o.rotate === true,
       explain: o.explain !== false,
     };
@@ -81,7 +81,7 @@ function Intro({ onStart, onExit }: { onStart: (o: Options) => void; onExit: () 
             <li>Every touching side must match: pipe to pipe, blank to blank.</li>
             <li>Pipes may run into the outer wall.</li>
           </ul>
-          <p>{o.hideMs === null ? '' : 'Pieces hide after they land. '}Three mistakes end the round.</p>
+          <p>{o.practice ? 'Pieces stay visible.' : hideRule(lvl.visible)} Three mistakes end the round.</p>
         </div>
         <div class="fc-setting">
           <span class="sc muted fc-small">level</span>
@@ -90,28 +90,21 @@ function Intro({ onStart, onExit }: { onStart: (o: Options) => void; onExit: () 
               <button key={l.name} type="button" aria-pressed={o.level === k} onClick={() => set({ level: k })}>{l.name}</button>
             ))}
           </div>
-          <span class="fc-note">{lvl.size}×{lvl.size}{lvl.starts > 1 ? ', two starts' : ''} · {lvl.pieceS} s per piece · points ×{lvl.mult}</span>
-        </div>
-        <div class="fc-setting">
-          <span class="sc muted fc-small">hide pieces after</span>
-          <div class="fc-choices" role="group" aria-label="Hide pieces after">
-            {HIDE_CHOICES.map((ms) => (
-              <button key={String(ms)} type="button" aria-pressed={o.hideMs === ms} onClick={() => set({ hideMs: ms })}>
-                {ms === null ? 'Never' : `${ms / 1000} s`}
-              </button>
-            ))}
-          </div>
-          {o.hideMs === null && <span class="fc-note">Practice: pieces stay visible, no points</span>}
+          <span class="fc-note">{lvl.size}×{lvl.size}{lvl.starts > 1 ? ', two starts' : ''} · {lvl.pieceS} s per piece · {o.practice ? 'no points' : `points ×${lvl.mult}`}</span>
         </div>
         <div class="hp-checks">
           {OFFER_TURNING && <CheckRow label="Let me turn pieces" on={o.rotate} onChange={(rotate) => set({ rotate })} />}
           <CheckRow label="Show why after a mistake" on={o.explain} onChange={(explain) => set({ explain })} />
+          <CheckRow label="Practice: never hide pieces, no points" on={o.practice} onChange={(practice) => set({ practice })} />
         </div>
         <button type="button" class="btn-ink btn-wide fc-start" onClick={() => onStart(o)}>Start</button>
       </div>
     </div>
   );
 }
+
+const hideRule = (visible: number) => (visible === 1
+  ? 'Each piece hides as soon as the next one is laid.' : `Each piece hides once ${visible} more are laid.`);
 
 function CheckRow({ label, on, onChange }: { label: string; on: boolean; onChange: (on: boolean) => void }) {
   return (
@@ -138,11 +131,9 @@ function Round({ options, start, first, startedAt, onExit, onAgain }: {
   options: Options; start: Board; first: Shape; startedAt: number; onExit: () => void; onAgain: () => void;
 }) {
   const app = useApp();
-  const { hideMs, rotate, explain } = options;
+  const { practice, rotate, explain } = options;
   const lvl = PIPE_LEVELS[options.level];
   const size = lvl.size, pieces = piecesFor(lvl);
-  /** Nothing hides, so the round is unscored and isn't saved. */
-  const practice = hideMs === null;
   /** The squares that start with a T. */
   const startCells = start.flatMap((s, i) => (s ? [i] : []));
   const [board, setBoard] = useState<Board>(start);
@@ -163,6 +154,8 @@ function Round({ options, start, first, startedAt, onExit, onAgain }: {
   const boardRef = useRef<HTMLDivElement>(null);
   const nowRef = useRef<HTMLDivElement>(null);
   const lastSpot = useRef(startCells[0]);
+  /** Squares in the order they were filled, for hiding the older ones. Mistakes don't count. */
+  const laid = useRef<number[][]>([startCells]);
   const timers = useRef<number[]>([]);
   const alive = useRef(true);
   const later = (ms: number, fn: () => void) => { timers.current.push(window.setTimeout(fn, ms)); };
@@ -203,7 +196,7 @@ function Round({ options, start, first, startedAt, onExit, onAgain }: {
     setRevealFrom(lastSpot.current);
     later(REVEAL_MS + 1200, () => {
       const stats: PipesRoundStats = {
-        level: options.level, placed: placedOn(finalBoard), total: pieces, end, mistakes: finalMistakes, hideMs, rotate,
+        level: options.level, placed: placedOn(finalBoard), total: pieces, end, mistakes: finalMistakes, visible: practice ? null : lvl.visible, rotate,
       };
       const points = pipesPoints(stats);
       const endedAt = Date.now();
@@ -293,17 +286,19 @@ function Round({ options, start, first, startedAt, onExit, onAgain }: {
     setBoard(nextBoard);
     setPiece(null);
     lastSpot.current = i;
-    // The new piece hides after the chosen delay. The starting Ts stay in view until the first piece hides.
-    if (hideMs !== null && !filled) {
-      const cells = placed === 0 ? [i, ...startCells] : [i];
-      later(hideMs, () => { setHidden((h) => new Set([...h, ...cells])); bump(cells); });
-    }
+    laid.current.push([i]);
     await nextFrame();
     await play(boardRef.current?.querySelector(`[data-cell="${i}"] .hp-face`) ?? null, [
       { transform: 'scale(1.35)', opacity: 0.4 }, { transform: 'scale(1)', opacity: 1 },
     ], { duration: 130, easing: 'ease-in' });
     if (!alive.current) return;
     sfx.clink(kindOf(piece));
+    // As the new piece lands, the oldest one still in view hides.
+    if (!practice && !filled) {
+      const cells = hidesNow(laid.current, lvl.visible);
+      setHidden((h) => new Set([...h, ...cells]));
+      bump(cells);
+    }
     await play(boardRef.current?.querySelector(`[data-cell="${i}"] .hp-face`) ?? null, [
       { transform: 'scale(1)' }, { transform: 'scale(.93)' }, { transform: 'scale(1)' },
     ], { duration: 160, easing: 'ease-out' });
@@ -376,7 +371,7 @@ function Round({ options, start, first, startedAt, onExit, onAgain }: {
             ? <span class={phase.end === 'cleared' ? 'right' : 'wrong'}>{phase.end === 'cleared' ? 'Every piece laid' : 'Three mistakes'}</span>
             : fb
               ? <><span class="wrong">{fb.text}</span><span class="newfact">{fb.sub}</span></>
-              : <span class="newfact">{placed === 0 ? 'Tap a square to place the piece' : hideMs === null ? 'Pieces stay visible this round' : 'Remember where the open pipes are'}</span>}
+              : <span class="newfact">{placed === 0 ? 'Tap a square to place the piece' : practice ? 'Pieces stay visible this round' : 'Remember where the open pipes are'}</span>}
         </div>
       </div>
     </div>

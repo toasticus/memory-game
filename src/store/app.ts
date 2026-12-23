@@ -34,7 +34,7 @@ export const ACTIVITIES: ActivityInfo[] = [
   { id: 'name-face', title: 'Name to Face', ready: true, people: true, version: '1.2' },
   { id: 'hidden-sums', title: 'Hidden Numbers', ready: true, people: false, version: '2.1' },
   { id: 'food-chain', title: 'Food Chain', ready: true, people: false, version: '2.8' },
-  { id: 'hidden-pipes', title: 'Hidden Pipes', ready: true, people: false, version: '1.3' },
+  { id: 'hidden-pipes', title: 'Hidden Pipes', ready: true, people: false, version: '1.4' },
   { id: 'animal-kingdom', title: 'Animal Kingdom', ready: true, people: false, version: '1.6' },
 ];
 

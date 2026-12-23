@@ -153,17 +153,28 @@ export interface PipesLevel {
   size: number;
   /** Ts on the board at the start. */
   starts: 1 | 2;
+  /** How many of the latest pieces stay visible: a piece hides once this many more have been laid. */
+  visible: number;
   mult: number;
 }
 /** The multipliers match Food Chain's: a perfect Hard round is a Mental Juggernaut, a perfect Very Hard one a Cosmic Genius. */
 export const PIPE_LEVELS: PipesLevel[] = [
-  { name: 'Easy', pieceS: 20, size: 5, starts: 1, mult: 1 },
-  { name: 'Medium', pieceS: 12, size: 5, starts: 1, mult: 1.25 },
-  { name: 'Hard', pieceS: 8, size: 6, starts: 1, mult: 1.5 },
-  { name: 'Very Hard', pieceS: 8, size: 6, starts: 2, mult: 1.8 },
+  { name: 'Easy', pieceS: 20, size: 5, starts: 1, visible: 4, mult: 1 },
+  { name: 'Medium', pieceS: 12, size: 5, starts: 1, visible: 3, mult: 1.25 },
+  { name: 'Hard', pieceS: 8, size: 6, starts: 1, visible: 2, mult: 1.5 },
+  { name: 'Very Hard', pieceS: 8, size: 6, starts: 2, visible: 1, mult: 1.8 },
 ];
 /** Pieces the player lays: every square but the ones that start with a T. */
 export const piecesFor = (l: PipesLevel) => l.size * l.size - l.starts;
+
+/**
+ * The squares that hide when a piece lands. `laid` lists squares in the order they were filled, the newest last;
+ * the starting Ts are its first entry, together, as if laid just before the first piece.
+ */
+export const hidesNow = (laid: number[][], visible: number): number[] => laid[laid.length - 1 - visible] ?? [];
+
+/** Whether the pieces stayed visible all round, which makes it practice. */
+export const neverHid = (s: PipesRoundStats) => s.hideMs === null || s.visible === null;
 
 /** What a round ended by the third mistake could reach at most: just under this, since at least one square is still empty. */
 export const FAILED_MAX = 50;
@@ -174,7 +185,7 @@ export const FAILED_MAX = 50;
  * and earns nothing.
  */
 export function pipesPoints(s: PipesRoundStats): number {
-  if (s.hideMs === null) return 0;
+  if (neverHid(s)) return 0;
   const base = s.end === 'cleared' ? 100 - MISTAKE_COST * s.mistakes : (FAILED_MAX * s.placed) / s.total;
   return Math.round(base * PIPE_LEVELS[s.level].mult);
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { KINDS, PIPE_LEVELS, canFinish, check, deal, kindOf, piecesFor, pipesPoints, placements, startBoard, turn, type Board } from './pipes';
+import { KINDS, PIPE_LEVELS, canFinish, check, deal, hidesNow, kindOf, piecesFor, pipesPoints, placements, startBoard, turn, type Board } from './pipes';
 import { FC_LEVELS, fcPoints } from './foodchain';
 import { labelFor } from './scoring';
 import { seeded } from './rng';
@@ -96,8 +96,31 @@ describe('finishing the board', () => {
   }
 });
 
+describe('hiding', () => {
+  /** The pieces still visible after each of the first six pieces is laid; S is the starting Ts. */
+  const visibleAfter = (visible: number) => {
+    const laid = [[0]], hidden = new Set<number>();
+    return [1, 2, 3, 4, 5, 6].map((n) => {
+      laid.push([n]);
+      hidesNow(laid, visible).forEach((i) => hidden.add(i));
+      return laid.flat().filter((i) => !hidden.has(i)).map((i) => i || 'S').join('');
+    });
+  };
+  it('keeps the latest 4, 3, 2 or 1 pieces visible, by level', () => {
+    expect(PIPE_LEVELS.map((l) => visibleAfter(l.visible))).toEqual([
+      ['S1', 'S12', 'S123', '1234', '2345', '3456'],
+      ['S1', 'S12', '123', '234', '345', '456'],
+      ['S1', '12', '23', '34', '45', '56'],
+      ['1', '2', '3', '4', '5', '6'],
+    ]);
+  });
+  it('hides two starting Ts together', () => {
+    expect(hidesNow([[7, 28], [8]], 1)).toEqual([7, 28]);
+  });
+});
+
 describe('points', () => {
-  const s = { placed: 24, total: 24, end: 'cleared' as const, mistakes: 0, level: 0, hideMs: 2000, rotate: false };
+  const s = { placed: 24, total: 24, end: 'cleared' as const, mistakes: 0, level: 0, visible: 4, rotate: false };
   it('takes 25 per mistake off a filled board, times the level', () => {
     expect(pipesPoints(s)).toBe(100);
     expect(pipesPoints({ ...s, mistakes: 1 })).toBe(75);
@@ -110,7 +133,8 @@ describe('points', () => {
     expect(labelFor(pipesPoints({ ...s, level: 3, mistakes: 1 }))).toBe('Mental Juggernaut');
   });
   it('gives nothing when pieces never hide', () => {
-    expect(pipesPoints({ ...s, hideMs: null })).toBe(0);
+    expect(pipesPoints({ ...s, visible: null })).toBe(0);
+    expect(pipesPoints({ ...s, visible: undefined, hideMs: null })).toBe(0);
     expect(fcPoints({ level: 3, placed: 24, total: 24, end: 'cleared', mistakes: 0, hideMs: null })).toBe(0);
   });
   it('scores a round ended by mistakes by the share laid, always under half', () => {
