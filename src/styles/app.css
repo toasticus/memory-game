@@ -628,7 +628,7 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 @media (prefers-reduced-motion: reduce) { .ak-lion { transition: none; } .ak-tile.pop, .ak-tile.turned { animation: none; } }
 
 /* Hero's Journey */
-.heros-journey { --hj-hole: #EBA55C; --hj-lock: #F3D65B; --hj-monster: #D98C86; --hj-trail: #2F6B4F; --hj-open: #1F8A57; --hj-green: #CFE3D6; --hj-refused: #B4532A; }
+.heros-journey { --hj-lock: #F3D65B; --hj-monster: #D98C86; --hj-trail: #2F6B4F; --hj-open: #1F8A57; --hj-green: #CFE3D6; --hj-refused: #B4532A; }
 .heros-journey .fc-body { gap: 14px; }
 .heros-journey .fc-intro { gap: 13px; }
 .heros-journey .fc-rules p { margin: 5px 0; }
@@ -651,16 +651,14 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .hj-slot.has { border: 1.5px solid var(--ink); }
 .hj-slot:not(.has) .hj-pic { opacity: .17; filter: grayscale(1); }
 .hj-pic { display: flex; filter: drop-shadow(0 0 .5px #24160C) drop-shadow(0 0 .5px #24160C) drop-shadow(0 0 .4px #24160C); }
-.hj-shovel { display: block; width: 1.15em; height: 1.15em; }
 .hj-board {
-  position: relative; width: 100%; aspect-ratio: 1; display: grid; grid-template: repeat(7, minmax(0, 1fr)) / repeat(7, minmax(0, 1fr));
+  position: relative; width: 100%; aspect-ratio: 1; display: grid; grid-template: repeat(8, minmax(0, 1fr)) / repeat(8, minmax(0, 1fr));
   border: 1px solid var(--gold); outline: 1px solid rgba(var(--gold-rgb), .45); outline-offset: 3px; background: var(--card);
 }
 .hj-cell { position: relative; box-shadow: inset 0 0 0 .5px var(--rule-light); }
 .hj-cell > button { position: absolute; inset: 0; z-index: 5; border: none; background: transparent; padding: 0; touch-action: manipulation; }
-.hj-tile { position: absolute; inset: 5%; display: flex; align-items: center; justify-content: center; font-size: clamp(20px, 6.9vw, 31px); line-height: 1; border: 1px solid var(--gold); background: var(--card); }
+.hj-tile { position: absolute; inset: 5%; display: flex; align-items: center; justify-content: center; font-size: clamp(18px, 6.2vw, 28px); line-height: 1; border: 1px solid var(--gold); background: var(--card); }
 .hj-tile b { position: absolute; right: 2px; bottom: 0; font: 600 12.5px/1.1 var(--body); font-variant-numeric: lining-nums; }
-.hj-tile.is-hole { background: var(--hj-hole); }
 .hj-tile.is-lock { background: var(--hj-lock); }
 .hj-tile.is-monster { background: var(--hj-monster); }
 .hj-tile.is-castle { border: 2.5px solid var(--ink); }
@@ -675,7 +673,7 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .hj-trail { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; }
 .hj-trail circle { fill: var(--hj-trail); }
 .hj-trail polyline { fill: none; stroke: var(--hj-trail); stroke-width: 9; stroke-linejoin: round; stroke-linecap: round; }
-.hj-knight { position: absolute; z-index: 4; width: calc(100% / 7); height: calc(100% / 7); pointer-events: none; background: var(--hj-green); border: 2px solid var(--hj-trail); box-shadow: 0 3px 8px rgba(27, 35, 51, .35); transition: left .14s ease-out, top .14s ease-out; }
+.hj-knight { position: absolute; z-index: 4; width: calc(100% / 8); height: calc(100% / 8); pointer-events: none; background: var(--hj-green); border: 2px solid var(--hj-trail); box-shadow: 0 3px 8px rgba(27, 35, 51, .35); transition: left .14s ease-out, top .14s ease-out; }
 .hj-knight svg, .hj-portrait svg { display: block; width: 100%; height: 100%; }
 .hj-talk { display: flex; align-items: center; gap: 16px; min-height: 66px; }
 .hj-portrait { width: 62px; height: 62px; flex: none; border: 1px solid var(--gold); background: var(--hj-green); }

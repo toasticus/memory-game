@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { KnightFigure, Shovel } from '../components/Knight';
+import { KnightFigure } from '../components/Knight';
 import {
   FOOD, ITEMS, LINES, MAX_ENERGY, MONSTERS, SIZE,
   makeJourney, neighbors, saveJourney, saveJourneyRun, savedJourney, tryStep, walk,
@@ -11,7 +11,8 @@ import { ACTIVITIES, useApp } from '../store/app';
 import { ActivityHeader } from './Activity';
 
 /**
- * Hero's Journey 1.0: lead the knight through every tile once and finish at his castle. Each board has one solution.
+ * Hero's Journey 1.1: 8 × 8 boards with more room, ham bones as the only food, and no holes or shovels.
+ * 1.0: lead the knight through every tile once and finish at his castle. Each board has one solution.
  * There is nothing to memorize and any step can be taken back. An unfinished board is kept for later. Unscored for now.
  */
 
@@ -34,15 +35,14 @@ export function HerosJourney({ onExit }: { onExit: () => void }) {
 }
 
 const EMOJI: Partial<Record<Tile, string>> = {
-  croissant: '🥐', ham: '🍖', hole: '🕳️', key: '🗝️', lock: '🔒', sword: '🗡️', shield: '🛡️', castle: '🏰',
+  ham: '🍖', key: '🗝️', lock: '🔒', sword: '🗡️', shield: '🛡️', castle: '🏰',
 };
 const NAMES: Record<Tile, string> = {
-  plain: 'empty', rock: 'rock', start: 'start', castle: 'castle', croissant: 'croissant', ham: 'ham bone', shovel: 'shovel',
-  hole: 'hole', key: 'key', lock: 'lock', sword: 'sword', shield: 'shield', monster: 'monster',
+  plain: 'empty', rock: 'rock', start: 'start', castle: 'castle', ham: 'ham bone', key: 'key', lock: 'lock', sword: 'sword', shield: 'shield', monster: 'monster',
 };
 
 function Picture({ tile, monster }: { tile: Tile; monster: string }) {
-  return <span class="hj-pic">{tile === 'shovel' ? <Shovel /> : tile === 'monster' ? monster : EMOJI[tile]}</span>;
+  return <span class="hj-pic">{tile === 'monster' ? monster : EMOJI[tile]}</span>;
 }
 
 function TileFace({ tile, monster }: { tile: Tile; monster: string }) {
@@ -51,7 +51,7 @@ function TileFace({ tile, monster }: { tile: Tile; monster: string }) {
   return (
     <span class={`hj-tile is-${tile}`}>
       <Picture tile={tile} monster={monster} />
-      {(tile === 'croissant' || tile === 'ham') && <b>+{FOOD[tile]}</b>}
+      {tile === 'ham' && <b>+{FOOD}</b>}
     </span>
   );
 }
@@ -71,8 +71,7 @@ function Intro({ onStart, onExit }: { onStart: () => void; onExit: () => void })
           <h2>How to play</h2>
           <p>Lead the knight through every tile once, and finish at his castle. Each step costs 1 energy.</p>
           <div class="hj-legend">
-            {row(['croissant', 'ham'], `Food gives ${FOOD.croissant} or ${FOOD.ham} energy, but only if it fits. The most he can hold is ${MAX_ENERGY}.`)}
-            {row(['shovel', 'hole'], 'A shovel gets him across one hole.')}
+            {row(['ham'], `A ham bone gives ${FOOD} energy, but only if it fits. The most he can hold is ${MAX_ENERGY}.`)}
             {row(['key', 'lock'], 'A key opens one lock.')}
             {row(['sword', 'shield', 'monster'], 'A sword and a shield defeat one monster.')}
           </div>
@@ -87,7 +86,7 @@ function Intro({ onStart, onExit }: { onStart: () => void; onExit: () => void })
 
 /** The sound of stepping onto a tile. */
 function stepSound(tile: Tile) {
-  if (tile === 'croissant' || tile === 'ham') sfx.crunch();
+  if (tile === 'ham') sfx.crunch();
   else if (tile === 'monster') sfx.growl();
   else if (tile === 'lock') sfx.clink('corner');
   else if (tile !== 'plain') sfx.pop();
