@@ -21,7 +21,9 @@ export type Tile = 'plain' | 'rock' | 'start' | 'castle' | 'ham' | 'hole' | 'loc
  */
 export interface Recipe { rocks: number; counts: Partial<Record<Tile, number>> }
 export const WITH_ENERGY: Recipe = { rocks: 9, counts: { ham: 8, key: 3, lock: 3, sword: 4, shield: 4, monster: 4 } };
-export const NO_ENERGY: Recipe = { rocks: 12, counts: { shovel: 2, hole: 2, key: 3, lock: 3, sword: 4, shield: 4, monster: 4 } };
+export const NO_ENERGY: Recipe = { rocks: 12, counts: { shovel: 2, hole: 2, key: 3, lock: 3, sword: 3, shield: 3, monster: 3 } };
+/** Without energy, he can walk to at least this many keys from the start without crossing an obstacle. */
+export const NEAR_KEYS = 2;
 
 /** Boards with food are the ones where he needs energy. */
 export const usesEnergy = (tiles: Tile[]) => tiles.includes('ham');
@@ -129,26 +131,26 @@ function connected(left: Uint8Array, count: number, from: number): boolean {
   return n === count;
 }
 
+/** False when some tile can no longer be passed through on the way to the castle. `at` is where he stands. */
+function hopeful(left: Uint8Array, at: number, count: number, castle: number): boolean {
+  if (!connected(left, count, at)) return false;
+  let forced = 0;
+  for (let i = 0; i < CELLS; i++) {
+    if (!left[i] || i === castle) continue;
+    let ways = 0, beside = false;
+    for (const j of NEIGHBORS[i]) { if (left[j]) ways++; else if (j === at) { ways++; beside = true; } }
+    // Every tile but the castle needs a way in and a way out, and he can only leave in one direction.
+    if (ways < 2 || (ways === 2 && beside && ++forced > 1)) return false;
+  }
+  return true;
+}
+
 /** Counts the ways home, stopping at `limit`. */
 export function countSolutions(tiles: Tile[], limit = 2): number {
   const start = tiles.indexOf('start'), castle = tiles.indexOf('castle');
   const left = new Uint8Array(CELLS);
   tiles.forEach((t, i) => { left[i] = t === 'rock' || i === start ? 0 : 1; });
   let found = 0;
-
-  /** False when some tile can no longer be passed through. `at` is where he stands. */
-  const hopeful = (at: number, count: number) => {
-    if (!connected(left, count, at)) return false;
-    let forced = 0;
-    for (let i = 0; i < CELLS; i++) {
-      if (!left[i] || i === castle) continue;
-      let ways = 0, beside = false;
-      for (const j of NEIGHBORS[i]) { if (left[j]) ways++; else if (j === at) { ways++; beside = true; } }
-      // Every tile but the castle needs a way in and a way out, and he can only leave in one direction.
-      if (ways < 2 || (ways === 2 && beside && ++forced > 1)) return false;
-    }
-    return true;
-  };
 
   const go = (at: number, count: number, k: Knight) => {
     if (!count) { found++; return; }
@@ -157,7 +159,7 @@ export function countSolutions(tiles: Tile[], limit = 2): number {
       const next = enter(k, tiles[j]);
       if (typeof next === 'string') continue;
       left[j] = 0;
-      if (count === 1 || hopeful(j, count - 1)) go(j, count - 1, next);
+      if (count === 1 || hopeful(left, j, count - 1, castle)) go(j, count - 1, next);
       left[j] = 1;
       if (found >= limit) return;
     }
@@ -210,15 +212,19 @@ function randomPath(rocks: Set<number>, rand: () => number): number[] | null {
   return go(start) ? path : null;
 }
 
-/** Lays food, items and obstacles along a path so that the path works, or null if it hits a dead end. */
-function furnish(path: number[], counts: Recipe['counts'], rand: () => number): Tile[] | null {
+/**
+ * Lays food, items and obstacles along a path so that the path works, or null if it hits a dead end.
+ * With `doors`, the locks go exactly there, and each monster has a lock of its own earlier on the path.
+ */
+function furnish(path: number[], counts: Recipe['counts'], rand: () => number, doors?: Set<number>): Tile[] | null {
   const tiles = Array<Tile>(CELLS).fill('rock');
   const between = path.slice(1, -1);
   const stock = new Map(Object.entries(counts) as [Tile, number][]);
   stock.set('plain', between.length - [...stock.values()].reduce((s, n) => s + n, 0));
-  let k = newKnight(!!counts.ham);
+  let k = newKnight(!!counts.ham), locks = 0, monsters = 0;
   for (const i of between) {
     const fits = [...stock].flatMap(([tile, n]) => {
+      if (doors && ((tile === 'lock') !== doors.has(i) || (tile === 'monster' && monsters >= locks))) return [];
       const next = n > 0 ? enter(k, tile) : 'full';
       return typeof next === 'string' || (next.energy !== null && next.energy < 1) ? [] : [{ tile, n, next }];
     });
@@ -228,14 +234,122 @@ function furnish(path: number[], counts: Recipe['counts'], rand: () => number): 
     tiles[i] = f.tile;
     stock.set(f.tile, f.n - 1);
     k = f.next;
+    if (f.tile === 'lock') locks++;
+    if (f.tile === 'monster') monsters++;
   }
   tiles[path[0]] = 'start';
   tiles[path[path.length - 1]] = 'castle';
   return tiles;
 }
 
+/** Keys he can walk to from the start without crossing a hole, a lock or a monster. */
+export function reachableKeys(tiles: Tile[]): number {
+  const start = tiles.indexOf('start'), seen = new Set([start]), stack = [start];
+  let keys = 0;
+  while (stack.length) {
+    for (const j of NEIGHBORS[stack.pop()!]) {
+      if (seen.has(j) || ['rock', 'hole', 'lock', 'monster', 'castle'].includes(tiles[j])) continue;
+      seen.add(j);
+      if (tiles[j] === 'key') keys++;
+      stack.push(j);
+    }
+  }
+  return keys;
+}
+
+/** Whether a tile is a doorway: rocks on two opposite sides, where the outer wall can stand in for one of them. Never a corner. */
+export function isDoorway(i: number, isRock: (i: number) => boolean): boolean {
+  const row = Math.floor(i / SIZE), col = i % SIZE, last = SIZE - 1;
+  const rowEdge = row === 0 || row === last, colEdge = col === 0 || col === last;
+  if (rowEdge && colEdge) return false;
+  const upDown = (row === 0 || isRock(i - SIZE)) && (row === last || isRock(i + SIZE));
+  const leftRight = (col === 0 || isRock(i - 1)) && (col === last || isRock(i + 1));
+  return upDown || leftRight;
+}
+
+function shuffleInPlace(xs: number[], rand: () => number) {
+  for (let i = xs.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1)), x = xs[i];
+    xs[i] = xs[j];
+    xs[j] = x;
+  }
+}
+
+/** 0 or 1, like the colors of a checkerboard. Every step changes it. */
+const COLOR = Array.from({ length: CELLS }, (_, i) => (Math.floor(i / SIZE) + i) % 2);
+
+interface Layout { rocks: Uint8Array; doors: Set<number> }
+
+/**
+ * Random rocks with a doorway for each lock, or null if they don't fit or clearly rule out a round trip:
+ * that needs as many open tiles of one color as of the other, and no dead ends. Most tries end here, so this has to be quick.
+ */
+function rocksWithDoors(count: number, locks: number, order: number[], rand: () => number): Layout | null {
+  const rocks = new Uint8Array(CELLS), doors = new Set<number>();
+  const quota = [count / 2, count / 2];
+  const isRock = (i: number) => rocks[i] === 1;
+  const place = (i: number) => { if (!rocks[i]) { rocks[i] = 1; quota[COLOR[i]]--; } };
+  shuffleInPlace(order, rand);
+  for (const i of order) {
+    if (doors.size === locks) break;
+    if (rocks[i]) continue;
+    const row = Math.floor(i / SIZE), col = i % SIZE, sides: number[] = [];
+    if (rand() < 0.5) {
+      if (row > 0) sides.push(i - SIZE);
+      if (row < SIZE - 1) sides.push(i + SIZE);
+    } else {
+      if (col > 0) sides.push(i - 1);
+      if (col < SIZE - 1) sides.push(i + 1);
+    }
+    if (sides.some((x) => doors.has(x)) || !isDoorway(i, (x) => isRock(x) || sides.includes(x))) continue;
+    sides.forEach(place);
+    doors.add(i);
+  }
+  if (doors.size < locks || quota[0] < 0 || quota[1] < 0) return null;
+  for (const i of order) if (!rocks[i] && quota[COLOR[i]] > 0 && !doors.has(i)) place(i);
+  for (let i = 0; i < CELLS; i++) {
+    if (rocks[i]) continue;
+    let ways = 0;
+    for (const n of NEIGHBORS[i]) if (!rocks[n]) ways++;
+    if (ways < 2) return null;
+  }
+  return { rocks, doors };
+}
+
+/** A random round trip through every open tile, or null if none turns up quickly. */
+function randomLoop(rocks: Uint8Array, rand: () => number): number[] | null {
+  const open = Array.from({ length: CELLS }, (_, i) => i).filter((i) => !rocks[i]);
+  const ways = (i: number) => NEIGHBORS[i].filter((n) => !rocks[n]);
+  const start = open[Math.floor(rand() * open.length)], ends = ways(start), end = ends[Math.floor(rand() * ends.length)];
+  const left = new Uint8Array(CELLS), path = [start];
+  open.forEach((i) => { left[i] = 1; });
+  left[start] = 0;
+  let budget = 150;
+  const go = (at: number): boolean => {
+    const count = open.length - path.length;
+    if (!count) return true;
+    if (--budget < 0) return false;
+    for (const j of shuffle(NEIGHBORS[at].filter((n) => left[n] && (n !== end || count === 1)), rand)) {
+      left[j] = 0;
+      path.push(j);
+      if ((count === 1 || hopeful(left, j, count - 1, end)) && go(j)) return true;
+      path.pop();
+      left[j] = 1;
+      if (budget < 0) return false;
+    }
+    return false;
+  };
+  return go(start) ? path : null;
+}
+
+const randomMonster = (rand: () => number) => MONSTERS[Math.floor(rand() * MONSTERS.length)];
+
 /** A new board with exactly one solution. */
-export function makeJourney({ rocks, counts }: Recipe = WITH_ENERGY, rand: () => number = Math.random): Journey {
+export function makeJourney(recipe: Recipe = WITH_ENERGY, rand: () => number = Math.random): Journey {
+  return recipe.counts.ham ? makeWithEnergy(recipe, rand) : makeWithoutEnergy(recipe, rand);
+}
+
+function makeWithEnergy({ rocks, counts }: Recipe, rand: () => number): Journey {
   const all = Array.from({ length: CELLS }, (_, i) => i);
   for (;;) {
     const solution = randomPath(new Set(shuffle(all, rand).slice(0, rocks)), rand);
@@ -243,10 +357,36 @@ export function makeJourney({ rocks, counts }: Recipe = WITH_ENERGY, rand: () =>
     // Finding a path takes the longest, so each one gets a few tries with different items.
     for (let n = 0; n < 5; n++) {
       const tiles = furnish(solution, counts, rand);
-      if (tiles && countSolutions(tiles) === 1) return { tiles, solution, monster: MONSTERS[Math.floor(rand() * MONSTERS.length)] };
+      if (tiles && countSolutions(tiles) === 1) return { tiles, solution, monster: randomMonster(rand) };
     }
   }
 }
+
+/**
+ * Without energy he starts beside the castle, locks stand in doorways, every monster has a lock of its own before it,
+ * and some keys are easy to get to. The rocks alone never give the answer away.
+ */
+function makeWithoutEnergy({ rocks, counts }: Recipe, rand: () => number): Journey {
+  const order = Array.from({ length: CELLS }, (_, i) => i);
+  for (;;) {
+    const layout = rocksWithDoors(rocks, counts.lock!, order, rand);
+    const loop = layout && randomLoop(layout.rocks, rand);
+    if (!loop) continue;
+    // Finding a round trip takes the longest, so each one gets a few tries: any tile on it can be the start, either way round.
+    for (let n = 0; n < 12; n++) {
+      const from = Math.floor(rand() * loop.length);
+      const solution = [...loop.slice(from), ...loop.slice(0, from)];
+      if (rand() < 0.5) solution.reverse();
+      if (layout.doors.has(solution[0]) || layout.doors.has(solution[solution.length - 1])) continue;
+      const tiles = furnish(solution, counts, rand, layout.doors);
+      if (!tiles || reachableKeys(tiles) < NEAR_KEYS || countSolutions(tiles) !== 1) continue;
+      if (countSolutions(bare(tiles)) > 1) return { tiles, solution, monster: randomMonster(rand) };
+    }
+  }
+}
+
+/** The board with nothing on it but rocks, the start and the castle. */
+export const bare = (tiles: Tile[]): Tile[] => tiles.map((t) => (t === 'rock' || t === 'start' || t === 'castle' ? t : 'plain'));
 
 /** The board being played, kept on the device so he can leave and come back. */
 export interface SavedJourney { journey: Journey; path: number[]; elapsedMs: number }

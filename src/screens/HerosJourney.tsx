@@ -2,17 +2,20 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { KnightFigure, Shovel } from '../components/Knight';
 import {
-  FOOD, ITEMS, LINES, MAX_ENERGY, MONSTERS, NO_ENERGY, SIZE, WITH_ENERGY,
-  makeJourney, neighbors, saveJourney, saveJourneyRun, savedJourney, tryStep, usesEnergy, walk,
+  FOOD, ITEMS, LINES, MAX_ENERGY, MONSTERS, SIZE,
+  neighbors, saveJourney, saveJourneyRun, savedJourney, tryStep, usesEnergy, walk,
   type Item, type Journey, type Knight, type SavedJourney, type Tile,
 } from '../logic/journey';
+import { prepareJourney, takeJourney } from '../logic/nextJourney';
 import * as sfx from '../logic/sfx';
 import { ACTIVITIES, useApp } from '../store/app';
 import { ActivityHeader } from './Activity';
 import { CheckRow } from './HiddenPipes';
 
 /**
- * Hero's Journey 1.2: an option to play without energy, with holes to cross and more rocks instead.
+ * Hero's Journey 1.3: without energy, he starts beside his castle, locks stand in doorways, each monster has a lock before it
+ * and two keys are easy to reach, with one monster fewer.
+ * 1.2: an option to play without energy, with holes to cross and more rocks instead.
  * 1.1: 8 × 8 boards with more room, ham bones as the only food, and no holes or shovels.
  * 1.0: lead the knight through every tile once and finish at his castle. Each board has one solution.
  * There is nothing to memorize and any step can be taken back. An unfinished board is kept for later. Unscored for now.
@@ -27,13 +30,21 @@ export function HerosJourney({ onExit }: { onExit: () => void }) {
     setGame({ id: Date.now(), ...saved });
     window.scrollTo(0, 0);
   };
-  const start = (energy: boolean) => {
-    const journey = makeJourney(energy ? WITH_ENERGY : NO_ENERGY);
+  const [making, setMaking] = useState(false);
+  const start = async (energy: boolean) => {
+    if (making) return;
+    sfx.unlockAudio(); // has to happen during the tap, before any wait
+    setMaking(true);
+    const journey = await takeJourney(energy);
+    setMaking(false);
     open({ journey, path: [journey.solution[0]], elapsedMs: 0 });
   };
-  if (!game) return <Intro onExit={onExit} onStart={start} onContinue={open} />;
-  return <Round key={game.id} saved={game} onExit={onExit} onAgain={() => start(usesEnergy(game.journey.tiles))} />;
+  if (!game) return <Intro onExit={onExit} making={making} onStart={start} onContinue={open} />;
+  return <Round key={game.id} saved={game} making={making} onExit={onExit} onAgain={() => start(usesEnergy(game.journey.tiles))} />;
 }
+
+/** Shown on the button in the rare case that the next board isn't ready yet. */
+const MAKING = 'Drawing the map…';
 
 const OPTIONS_KEY = 'herosJourney.options';
 function savedEnergy(): boolean {
@@ -65,11 +76,13 @@ function TileFace({ tile, monster }: { tile: Tile; monster: string }) {
   );
 }
 
-function Intro({ onStart, onContinue, onExit }: {
+function Intro({ making, onStart, onContinue, onExit }: {
+  making: boolean;
   onStart: (energy: boolean) => void; onContinue: (saved: SavedJourney) => void; onExit: () => void;
 }) {
   const [energy, setEnergy] = useState(savedEnergy);
   const [unfinished] = useState(savedJourney);
+  useEffect(() => { if (!energy) prepareJourney(); }, [energy]);
   const row = (tiles: Tile[], text: string) => (
     <>
       <span class="hj-row">{tiles.map((t) => <TileFace key={t} tile={t} monster={MONSTERS[0]} />)}</span>
@@ -96,9 +109,9 @@ function Intro({ onStart, onContinue, onExit }: {
         {unfinished ? (
           <div class="result-actions fc-start">
             <button type="button" class="btn-ink btn-wide" onClick={() => onContinue(unfinished)}>Continue journey</button>
-            <button type="button" class="btn-line" onClick={() => onStart(energy)}>New board</button>
+            <button type="button" class="btn-line" disabled={making} onClick={() => onStart(energy)}>{making ? MAKING : 'New board'}</button>
           </div>
-        ) : <button type="button" class="btn-ink btn-wide fc-start" onClick={() => onStart(energy)}>Start</button>}
+        ) : <button type="button" class="btn-ink btn-wide fc-start" disabled={making} onClick={() => onStart(energy)}>{making ? MAKING : 'Start'}</button>}
       </div>
     </div>
   );
@@ -114,11 +127,12 @@ function stepSound(tile: Tile) {
 
 type Phase = 'play' | 'home' | 'shown';
 
-function Round({ saved, onExit, onAgain }: { saved: SavedJourney; onExit: () => void; onAgain: () => void }) {
+function Round({ saved, making, onExit, onAgain }: { saved: SavedJourney; making: boolean; onExit: () => void; onAgain: () => void }) {
   const { day, openDailyStats } = useApp();
   const { journey } = saved;
   const { tiles, solution } = journey;
   const [path, setPath] = useState(saved.path);
+  useEffect(() => { if (!usesEnergy(tiles)) prepareJourney(); }, []);
   const [phase, setPhase] = useState<Phase>('play');
   /** What he says about the tile just tapped. */
   const [said, setSaid] = useState<{ at: number; text: string } | null>(null);
@@ -199,7 +213,7 @@ function Round({ saved, onExit, onAgain }: { saved: SavedJourney; onExit: () => 
           <div class="result-actions">
             <button type="button" class="btn-ink btn-wide" onClick={onExit}>Back to menu</button>
             <div class="result-pair">
-              <button type="button" class="btn-line" onClick={onAgain}>Play again</button>
+              <button type="button" class="btn-line" disabled={making} onClick={onAgain}>{making ? MAKING : 'Play again'}</button>
               <button type="button" class="btn-line" onClick={() => openDailyStats('heros-journey')}>Daily stats</button>
             </div>
           </div>
