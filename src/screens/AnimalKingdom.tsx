@@ -10,7 +10,8 @@ import {
 import * as sfx from '../logic/sfx';
 
 /**
- * Animal Kingdom 1.1: a timer bar shows how long a full group stays in view, and each question can have a time limit.
+ * Animal Kingdom 1.2: answers show one at a time, each with its own sound, and the lion question follows by itself.
+ * 1.1: a timer bar shows how long a full group stays in view, and each question can have a time limit.
  * 1.0: three groups of animals appear one tile at a time and hide, then a lion walks over the board
  * and eats one of each. First find what is left of one kind, then the squares where the lion ate. Unscored for now.
  */
@@ -41,6 +42,8 @@ const START_MS = 900, TILE_MS = 900, GROUP_GAP_MS = 900;
 const STEP_MS = 330, CHEW_MS = 700;
 /** Lets the last pick show before the answers. */
 const LAST_PICK_MS = 450;
+/** Answers: time per answer shown, the pause before the lion question, and before the end screen. */
+const REVEAL_MS = 900, NEXT_QUESTION_MS = 2000, END_MS = 1500;
 
 const newGame = (options: Options) => ({ options, board: makeKingdom(options.groupSize), startedAt: Date.now() });
 
@@ -108,7 +111,8 @@ function Intro({ onStart, onExit }: { onStart: (o: Options) => void; onExit: () 
   );
 }
 
-type Phase = 'groups' | 'lion' | 'find' | 'found' | 'meals' | 'end';
+/** Each question ('find', 'meals') is followed by its answers appearing one at a time ('found', 'fed'). */
+type Phase = 'groups' | 'lion' | 'find' | 'found' | 'meals' | 'fed' | 'end';
 
 function Round({ options, board, startedAt, onExit, onAgain }: {
   options: Options; board: KingdomGame; startedAt: number; onExit: () => void; onAgain: () => void;
@@ -125,6 +129,8 @@ function Round({ options, board, startedAt, onExit, onAgain }: {
   const [lion, setLion] = useState<{ row: number; col: number; visible: boolean } | null>(null);
   const [picks, setPicks] = useState<number[]>([]);
   const [found, setFound] = useState<number[]>([]);
+  /** Squares whose answer is up, for the question being answered. */
+  const [revealed, setRevealed] = useState<Set<number>>(new Set());
   /** A full group is in view and its time is running. */
   const [waiting, setWaiting] = useState(false);
   const [endedAt, setEndedAt] = useState<number>();
@@ -207,25 +213,59 @@ function Round({ options, board, startedAt, onExit, onAgain }: {
   /** Ends the current question with these picks. After a timeout there may be too few; the missing ones are mistakes. */
   const judge = (given: number[]) => {
     const key = phase === 'find' ? answers : board.meals;
-    (key.every((x) => given.includes(x)) ? sfx.cleared : sfx.mistake)();
     if (phase === 'find') {
       setFound(given);
       setPhase('found');
+      void reveal(given, key).then((done) => {
+        if (!done) return;
+        void wait(NEXT_QUESTION_MS).then(() => {
+          if (!alive.current) return;
+          setPicks([]);
+          setRevealed(new Set());
+          setPhase('meals');
+        });
+      });
       return;
     }
     const now = Date.now();
     setEndedAt(now);
-    setPhase('end');
+    setPhase('fed');
     if (hideMs !== null) {
       saveKingdomGame({
         day, startedAt, durationMs: now - startedAt, groupSize, hideMs, answerMs,
         animalsRight: found.filter((x) => answers.includes(x)).length, mealsRight: given.filter((x) => board.meals.includes(x)).length,
       });
     }
+    void reveal(given, key).then((done) => {
+      if (done) void wait(END_MS).then(() => { if (alive.current) setPhase('end'); });
+    });
   };
 
-  const foundRight = found.filter((i) => answers.includes(i)).length;
-  const mealsRight = phase === 'end' ? picks.filter((i) => board.meals.includes(i)).length : 0;
+  /**
+   * Shows the answers one at a time, each with its own sound: first the picks in the order they were made, then the
+   * missed ones. A miss sounds only if no pick was made for it, since a wrong pick has already sounded for its own.
+   * Resolves to false if the player left.
+   */
+  const reveal = async (given: number[], key: number[]) => {
+    const missed = key.filter((i) => !given.includes(i));
+    const unmade = key.length - given.length;
+    const steps: { cells: number[]; sound: (() => void) | null }[] = [
+      ...given.map((i) => ({ cells: [i], sound: key.includes(i) ? sfx.cleared : sfx.mistake })),
+      ...missed.slice(0, unmade).map((i) => ({ cells: [i], sound: sfx.mistake })),
+    ];
+    if (missed.length > unmade) steps.push({ cells: missed.slice(unmade), sound: null });
+    for (const [n, { cells, sound }] of steps.entries()) {
+      if (n) await wait(REVEAL_MS);
+      if (!alive.current) return false;
+      sound?.();
+      setRevealed((r) => new Set([...r, ...cells]));
+    }
+    return true;
+  };
+
+  const foundRight = found.filter((i) => answers.includes(i) && (phase !== 'found' || revealed.has(i))).length;
+  const allShown = [...answers, ...found].every((i) => revealed.has(i));
+  const mealsRight = picks.filter((i) => board.meals.includes(i) && (phase === 'end' || revealed.has(i))).length;
 
   /** What stands on a square now. */
   const tileAt = (i: number) => {
@@ -237,7 +277,7 @@ function Round({ options, board, startedAt, onExit, onAgain }: {
     const face = (a: Animal, cls = '') => <span key={`face${cls}`} class={`ak-tile ${cls}`} style={color(a)}><Emoji e={ANIMALS[a].emoji} /></span>;
     const badge = (right: boolean) => <span class="ak-badge">{right ? <Tick /> : <Miss used />}</span>;
 
-    if (phase === 'end') {
+    if (phase === 'end' || (phase === 'fed' && revealed.has(i))) {
       const meal = board.meals.includes(i);
       if (meal) {
         return {
@@ -253,12 +293,12 @@ function Round({ options, board, startedAt, onExit, onAgain }: {
     }
     const name = ANIMALS[animal].one;
     // The first question's answers stay up: the wrong picks as what they really were, and the ones missed.
-    if (phase === 'found' || phase === 'meals') {
+    if ((phase === 'found' && revealed.has(i)) || phase === 'meals' || phase === 'fed') {
       const wasPicked = found.includes(i), right = answers.includes(i);
       if (wasPicked || right) {
         return {
           label: `${where}: ${name}${phase === 'found' ? (wasPicked ? (right ? ', right' : ', wrong pick') : ', missed') : ''}`,
-          tile: phase === 'meals' ? face(animal)
+          tile: phase !== 'found' ? face(animal)
             : <>{face(animal, `turned ${right ? (wasPicked ? 'right' : 'missed') : ''}`)}{wasPicked && badge(right)}</>,
         };
       }
@@ -325,28 +365,25 @@ function Round({ options, board, startedAt, onExit, onAgain }: {
   const wrong = found.filter((i) => !answers.includes(i)).map((i) => animalAt.get(i)!);
   return (
     <div class="screen activity animal-kingdom">
-      <ActivityHeader title={info.title} onExit={onExit} startedAt={startedAt} />
+      <ActivityHeader title={info.title} onExit={onExit} startedAt={startedAt} stopped={endedAt} />
       <div class="fc-body">
         {phase === 'groups' && (placed
           ? <Ask animal={current} title={capital(ANIMALS[current].many)} note={`Group ${group + 1} of ${KINDS}`} dots={[placed, groupSize]} />
           : <Ask title="Watch closely" note={`${KINDS} groups of ${groupSize} animals`} />)}
         {phase === 'lion' && <Ask animal="lion" title="The lion is hunting" note="Watch where it stops to eat" />}
         {phase === 'find' && <Ask animal={board.asked} title={`Find the ${asked.many}`} note={`${need} are left on the board`} dots={[picks.length, need]} />}
-        {phase === 'found' && <Ask animal={board.asked} title={`${foundRight} of ${answers.length} ${asked.many}`} note={foundNote(wrong, answers.length - found.length)} />}
+        {phase === 'found' && <Ask animal={board.asked} title={`${foundRight} of ${answers.length} ${asked.many}`} note={allShown ? foundNote(wrong, answers.length - found.length) : '\u00a0'} />}
         {phase === 'meals' && <Ask animal="lion" title="Where did it eat?" note={`Tap ${KINDS} empty squares`} dots={[picks.length, KINDS]} />}
+        {phase === 'fed' && <Ask animal="lion" title={`${mealsRight} of ${KINDS} meals`} note={'\u00a0'} />}
         {/* The bar's place is always kept, so the board doesn't jump when it comes and goes. */}
         <div class="ak-timer">
           {waiting && hideMs !== null && <Countdown key={`group${group}`} ms={hideMs} label="until they hide" />}
           {asking && !full && answerMs !== null && <Countdown key={phase} ms={answerMs} label="to answer" onEnd={() => judge(picks)} />}
         </div>
         {cells}
-        {phase === 'found'
-          ? <div class="ak-actions"><button type="button" class="btn-ink btn-wide" onClick={() => { setPicks([]); setPhase('meals'); }}>Next: the lion's meals</button></div>
-          : (
-            <div class="feedback compact fc-fb">
-              <span class="newfact">{phase === 'groups' ? 'Remember where each animal is' : asking ? `Tap a ${phase === 'find' ? 'tile' : 'square'} again to unselect it` : ''}</span>
-            </div>
-          )}
+        <div class="feedback compact fc-fb">
+          <span class="newfact">{phase === 'groups' ? 'Remember where each animal is' : asking ? `Tap a ${phase === 'find' ? 'tile' : 'square'} again to unselect it` : ''}</span>
+        </div>
       </div>
     </div>
   );
