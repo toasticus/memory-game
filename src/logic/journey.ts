@@ -19,7 +19,7 @@ export type Foe = 'zombie' | 'ghost' | 'vampire';
 export const FOES: Foe[] = ['zombie', 'ghost', 'vampire'];
 export const isFoe = (tile: Tile): tile is Foe => (FOES as Tile[]).includes(tile);
 
-/** What each of them takes on boards with garlic, where he fights them in any order and keeps his weapons. */
+/** What each of them takes on boards where he keeps his weapons. There he fights them in any order. */
 export const WEAPONS: Record<Foe, Item[]> = { zombie: ['sword'], ghost: ['sword', 'shield'], vampire: ['sword', 'shield', 'garlic'] };
 
 /** What goes on a board, with and without energy. Without it there is no food, and holes and more rocks narrow his choices instead. */
@@ -33,8 +33,8 @@ export const NO_ENERGY: Recipe = {
 
 /** Boards with food are the ones where he needs energy. */
 export const usesEnergy = (tiles: Tile[]) => tiles.includes('ham');
-/** Boards with garlic are the ones where he keeps his weapons and picks his own fights. Boards from 1.4 have none. */
-export const keepsWeapons = (tiles: Tile[]) => tiles.includes('garlic');
+/** With one sword, or none on a map from the editor, he keeps his weapons and picks his own fights. Boards from before 1.5 have several. */
+export const keepsWeapons = (tiles: Tile[]) => !usesEnergy(tiles) && tiles.filter((t) => t === 'sword').length < 2;
 /** With energy, one kind per board. */
 export const MONSTERS = ['👹', '🐲', '👻', '🧟', '🧛', '🧌'];
 
@@ -118,7 +118,7 @@ export function enter(k: Knight, tile: Tile): Knight | Refusal {
   }
 }
 
-const openCount = (tiles: Tile[]) => tiles.filter((t) => t !== 'rock').length;
+export const openCount = (tiles: Tile[]) => tiles.filter((t) => t !== 'rock').length;
 
 /** The knight after walking a path, which must be a legal one. */
 export function walk(tiles: Tile[], path: number[]): Knight {

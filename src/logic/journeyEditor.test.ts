@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest';
+import { countSolutions, type Tile } from './journey';
+import { PALETTE, blankMap, isSingle, line, mapText, paint } from './journeyEditor';
+import { checkMap, makeMap } from './journeyMaps';
+import { seeded } from './rng';
+
+describe('paint', () => {
+  it('moves what there can only be one of', () => {
+    for (const tile of PALETTE.filter(isSingle)) {
+      const once = paint(blankMap(), 3, tile), twice = paint(once, 20, tile);
+      expect(twice.filter((t) => t === tile)).toHaveLength(1);
+      expect(twice[20]).toBe(tile);
+      expect(twice[3]).toBe('plain');
+    }
+  });
+  it('keeps every copy of the others', () => {
+    const map = paint(paint(blankMap(), 3, 'key'), 20, 'key');
+    expect(map.filter((t) => t === 'key')).toHaveLength(2);
+  });
+  it('leaves the map it was given alone', () => {
+    const map = blankMap();
+    paint(map, 3, 'rock');
+    expect(map).toEqual(blankMap());
+  });
+});
+
+describe('line', () => {
+  it('fills the gaps of a quick drag', () => {
+    expect(line(0, 3)).toEqual([0, 1, 2, 3]);
+    expect(line(24, 0)).toEqual([24, 16, 8, 0]);
+    expect(line(0, 18)).toEqual([0, 9, 18]);
+    expect(line(5, 5)).toEqual([5, 5]);
+  });
+});
+
+describe('checkMap', () => {
+  it('agrees with the plain solver on changed boards', () => {
+    const rand = seeded('editor');
+    const seen = new Set<number>();
+    for (let n = 0; n < 40; n++) {
+      let tiles: Tile[] = makeMap(rand).tiles;
+      if (n % 4 === 1) tiles = paint(tiles, tiles.indexOf('lock'), 'plain');
+      if (n % 4 === 2) tiles = paint(tiles, tiles.indexOf('garlic'), 'plain'); // without garlic he still keeps his weapons
+      if (n % 4 === 3) tiles = tiles.map((t) => (['zombie', 'ghost', 'vampire', 'lock', 'hole'].includes(t) ? 'plain' : t));
+      // Keys left over can block him, so drop some of those too.
+      if (n % 8 > 3) tiles = tiles.map((t) => (t === 'key' || t === 'shovel' ? 'plain' : t));
+      const { ways, sure } = checkMap(tiles);
+      expect(sure).toBe(true);
+      expect(ways.length).toBe(countSolutions(tiles, 2));
+      seen.add(ways.length);
+    }
+    expect([...seen].sort()).toEqual([0, 1, 2]);
+  });
+  it('gives up on a map that is too open', () => {
+    const open = blankMap();
+    // Both ends on the same color of a checkerboard: no way home, but far too much to try.
+    const none = paint(open, 0, 'start');
+    expect(checkMap(open).ways).toHaveLength(2);
+    expect(checkMap(paint(none, 2, 'castle'), 10_000)).toEqual({ ways: [], sure: false });
+  });
+});
+
+describe('mapText', () => {
+  it('writes eight lines', () => {
+    expect(mapText(paint(blankMap(), 0, 'garlic')).split('\n')).toEqual(['g.......', ...Array(6).fill('........'), '...CS...']);
+  });
+});

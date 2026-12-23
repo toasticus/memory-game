@@ -647,7 +647,7 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .hj-pips i.on { background: var(--gold); }
 .hj-pips i.low { background: var(--hj-refused); border-color: var(--hj-refused); }
 .hj-slots { flex: 1; min-width: 0; display: flex; gap: clamp(4px, 2.2vw, 9px); }
-.hj-slot { flex: 1; min-width: 0; height: 45px; display: flex; align-items: center; justify-content: center; font-size: 25px; line-height: 1; border: 1px dashed var(--future); }
+.hj-slot { flex: 1; min-width: 0; height: 45px; display: flex; align-items: center; justify-content: center; font-size: clamp(20px, 6.4vw, 25px); line-height: 1; border: 1px dashed var(--future); }
 .hj-slot.has { border: 1.5px solid var(--ink); }
 .hj-slot:not(.has) .hj-pic { opacity: .17; filter: grayscale(1); }
 .hj-pic { display: flex; filter: drop-shadow(0 0 .5px #24160C) drop-shadow(0 0 .5px #24160C) drop-shadow(0 0 .4px #24160C); }
@@ -691,6 +691,20 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .hj-target { padding: 11px 15px; display: flex; align-items: center; gap: 14px; height: 90px; box-sizing: border-box; }
 .hj-foe { width: 58px; height: 58px; flex: none; display: flex; align-items: center; justify-content: center; font-size: 38px; line-height: 1; border: 1px solid var(--gold); background: var(--hj-monster); }
 .hj-foe.is-home { border: 2.5px solid var(--ink); background: var(--card); }
+.hj-edit { touch-action: none; user-select: none; }
+.hj-edit .hj-cell > button { touch-action: none; cursor: crosshair; }
+.hj-verdict.good { color: var(--hj-trail); }
+.hj-palette { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.hj-palette > button { height: 42px; min-width: 0; padding: 0; display: flex; align-items: center; justify-content: center; font-size: 24px; line-height: 1; border: 1px solid var(--gold); background: var(--card); }
+.hj-palette > button[aria-checked='true'] { outline: 3px solid var(--ink); outline-offset: 0; }
+.hj-palette > button svg { height: 34px; width: auto; }
+.hj-palette > button .hj-shovel { height: 1.15em; }
+.hj-palette > .is-rock { background: #968B7D; }
+.hj-palette > .is-hole { background: var(--hj-hole); }
+.hj-palette > .is-lock { background: var(--hj-lock); }
+.hj-palette > .is-monster { background: var(--hj-monster); }
+.hj-palette > .is-start { background: var(--hj-green); }
+.hj-tools .btn-line { padding: 0 6px; }
 .hj-hunt { padding: 9px 11px; display: flex; gap: 9px; height: 90px; box-sizing: border-box; }
 .hj-hunt > span { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--gold); }
 .hj-hunt > .done { border-color: var(--hj-trail); background: var(--hj-green); }

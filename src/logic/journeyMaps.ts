@@ -116,8 +116,8 @@ function hopeful(lo: number, hi: number, at: number, castle: number): boolean {
   }
 }
 
-/** Ways home from the start, at most `limit` of them. Null if that takes more than `effort` positions, unless `partial`. */
-function waysHome(tiles: Codes, start: number, castle: number, limit: number, effort: number, partial = false): number[][] | null {
+/** Ways home from the start, at most `limit` of them. `sure` is false when it gave up after `effort` positions, so there may be more. */
+function waysHome(tiles: Codes, start: number, castle: number, limit: number, effort: number): { ways: number[][]; sure: boolean } {
   const found: number[][] = [], way = [start];
   let lo = 0, hi = 0, positions = 0;
   tiles.forEach((code, i) => { if (code !== ROCK && i !== start) { lo |= lowBit(i); hi |= highBit(i); } });
@@ -140,9 +140,12 @@ function waysHome(tiles: Codes, start: number, castle: number, limit: number, ef
     }
   };
   go(lo, hi, start, 0);
-  return positions > effort && !partial ? null : found;
+  return { ways: found, sure: positions <= effort };
 }
-const oneWayHome = (tiles: Codes, path: number[]) => waysHome(tiles, path[0], path[path.length - 1], 2, 60_000)?.length === 1;
+function oneWayHome(tiles: Codes, path: number[]): boolean {
+  const { ways, sure } = waysHome(tiles, path[0], path[path.length - 1], 2, 60_000);
+  return sure && ways.length === 1;
+}
 
 /** Positions a player trying every way on from a step of the path would meet, stopping once there are more than `most`. */
 function positionsFrom(tiles: Codes, path: number[], from: number, most: number): number {
@@ -402,11 +405,18 @@ export function makeMap(rand: Rand = Math.random): Journey {
       }
       if (!tiles) continue;
       // The rocks alone must never give the answer away.
-      const others = waysHome(empty, path[0], path[path.length - 1], 60, 4000, true)!;
+      const others = waysHome(empty, path[0], path[path.length - 1], 60, 4000).ways;
       if (others.length < 2) continue;
       const best = improve(tiles, path, foes, bad, others, rand);
       if (dullness(best, path)) continue;
       return { tiles: Array.from(best, (code) => TILES[code]), solution: path, monster: MONSTERS[0] };
     }
   }
+}
+
+/** What a map from the editor comes to: up to two ways home. Not `sure` when it is too open to try everything. */
+export interface MapCheck { ways: number[][]; sure: boolean }
+export function checkMap(tiles: Tile[], effort = 400_000): MapCheck {
+  const { ways, sure } = waysHome(Int8Array.from(tiles, (t) => TILES.indexOf(t)), tiles.indexOf('start'), tiles.indexOf('castle'), 2, effort);
+  return { ways, sure: sure || ways.length > 1 };
 }
