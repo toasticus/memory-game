@@ -525,7 +525,8 @@ function buildFace(c: RegionContent, rng: Rng, p: P, faceId: string): { face: Fa
   if (!female && p.age >= 18) facialHair = rng.weighted([['', 58], ['light stubble', 15], ['a full beard', 12], ['a mustache', 9], ['a goatee', 6]] as [string, number][]) || undefined;
   if (facialHair && /gray|white|silver|salt/.test(hairColor)) facialHair = `a graying ${facialHair.replace(/^an? /, '')}`;
   const glasses = rng.chance(0.12 + Math.max(0, p.age - 20) * 0.006);
-  const build = rng.weighted([['slim', 30], ['average', 45], c.heavyBuild] as [string, number][]);
+  const drawnBuild = rng.weighted([['slim', 30], ['average', 45], c.heavyBuild] as [string, number][]);
+  const build = REDO[faceId]?.build ?? drawnBuild;
   const eyes = e.eyeColors ? rng.weighted(e.eyeColors) : 'brown';
   const extras: string[] = [];
   if (rng.chance(0.08)) extras.push('dimples');
