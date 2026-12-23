@@ -1,0 +1,68 @@
+import { FOOD, SIZE, isFoe, type Journey, type Tile } from '../logic/journey';
+import { KnightFigure, Shovel } from './Knight';
+
+const EMOJI: Partial<Record<Tile, string>> = {
+  zombie: '🧟', ghost: '👻', vampire: '🧛', ham: '🍖', hole: '🕳️', key: '🗝️', lock: '🔒', sword: '🗡️', shield: '🛡️', garlic: '🧄', castle: '🏰',
+};
+export const NAMES: Record<Tile, string> = {
+  plain: 'empty', rock: 'rock', start: 'start', castle: 'castle', ham: 'ham bone', shovel: 'shovel', hole: 'hole', key: 'key', lock: 'lock', sword: 'sword', shield: 'shield', garlic: 'garlic', monster: 'monster', zombie: 'zombie', ghost: 'ghost', vampire: 'vampire',
+};
+
+export function Picture({ tile, monster }: { tile: Tile; monster?: string }) {
+  return <span class="hj-pic">{tile === 'shovel' ? <Shovel /> : tile === 'monster' ? monster : EMOJI[tile]}</span>;
+}
+
+export function TileFace({ tile, monster }: { tile: Tile; monster?: string }) {
+  if (tile === 'plain' || tile === 'start') return null;
+  if (tile === 'rock') return <span class="hj-tile is-rock" />;
+  return (
+    <span class={`hj-tile is-${isFoe(tile) ? 'monster' : tile}`}>
+      <Picture tile={tile} monster={monster} />
+      {tile === 'ham' && <b>+{FOOD}</b>}
+    </span>
+  );
+}
+
+const x = (i: number) => (i % SIZE) * 100 + 50;
+const y = (i: number) => Math.floor(i / SIZE) * 100 + 50;
+
+/** The board with his path so far. He stands at the end of it. */
+export function Board({ journey, path, next, refused, cheer, onTap }: {
+  journey: Pick<Journey, 'tiles' | 'monster'>; path: number[]; next?: Set<number>; refused?: number; cheer?: { id: number; at: number; text: string } | null; onTap?: (i: number) => void;
+}) {
+  const { tiles, monster } = journey;
+  const been = new Set(path), at: number | undefined = path[path.length - 1];
+  return (
+    <div class="hj-board">
+      {tiles.map((tile, i) => {
+        const open = next?.has(i);
+        const label = `Row ${Math.floor(i / SIZE) + 1}, column ${(i % SIZE) + 1}: ${i === at ? 'the knight' : NAMES[tile]}${
+          i !== at && been.has(i) ? ', visited, tap to go back here' : open ? ', can enter' : ''}`;
+        return (
+          <div key={i} class={`hj-cell${been.has(i) ? ' been' : ''}${open ? ' open' : ''}${i === refused ? ' refused' : ''}`}>
+            <TileFace tile={tile} monster={monster} />
+            {onTap && <button type="button" data-cell={i} aria-label={label} onClick={() => onTap(i)} />}
+          </div>
+        );
+      })}
+      <svg class="hj-trail" viewBox={`0 0 ${SIZE * 100} ${SIZE * 100}`} aria-hidden="true">
+        {at !== undefined && <circle cx={x(path[0])} cy={y(path[0])} r="13" />}
+        <polyline points={path.map((i) => `${x(i)},${y(i)}`).join(' ')} />
+      </svg>
+      {at !== undefined && (
+        <div class="hj-knight" style={{ left: `${((at % SIZE) * 100) / SIZE}%`, top: `${(Math.floor(at / SIZE) * 100) / SIZE}%` }}>
+          <KnightFigure />
+        </div>
+      )}
+      {cheer && <Cheer key={cheer.id} at={cheer.at} text={cheer.text} />}
+    </div>
+  );
+}
+
+/** Rises from his tile and fades. Near an edge it moves inward so that the words stay on the board. */
+function Cheer({ at, text }: { at: number; text: string }) {
+  const half = text.length > 10 ? 45 : 22;
+  const across = Math.min(100 - half, Math.max(half, ((at % SIZE) + 0.5) * 100 / SIZE));
+  const down = Math.max(24, (Math.floor(at / SIZE) * 100) / SIZE);
+  return <span class="hj-cheer" style={{ left: `${across}%`, top: `${down}%` }}>{text}</span>;
+}

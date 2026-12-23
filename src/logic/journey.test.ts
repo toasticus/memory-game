@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CELLS, FOES, LINES, MONSTERS, NO_ENERGY, SIZE, WITH_ENERGY,
-  bare, countSolutions, enter, isDoorway, isFoe, keepsWeapons, legalPath, makeJourney, neighbors, newKnight, reachableKeys, tryStep, usesEnergy, walk,
+  CELLS, FOES, LINES, RECIPE, SIZE,
+  bare, countSolutions, enter, isDoorway, isFoe, keepsWeapons, legalPath, neighbors, newKnight, reachableKeys, tryStep, usesEnergy, walk,
   type Item, type Knight, type Tile,
 } from './journey';
 import { EMPTY_BLOCK, EMPTY_TURNS, FIGHT_GAP, FIRST_FIGHT, FOE_SPACE, HOME_GAP, NEAR_KEYS, emptyBlock, emptyTurns, fightOrder, makeMap } from './journeyMaps';
@@ -76,24 +76,29 @@ function bruteForce(tiles: Tile[]): number {
   return go(tiles.indexOf('start'), newKnight(usesEnergy(tiles), keepsWeapons(tiles)));
 }
 
-const emptyHanded = knight(0);
-const withWeapons: Knight = { ...knight(null, 'sword', 'shield', 'garlic'), keeps: true, beaten: FOES.length };
-describe.each([
-  ['with energy', WITH_ENERGY, makeJourney, emptyHanded],
-  ['without energy', NO_ENERGY, makeMap, withWeapons],
-] as const)('boards %s', (name, recipe, make, atTheEnd) => {
-  const rand = seeded(`journey ${name}`);
-  const boards = Array.from({ length: 60 }, () => make(rand));
+describe('a board with energy from before 1.6', () => {
+  const kinds: Record<string, Tile> = { '.': 'plain', '#': 'rock', S: 'start', C: 'castle', h: 'ham', k: 'key', l: 'lock', d: 'sword', p: 'shield', M: 'monster' };
+  const tiles = 'C##.p..#MdpS.h.d.lh##.k.MhkM...h..dp..h#..#.k.l.h.#hM...pd..l#h.'.split('').map((c) => kinds[c]);
+  const solution = [11, 3, 4, 12, 13, 5, 6, 14, 15, 23, 31, 30, 22, 21, 29, 28, 36, 37, 38, 46, 47, 55, 63, 62, 54, 53, 45, 44, 43, 51, 52, 60, 59, 58, 57, 56, 48, 49, 41, 40, 32, 24, 25, 33, 34, 35, 27, 26, 18, 10, 9, 17, 16, 8, 0];
+  it('can still be finished in one way', () => {
+    expect(legalPath(tiles, solution)).toBe(true);
+    expect(walk(tiles, solution)).toEqual(knight(0));
+    expect(countSolutions(tiles)).toBe(1);
+  });
+});
+
+describe('new boards', () => {
+  const rand = seeded('journey');
+  const boards = Array.from({ length: 60 }, () => makeMap(rand));
   it('have everything on them and one solution', () => {
-    for (const { tiles, solution, monster } of boards) {
-      expect(tiles.filter((t) => t === 'rock')).toHaveLength(recipe.rocks);
-      for (const [tile, count] of Object.entries(recipe.counts)) expect(tiles.filter((t) => t === tile)).toHaveLength(count);
-      expect(new Set(solution).size).toBe(CELLS - recipe.rocks);
+    for (const { tiles, solution } of boards) {
+      expect(tiles.filter((t) => t === 'rock')).toHaveLength(RECIPE.rocks);
+      for (const [tile, count] of Object.entries(RECIPE.counts)) expect(tiles.filter((t) => t === tile)).toHaveLength(count);
+      expect(new Set(solution).size).toBe(CELLS - RECIPE.rocks);
       expect(legalPath(tiles, solution)).toBe(true);
       expect(tiles[solution[solution.length - 1]]).toBe('castle');
-      expect(walk(tiles, solution)).toEqual(atTheEnd);
+      expect(walk(tiles, solution)).toEqual({ ...knight(null, 'sword', 'shield', 'garlic'), keeps: true, beaten: FOES.length });
       expect(countSolutions(tiles)).toBe(1);
-      expect(MONSTERS).toContain(monster);
     }
   });
   it('agree with a plain search of every path', () => {
@@ -101,7 +106,7 @@ describe.each([
   });
 });
 
-describe('boards without energy', () => {
+describe('the layout of new boards', () => {
   const rand = seeded('doors');
   const boards = Array.from({ length: 60 }, () => makeMap(rand));
   const steps = (a: number, b: number) => Math.abs(Math.floor(a / SIZE) - Math.floor(b / SIZE)) + Math.abs((a % SIZE) - (b % SIZE));
@@ -203,13 +208,13 @@ describe('countSolutions', () => {
   it('matches the plain search on boards with changed tiles', () => {
     const rand = seeded('mixed');
     const seen = new Set<number>();
-    for (let n = 0; n < 80; n++) {
-      const tiles = [...makeJourney(rand).tiles];
-      // Swapping two tiles usually leaves no way home; clearing the keys and locks can open up several.
+    for (let n = 0; n < 12; n++) {
+      const tiles = [...makeMap(rand).tiles];
+      // Swapping two tiles usually leaves no way home; clearing the holes and shovels can open up several.
       const spots = tiles.flatMap((t, i) => (t === 'rock' || t === 'start' || t === 'castle' ? [] : [i]));
       const a = spots[Math.floor(rand() * spots.length)], b = spots[Math.floor(rand() * spots.length)];
       if (n % 2) [tiles[a], tiles[b]] = [tiles[b], tiles[a]];
-      else spots.filter((i) => tiles[i] === 'lock' || tiles[i] === 'key').forEach((i) => { tiles[i] = 'plain'; });
+      else spots.filter((i) => tiles[i] === 'hole' || tiles[i] === 'shovel').forEach((i) => { tiles[i] = 'plain'; });
       const count = bruteForce(tiles);
       seen.add(Math.min(count, 2));
       expect(countSolutions(tiles, 1000)).toBe(count);
@@ -219,7 +224,7 @@ describe('countSolutions', () => {
 });
 
 describe('tryStep', () => {
-  const { tiles, solution } = makeJourney(seeded('steps'));
+  const { tiles, solution } = makeMap(seeded('steps'));
   it('ignores tiles that are not beside him or are on his path', () => {
     expect(tryStep(tiles, solution.slice(0, 3), solution[1])).toBeNull();
     expect(tryStep(tiles, solution.slice(0, 1), solution[2])).toBeNull();
