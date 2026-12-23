@@ -575,7 +575,9 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 
 /* Animal Kingdom */
 .screen.animal-kingdom { min-height: 100dvh; padding-bottom: max(18px, env(safe-area-inset-bottom)); overflow: clip; }
-.animal-kingdom { --a-mouse: #D3D8DE; --a-snake: #C5DFB2; --a-goat: #BCD9EE; --a-hippo: #D2C3E8; --a-orangutan: #F3C6A0; --a-giraffe: #F5DE8C; --a-zebra: #F3C8D5; --a-lion: #C99A3C; --a-path: #B4552D; }
+.animal-kingdom { --a-mouse: #D3D8DE; --a-snake: #C5DFB2; --a-goat: #BCD9EE; --a-hippo: #D2C3E8; --a-orangutan: #F3C6A0; --a-giraffe: #F5DE8C; --a-zebra: #F3C8D5; --a-lion: #C99A3C; --a-path: #B4552D; --mark: var(--ink); }
+.animal-kingdom .of-animals { --mark: #2C5C8F; }
+.animal-kingdom .of-lion { --mark: #B4552D; }
 .animal-kingdom .fc-body { gap: 12px; }
 .animal-kingdom .fc-setting { gap: 5px; }
 .ak-prey { display: flex; justify-content: space-between; margin: 10px 0 4px; }
@@ -602,17 +604,20 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .ak-tile.turned { animation: ak-turn .34s ease-out both; }
 @keyframes ak-turn { from { transform: scaleX(0); } }
 .ak-tile.picked { border: 2.5px solid var(--ink); background: color-mix(in srgb, var(--gold) 34%, var(--card)); }
-.ak-tile.right { border: 2.5px solid var(--gold-dark); }
-.ak-tile.missed { outline: 2px dashed var(--ink); outline-offset: -1px; }
+/* After .picked, so a wrong pick on the lion question takes that question's color. */
+.ak-tile.right, .ak-tile.wrong, .ak-tile.picked.of-lion { border: 2.5px solid var(--mark); }
+.ak-tile.missed { border-color: transparent; outline: 2.5px dashed var(--mark); outline-offset: -2px; }
 .ak-badge { position: absolute; right: -1px; top: -1px; z-index: 4; width: 20px; height: 20px; }
 .ak-badge svg, .ak-key svg { display: block; width: 100%; height: 100%; }
-.ak-meal { position: absolute; left: -2px; bottom: -3px; z-index: 4; font-size: 17px; line-height: 1; }
+.ak-tile.ak-meal { font-size: clamp(19px, 6.4vw, 27px); }
 .ak-path { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
 .ak-lion { position: absolute; z-index: 6; width: calc(100% / 7); height: calc(100% / 7); pointer-events: none; transition: left .3s linear, top .3s linear, opacity .3s; }
 .ak-lion > span { position: absolute; inset: -4%; display: flex; align-items: center; justify-content: center; font-size: clamp(26px, 9vw, 38px); line-height: 1; background: var(--a-lion); border: 2px solid var(--ink); box-shadow: 0 4px 10px rgba(27, 35, 51, .35); }
 .ak-end { text-align: center; }
 .ak-end h2 { margin: 0; font-family: var(--display); font-size: 38px; font-weight: 600; line-height: 1; }
-.ak-end p { margin: 4px 0 0; font-size: 17px; color: var(--muted); }
+.ak-end p { margin: 6px 0 0; display: flex; justify-content: center; gap: 4px 18px; flex-wrap: wrap; font-size: 18px; }
+.ak-end p span { display: flex; align-items: center; gap: 7px; color: var(--mark); font-weight: 500; }
+.ak-end p span::before { content: ''; width: 12px; height: 12px; border-radius: 50%; background: var(--mark); }
 .ak-key { display: flex; flex-wrap: wrap; gap: 4px 14px; justify-content: center; font-size: 15px; color: var(--muted); }
 .ak-key > span { display: flex; gap: 6px; align-items: center; }
 .ak-key i { width: 18px; height: 18px; flex: none; }

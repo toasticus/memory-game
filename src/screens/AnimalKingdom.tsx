@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { ACTIVITIES, useApp } from '../store/app';
 import { ActivityHeader } from './Activity';
-import { Diamond, Miss, nextFrame, play, wait } from './FoodChain';
+import { Diamond, nextFrame, play, wait } from './FoodChain';
 import {
   ANIMALS, ANSWER_CHOICES, DEFAULT_ANSWER, DEFAULT_GROUP, DEFAULT_KINGDOM_HIDE, GROUP_SIZES, KINDS, KINGDOM_HIDE_CHOICES, LION, SCENERY, SIZE,
   colOf, makeKingdom, remaining, rowOf, saveKingdomGame,
@@ -10,7 +10,8 @@ import {
 import * as sfx from '../logic/sfx';
 
 /**
- * Animal Kingdom 1.2: answers show one at a time, each with its own sound, and the lion question follows by itself.
+ * Animal Kingdom 1.3: the lion's path is drawn as it walks and stays up, and each question's answers have a color.
+ * 1.2: answers show one at a time, each with its own sound, and the lion question follows by itself.
  * 1.1: a timer bar shows how long a full group stays in view, and each question can have a time limit.
  * 1.0: three groups of animals appear one tile at a time and hide, then a lion walks over the board
  * and eats one of each. First find what is left of one kind, then the squares where the lion ate. Unscored for now.
@@ -111,6 +112,7 @@ function Intro({ onStart, onExit }: { onStart: (o: Options) => void; onExit: () 
   );
 }
 
+type Question = 'animals' | 'lion';
 /** Each question ('find', 'meals') is followed by its answers appearing one at a time ('found', 'fed'). */
 type Phase = 'groups' | 'lion' | 'find' | 'found' | 'meals' | 'fed' | 'end';
 
@@ -127,6 +129,8 @@ function Round({ options, board, startedAt, onExit, onAgain }: {
   const [hidden, setHidden] = useState<Set<number>>(new Set());
   const [eaten, setEaten] = useState<Set<number>>(new Set());
   const [lion, setLion] = useState<{ row: number; col: number; visible: boolean } | null>(null);
+  /** How much of the lion's walk is drawn, in squares; it stays up for the rest of the game. */
+  const [walked, setWalked] = useState(0);
   const [picks, setPicks] = useState<number[]>([]);
   const [found, setFound] = useState<number[]>([]);
   /** Squares whose answer is up, for the question being answered. */
@@ -174,7 +178,9 @@ function Round({ options, board, startedAt, onExit, onAgain }: {
     setLion({ ...start, visible: false });
     await nextFrame();
     if (!await pause(700)) return;
-    for (const cell of path) {
+    for (const [step, cell] of path.entries()) {
+      // The line follows behind the lion, up to the square it is leaving.
+      setWalked(step);
       setLion({ row: rowOf(cell), col: colOf(cell), visible: true });
       if (!await pause(STEP_MS)) return;
       if (!meals.includes(cell)) continue;
@@ -185,6 +191,7 @@ function Round({ options, board, startedAt, onExit, onAgain }: {
       if (!await pause(CHEW_MS + 250)) return;
     }
     setLion({ ...exit, visible: false });
+    setWalked(path.length);
     if (!await pause(700)) return;
     setLion(null);
     setPhase('find');
@@ -275,17 +282,28 @@ function Round({ options, board, startedAt, onExit, onAgain }: {
     const animal = animalAt.get(i);
     const picked = picks.includes(i);
     const face = (a: Animal, cls = '') => <span key={`face${cls}`} class={`ak-tile ${cls}`} style={color(a)}><Emoji e={ANIMALS[a].emoji} /></span>;
-    const badge = (right: boolean) => <span class="ak-badge">{right ? <Tick /> : <Miss used />}</span>;
+    /** Marks are colored by question: one color for the animals, another for the lion's meals. */
+    const badge = (of: Question, right: boolean) => <span class={`ak-badge of-${of}`}><Mark right={right} /></span>;
+
+    /** An answer to the first question, or a pick for it, as what it really is. */
+    const marked = (cell: number) => {
+      const wasPicked = found.includes(cell), right = answers.includes(cell);
+      return {
+        label: `${where}: ${ANIMALS[animal!].one}${wasPicked ? (right ? ', right' : ', wrong pick') : ', missed'}`,
+        tile: <>{face(animal!, `turned of-animals ${right ? (wasPicked ? 'right' : 'missed') : 'wrong'}`)}{wasPicked && badge('animals', right)}</>,
+      };
+    };
 
     if (phase === 'end' || (phase === 'fed' && revealed.has(i))) {
       const meal = board.meals.includes(i);
       if (meal) {
         return {
           label: `${where}: ${ANIMALS[animal!].one}, eaten, ${picked ? 'found' : 'missed'}`,
-          tile: <>{face(animal!, `turned ${picked ? 'right' : 'missed'}`)}{picked && badge(true)}<span class="ak-meal"><Emoji e={LION} /></span></>,
+          tile: <><span class={`ak-tile ak-meal turned of-lion ${picked ? 'right' : 'missed'}`} style={color(animal!)}><Emoji e={LION} /></span>{picked && badge('lion', true)}</>,
         };
       }
-      if (picked) return { label: `${where}: empty, wrong pick`, tile: <><span class="ak-tile picked" />{badge(false)}</> };
+      if (picked) return { label: `${where}: empty, wrong pick`, tile: <><span class="ak-tile picked of-lion" />{badge('lion', false)}</> };
+      if (phase === 'end' && (found.includes(i) || answers.includes(i))) return marked(i);
       return animal ? { label: `${where}: ${ANIMALS[animal].one}`, tile: face(animal, hidden.has(i) ? 'turned' : '') } : { label: `${where}: empty`, tile: null };
     }
     if (!animal || !shown.has(i) || eaten.has(i)) {
@@ -296,11 +314,7 @@ function Round({ options, board, startedAt, onExit, onAgain }: {
     if ((phase === 'found' && revealed.has(i)) || phase === 'meals' || phase === 'fed') {
       const wasPicked = found.includes(i), right = answers.includes(i);
       if (wasPicked || right) {
-        return {
-          label: `${where}: ${name}${phase === 'found' ? (wasPicked ? (right ? ', right' : ', wrong pick') : ', missed') : ''}`,
-          tile: phase !== 'found' ? face(animal)
-            : <>{face(animal, `turned ${right ? (wasPicked ? 'right' : 'missed') : ''}`)}{wasPicked && badge(right)}</>,
-        };
+        return phase === 'found' ? marked(i) : { label: `${where}: ${name}`, tile: face(animal) };
       }
     }
     if (hidden.has(i)) {
@@ -315,7 +329,7 @@ function Round({ options, board, startedAt, onExit, onAgain }: {
   const cells = (
     <div class="hp-stage">
       <div class="ak-board">
-        {phase === 'end' && <Path path={board.path} />}
+        {walked > 0 && <Path path={board.path} walked={walked} />}
         {Array.from({ length: SIZE * SIZE }, (_, i) => {
           const { label, tile } = tileAt(i);
           return (
@@ -342,15 +356,17 @@ function Round({ options, board, startedAt, onExit, onAgain }: {
         <div class="fc-body">
           <div class="ak-end" role="status">
             <h2>{foundRight + mealsRight} of {answers.length + KINDS} right</h2>
-            <p>{capital(asked.many)} {foundRight} of {answers.length} · Lion's meals {mealsRight} of {KINDS}</p>
+            <p>
+              <span class="of-animals">{capital(asked.many)} {foundRight} of {answers.length}</span>
+              <span class="of-lion">Lion's meals {mealsRight} of {KINDS}</span>
+            </p>
           </div>
           {cells}
           <div class="ak-key">
-            <span><i><Tick /></i>right</span>
-            <span><i><Miss used /></i>wrong</span>
+            <span><i><Mark right /></i>right</span>
+            <span><i><Mark right={false} /></i>wrong</span>
             <span><i class="ak-dash" />missed</span>
             <span><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 12H24" stroke="var(--a-path)" stroke-width="4" stroke-dasharray="1 6.5" stroke-linecap="round" /></svg></i>path</span>
-            <span>{LION} eaten</span>
           </div>
           <div class="ak-actions">
             <button type="button" class="btn-ink btn-wide" onClick={onAgain}>Play again</button>
@@ -458,29 +474,32 @@ function outside(cell: number): { row: number; col: number } {
   return { row, col: col === 0 ? -1 : SIZE };
 }
 
-/** The lion's whole walk, drawn under the tiles, with an arrow where it left. */
-function Path({ path }: { path: number[] }) {
+/** The lion's walk so far, drawn under the tiles, with an arrow where it left. */
+function Path({ path, walked }: { path: number[]; walked: number }) {
   const mid = ({ row, col }: { row: number; col: number }) => [col * 100 + 50, row * 100 + 50];
   const edge = (cell: number) => {
     const [x, y] = mid({ row: rowOf(cell), col: colOf(cell) }), [ox, oy] = mid(outside(cell));
     return [(x + ox) / 2, (y + oy) / 2];
   };
   const last = path[path.length - 1];
-  const points = [edge(path[0]), ...path.map((i) => mid({ row: rowOf(i), col: colOf(i) })), edge(last)];
+  const whole = walked >= path.length;
+  const points = [edge(path[0]), ...path.slice(0, walked).map((i) => mid({ row: rowOf(i), col: colOf(i) })), ...(whole ? [edge(last)] : [])];
   const [[ax, ay], [bx, by]] = points.slice(-2);
   const angle = (Math.atan2(by - ay, bx - ax) * 180) / Math.PI;
   return (
-    <svg class="ak-path fade-in" viewBox={`0 0 ${SIZE * 100} ${SIZE * 100}`} aria-hidden="true">
+    <svg class="ak-path" viewBox={`0 0 ${SIZE * 100} ${SIZE * 100}`} aria-hidden="true">
       <path d={`M${points.map((p) => p.join(' ')).join('L')}`} fill="none" stroke="var(--a-path)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="1 13" />
-      <path d="M-18 -13L0 0L-18 13" transform={`translate(${bx} ${by}) rotate(${angle}) translate(20 0)`} fill="none" stroke="var(--a-path)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+      {whole && <path d="M-18 -13L0 0L-18 13" transform={`translate(${bx} ${by}) rotate(${angle}) translate(20 0)`} fill="none" stroke="var(--a-path)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />}
     </svg>
   );
 }
 
-function Tick() {
+/** A check or a cross on a disc, in the color of the question it belongs to. */
+function Mark({ right }: { right: boolean }) {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
-      <circle cx="12" cy="12" r="11" fill="var(--gold-dark)" /><path d="M7 12.5L10.5 16L17 8.5" fill="none" stroke="var(--card)" stroke-width="2.6" stroke-linecap="round" />
+      <circle cx="12" cy="12" r="11" fill="var(--mark)" stroke="#fff" stroke-width="1.5" />
+      <path d={right ? 'M7 12.5L10.5 16L17 8.5' : 'M8 8L16 16M16 8L8 16'} fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" />
     </svg>
   );
 }
