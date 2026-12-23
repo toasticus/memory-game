@@ -186,8 +186,10 @@ export interface PipesRoundStats {
   end: 'cleared' | 'mistakes';
   /** Mistakes made, including timeouts. */
   mistakes: number;
-  /** Hide delay chosen on the intro screen; null = pieces never hid (since 1.3 those are unsaved practice). */
-  hideMs: number | null;
+  /** Up to 1.3: the hide delay chosen on the intro screen; null = pieces never hid. */
+  hideMs?: number | null;
+  /** Since 1.4: how many of the latest pieces stayed visible; null = they never hid (unsaved practice). */
+  visible?: number | null;
   /** Whether pieces could be turned. */
   rotate: boolean;
 }
