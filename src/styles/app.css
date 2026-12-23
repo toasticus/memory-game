@@ -342,7 +342,7 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .fc-small { font-size: 13px; }
 .fc-emoji-big { font-size: 40px; line-height: 1.1; min-width: 48px; text-align: center; }
 .fc-emoji-small { font-size: 28px; line-height: 1.1; min-width: 32px; text-align: center; }
-.fc-eats { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding-left: 10px; border-left: 1px solid var(--rule-light); min-width: 0; }
+.fc-eats { flex: 1; display: flex; flex-direction: column; align-items: flex-end; gap: 1px; padding-right: 10px; border-right: 1px solid var(--rule-light); min-width: 0; text-align: right; }
 .fc-foods { font-size: 21px; line-height: 1.2; letter-spacing: .04em; }
 .fc-except { font-size: 14px; color: var(--muted); font-style: italic; }
 .fc-x2 { font-family: var(--display); font-size: 20px; font-weight: 700; color: var(--gold-dark); line-height: 1; }
@@ -439,14 +439,14 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 @keyframes fc-bg-in { from { background: var(--card); } }
 /* A thin white outline around each emoji. */
 .fc-emoji { display: inline-block; filter: drop-shadow(0 0 .7px #fff) drop-shadow(0 0 .7px #fff) drop-shadow(0 0 .7px #fff); }
-.fc-cur.t-bear, .fc-next.t-bear { background: var(--t-bear); }
-.fc-cur.t-duck, .fc-next.t-duck { background: var(--t-duck); }
-.fc-cur.t-fish, .fc-next.t-fish { background: var(--t-fish); }
-.fc-cur.t-plant, .fc-next.t-plant { background: var(--t-plant); }
-.fc-cur.t-snail, .fc-next.t-snail { background: var(--t-snail); }
-.fc-cur .fc-emoji-big, .fc-next .fc-emoji-small { filter: drop-shadow(0 0 .8px #fff) drop-shadow(0 0 .8px #fff) drop-shadow(0 0 .8px #fff); }
-.fc-cur[class*=" t-"] .muted, .fc-next[class*=" t-"] .muted, .fc-cur[class*=" t-"] .fc-except { color: var(--ink); opacity: .7; }
-.fc-cur[class*=" t-"] .fc-eats { border-left-color: rgba(27, 35, 51, .25); }
+.fc-cur.t-bear, .fc-next-tile.t-bear { background: var(--t-bear); }
+.fc-cur.t-duck, .fc-next-tile.t-duck { background: var(--t-duck); }
+.fc-cur.t-fish, .fc-next-tile.t-fish { background: var(--t-fish); }
+.fc-cur.t-plant, .fc-next-tile.t-plant { background: var(--t-plant); }
+.fc-cur.t-snail, .fc-next-tile.t-snail { background: var(--t-snail); }
+.fc-cur .fc-emoji-big, .fc-next-tile .fc-emoji-small { filter: drop-shadow(0 0 .8px #fff) drop-shadow(0 0 .8px #fff) drop-shadow(0 0 .8px #fff); }
+.fc-cur[class*=" t-"] .muted, .fc-cur[class*=" t-"] .fc-except { color: var(--ink); opacity: .7; }
+.fc-cur[class*=" t-"] .fc-eats { border-right-color: rgba(27, 35, 51, .25); }
 /* Hidden Numbers 2.0: study bar turns ink for the last 10 seconds, when the Hide button gives way to a countdown. */
 .hn-study.last { border-color: var(--ink); }
 .hn-study.last > div { background: var(--ink); }
@@ -683,3 +683,7 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .hj-say::before { content: ''; position: absolute; left: -8px; top: 50%; width: 13px; height: 13px; margin-top: -7px; transform: rotate(45deg); background: var(--card); border: solid var(--ink); border-width: 0 0 1.5px 1.5px; }
 .heros-journey .result { gap: 7px; padding-top: 8px; }
 @media (prefers-reduced-motion: reduce) { .hj-knight { transition: none; } }
+/* 2.9: Next sits left of Now on the light card, its tile in a small coloured square; a plant over a snail flashes the column */
+.fc-next-tile { width: 46px; height: 46px; display: grid; place-items: center; border: 1px solid rgba(var(--gold-rgb), .55); background: var(--slot); }
+.fc-colflash { position: absolute; top: 0; width: calc(100% / 6); background: rgba(241, 198, 211, .62); box-shadow: inset 0 0 0 2px rgba(229, 143, 176, .9); pointer-events: none; z-index: 2; }
+.fc-tile:has(.fc-huh) { z-index: 5; }

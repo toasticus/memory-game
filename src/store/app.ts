@@ -33,7 +33,7 @@ export const ACTIVITIES: ActivityInfo[] = [
   { id: 'sprint', title: 'Face to Name', ready: true, people: true, version: '2.2' },
   { id: 'name-face', title: 'Name to Face', ready: true, people: true, version: '1.2' },
   { id: 'hidden-sums', title: 'Hidden Numbers', ready: true, people: false, version: '2.1' },
-  { id: 'food-chain', title: 'Food Chain', ready: true, people: false, version: '2.8' },
+  { id: 'food-chain', title: 'Food Chain', ready: true, people: false, version: '2.9' },
   { id: 'hidden-pipes', title: 'Hidden Pipes', ready: true, people: false, version: '1.4' },
   { id: 'animal-kingdom', title: 'Animal Kingdom', ready: true, people: false, version: '1.6' },
   { id: 'heros-journey', title: "Hero's Journey", ready: true, people: false, version: '1.0', unscored: true },
