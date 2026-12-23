@@ -320,6 +320,20 @@ function Round({ level, hideMs, unlimited, puzzle, startedAt, onExit, onAgain }:
     }
   };
 
+  // A plant dropped above a snail: the whole column above the lowest snail flashes pink, the area plants can't use.
+  const flashAboveSnail = (c: number, snailRow: number) => {
+    const host = boardRef.current?.querySelector<HTMLElement>('.fc-board');
+    if (!host) return;
+    const el = document.createElement('div');
+    el.className = 'fc-colflash';
+    el.style.left = `${(c * 100) / COLS}%`;
+    el.style.height = `${((ROWS - 1 - snailRow) * 100) / ROWS}%`;
+    host.appendChild(el);
+    const done = () => el.remove();
+    if (reduced() || typeof el.animate !== 'function') { later(SNAIL_TRAIL_MS, done); return; }
+    el.animate([{ opacity: 1 }, { opacity: 1, offset: 0.2 }, { opacity: 0 }], { duration: SNAIL_TRAIL_MS, easing: 'ease-in' }).finished.then(done, done);
+  };
+
   const dropInto = async (c: number) => {
     if (busy || phase.k !== 'play' || current === undefined) return;
     const res = check(board, c, current);
@@ -360,6 +374,7 @@ function Round({ level, hideMs, unlimited, puzzle, startedAt, onExit, onAgain }:
         ? board[c].map((t, r) => (t === 'snail' ? { c, r } : null)).filter((s): s is Spot => s !== null)
         : around;
       peekAt(shown.map(keyOf));
+      if (res.reason === 'snail') flashAboveSnail(c, shown[0]?.r ?? 0);
       setHuh(spot);
       setMistakes(m);
       setActive(null);
@@ -474,9 +489,14 @@ function Round({ level, hideMs, unlimited, puzzle, startedAt, onExit, onAgain }:
           </span>
         </div>
         <div class="fc-boxes">
+          <div class="deco fc-next">
+            <span class="sc muted fc-small">next</span>
+            <span class={`fc-next-tile${next ? ` t-${next}` : ''}`}>
+              <span class="fc-emoji-small" aria-label={next ? `Next: ${next}` : 'Nothing next'}>{next ? EMOJI[next] : '·'}</span>
+            </span>
+          </div>
           <div class={`deco fc-cur${current ? ` t-${current}` : ''}`}>
             <span class="sc muted fc-small">now</span>
-            <span class="fc-emoji-big" aria-label={current ? `Now: ${current}` : 'Done'}>{current ? EMOJI[current] : ''}</span>
             {current && (
               <span class="fc-eats">
                 {current === 'plant'
@@ -488,10 +508,7 @@ function Round({ level, hideMs, unlimited, puzzle, startedAt, onExit, onAgain }:
                     </>}
               </span>
             )}
-          </div>
-          <div class={`deco fc-next${next ? ` t-${next}` : ''}`}>
-            <span class="sc muted fc-small">next</span>
-            <span class="fc-emoji-small" aria-label={next ? `Next: ${next}` : 'Nothing next'}>{next ? EMOJI[next] : '·'}</span>
+            <span class="fc-emoji-big" aria-label={current ? `Now: ${current}` : 'Done'}>{current ? EMOJI[current] : ''}</span>
           </div>
         </div>
         {(lvl.tileS !== null || unlimited) && (
