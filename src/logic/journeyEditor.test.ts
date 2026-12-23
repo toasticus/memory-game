@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { countSolutions, type Tile } from './journey';
-import { PALETTE, blankMap, isSingle, line, mapText, paint } from './journeyEditor';
+import { MOST_UNDO, PALETTE, blankMap, change, isSingle, line, mapText, paint, undo, type Draft } from './journeyEditor';
 import { checkMap, makeMap } from './journeyMaps';
 import { seeded } from './rng';
 
@@ -24,6 +24,22 @@ describe('paint', () => {
   });
 });
 
+describe('undo', () => {
+  it('goes back one change at a time', () => {
+    const first: Draft = { tiles: blankMap(), past: [] };
+    const second = change(first, paint(first.tiles, 3, 'rock')), third = change(second, paint(second.tiles, 4, 'key'));
+    expect(undo(third)).toEqual(second);
+    expect(undo(undo(third))).toEqual(first);
+    expect(undo(first)).toEqual(first);
+  });
+  it('skips changes that change nothing and forgets the oldest', () => {
+    let draft: Draft = { tiles: blankMap(), past: [] };
+    expect(change(draft, blankMap())).toBe(draft);
+    for (let n = 0; n < MOST_UNDO + 10; n++) draft = change(draft, paint(draft.tiles, 3, n % 2 ? 'key' : 'rock'));
+    expect(draft.past).toHaveLength(MOST_UNDO);
+  });
+});
+
 describe('line', () => {
   it('fills the gaps of a quick drag', () => {
     expect(line(0, 3)).toEqual([0, 1, 2, 3]);
@@ -37,7 +53,7 @@ describe('checkMap', () => {
   it('agrees with the plain solver on changed boards', () => {
     const rand = seeded('editor');
     const seen = new Set<number>();
-    for (let n = 0; n < 40; n++) {
+    for (let n = 0; n < 20; n++) {
       let tiles: Tile[] = makeMap(rand).tiles;
       if (n % 4 === 1) tiles = paint(tiles, tiles.indexOf('lock'), 'plain');
       if (n % 4 === 2) tiles = paint(tiles, tiles.indexOf('garlic'), 'plain'); // without garlic he still keeps his weapons

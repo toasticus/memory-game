@@ -1,6 +1,6 @@
 import { CELLS, SIZE, type Tile } from './journey';
 
-/** The map being drawn in the editor. It is played without energy. */
+/** The map being drawn in the editor. */
 
 /** What can be painted, in the order of the palette. */
 export const PALETTE: Tile[] = [
@@ -41,16 +41,31 @@ const LETTERS: Partial<Record<Tile, string>> = {
 export const mapText = (tiles: Tile[]) =>
   Array.from({ length: SIZE }, (_, row) => tiles.slice(row * SIZE, (row + 1) * SIZE).map((t) => LETTERS[t]).join('')).join('\n');
 
-const MAP_KEY = 'herosJourney.map';
-/** The last map edited, or a blank one. */
-export function savedMap(): Tile[] {
-  try {
-    const tiles = JSON.parse(localStorage.getItem(MAP_KEY) ?? 'null') as Tile[] | null;
-    const valid = Array.isArray(tiles) && tiles.length === CELLS && tiles.every((t) => PALETTE.includes(t))
-      && SINGLE.every((one) => tiles.filter((t) => t === one).length < 2);
-    return valid ? tiles : blankMap();
-  } catch { return blankMap(); }
+const MAP_KEY = 'herosJourney.map', PAST_KEY = 'herosJourney.mapPast';
+/** How many changes can be undone. */
+export const MOST_UNDO = 50;
+/** The map and what it was before each change, oldest first. */
+export interface Draft { tiles: Tile[]; past: Tile[][] }
+
+const isMap = (tiles: unknown): tiles is Tile[] =>
+  Array.isArray(tiles) && tiles.length === CELLS && tiles.every((t) => PALETTE.includes(t)) && SINGLE.every((one) => tiles.filter((t) => t === one).length < 2);
+
+/** A changed map that can be undone back to the one before. */
+export function change(draft: Draft, tiles: Tile[]): Draft {
+  if (tiles.every((t, i) => t === draft.tiles[i])) return draft;
+  return { tiles, past: [...draft.past, draft.tiles].slice(-MOST_UNDO) };
 }
-export function saveMap(tiles: Tile[]) {
-  try { localStorage.setItem(MAP_KEY, JSON.stringify(tiles)); } catch { /* private mode */ }
+export const undo = ({ tiles, past }: Draft): Draft => (past.length ? { tiles: past[past.length - 1], past: past.slice(0, -1) } : { tiles, past });
+
+/** The last map edited, or a blank one. */
+export function savedDraft(): Draft {
+  const read = (key: string): unknown => { try { return JSON.parse(localStorage.getItem(key) ?? 'null'); } catch { return null; } };
+  const tiles = read(MAP_KEY), past = read(PAST_KEY);
+  return { tiles: isMap(tiles) ? tiles : blankMap(), past: Array.isArray(past) ? past.filter(isMap) : [] };
+}
+export function saveDraft({ tiles, past }: Draft) {
+  try {
+    localStorage.setItem(MAP_KEY, JSON.stringify(tiles));
+    localStorage.setItem(PAST_KEY, JSON.stringify(past));
+  } catch { /* private mode */ }
 }

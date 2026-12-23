@@ -1,8 +1,8 @@
-import { makeJourney, type Journey } from './journey';
+import type { Journey } from './journey';
 import { makeMap } from './journeyMaps';
 
 /**
- * Boards without energy can take a moment to make on a phone, so the next one is made ahead of time in the background.
+ * Boards can take a moment to make on a phone, so the next one is made ahead of time in the background.
  */
 let next: Promise<Journey> | null = null;
 
@@ -14,14 +14,13 @@ function makeInBackground(): Promise<Journey> {
   }).catch(() => makeMap()); // no worker available: make it here instead
 }
 
-/** Starts on the next board without energy, unless one is waiting already. */
+/** Starts on the next board, unless one is waiting already. */
 export function prepareJourney() {
   next ??= makeInBackground();
 }
 
 /** A new board. */
-export async function takeJourney(energy: boolean): Promise<Journey> {
-  if (energy) return makeJourney();
+export async function takeJourney(): Promise<Journey> {
   prepareJourney();
   const journey = next!;
   next = null;

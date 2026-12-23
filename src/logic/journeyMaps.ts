@@ -1,11 +1,11 @@
-import { CELLS, MONSTERS, NO_ENERGY, SIZE, isDoorway, neighbors, type Journey, type Tile } from './journey';
+import { CELLS, RECIPE, SIZE, isDoorway, neighbors, type Journey, type Tile } from './journey';
 
 /**
- * Makes boards without energy. It grows a round trip first and turns the tiles it misses into rocks, then lays items and
+ * Makes the boards. It grows a round trip first and turns the tiles it misses into rocks, then lays items and
  * monsters along it where the rules allow them, and finally swaps them around to make the board more interesting.
  */
 
-/** Without energy, he can walk to at least this many keys from the start without crossing an obstacle. */
+/** He can walk to at least this many keys from the start without crossing an obstacle. */
 export const NEAR_KEYS = 2;
 /** The fights are spread out: the last step for the first one, and the fewest steps between two and from the last to the castle. */
 export const FIRST_FIGHT = 20;
@@ -388,14 +388,14 @@ function startsOn(loop: number[], doors: Set<number>): { path: number[]; locks: 
   }));
 }
 
-/** A new board without energy, with exactly one solution. */
+/** A new board, with exactly one solution. */
 export function makeMap(rand: Rand = Math.random): Journey {
   const foes = fightOrder(rand);
   for (;;) {
-    const loop = growLoop(CELLS - NO_ENERGY.rocks, rand), open = new Uint8Array(CELLS);
+    const loop = growLoop(CELLS - RECIPE.rocks, rand), open = new Uint8Array(CELLS);
     loop.forEach((i) => { open[i] = 1; });
-    const doors = new Set(draw(loop.filter((i) => isDoorway(i, (x) => !open[x])), NO_ENERGY.counts.lock!, rand));
-    if (doors.size < NO_ENERGY.counts.lock!) continue;
+    const doors = new Set(draw(loop.filter((i) => isDoorway(i, (x) => !open[x])), RECIPE.counts.lock!, rand));
+    if (doors.size < RECIPE.counts.lock!) continue;
     const bad = noKeys(open, doors), empty = Int8Array.from(open, (o) => (o ? PLAIN : ROCK));
     for (const { path, locks } of draw(startsOn(loop, doors), 12, rand)) {
       let tiles: Codes | null = null;
@@ -409,14 +409,14 @@ export function makeMap(rand: Rand = Math.random): Journey {
       if (others.length < 2) continue;
       const best = improve(tiles, path, foes, bad, others, rand);
       if (dullness(best, path)) continue;
-      return { tiles: Array.from(best, (code) => TILES[code]), solution: path, monster: MONSTERS[0] };
+      return { tiles: Array.from(best, (code) => TILES[code]), solution: path };
     }
   }
 }
 
 /** What a map from the editor comes to: up to two ways home. Not `sure` when it is too open to try everything. */
 export interface MapCheck { ways: number[][]; sure: boolean }
-export function checkMap(tiles: Tile[], effort = 400_000): MapCheck {
+export function checkMap(tiles: Tile[], effort = 2_000_000): MapCheck {
   const { ways, sure } = waysHome(Int8Array.from(tiles, (t) => TILES.indexOf(t)), tiles.indexOf('start'), tiles.indexOf('castle'), 2, effort);
   return { ways, sure: sure || ways.length > 1 };
 }

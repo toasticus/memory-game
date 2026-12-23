@@ -1,7 +1,5 @@
-import { shuffle } from './rng';
-
 /**
- * Hero's Journey: a knight walks through every open tile of the board once and ends at his castle. Energy, keys and
+ * Hero's Journey: a knight walks through every open tile of the board once and ends at his castle. Keys, holes and
  * fights limit where he can go, so that each board has exactly one way home.
  */
 export const SIZE = 8;
@@ -22,28 +20,22 @@ export const isFoe = (tile: Tile): tile is Foe => (FOES as Tile[]).includes(tile
 /** What each of them takes on boards where he keeps his weapons. There he fights them in any order. */
 export const WEAPONS: Record<Foe, Item[]> = { zombie: ['sword'], ghost: ['sword', 'shield'], vampire: ['sword', 'shield', 'garlic'] };
 
-/** What goes on a board, with and without energy. Without it there is no food, and holes and more rocks narrow his choices instead. */
-export interface Recipe { rocks: number; counts: Partial<Record<Tile, number>> }
-export const WITH_ENERGY: Recipe = { rocks: 9, counts: { ham: 8, key: 3, lock: 3, sword: 4, shield: 4, monster: 4 } };
-/** journeyMaps.ts makes these. */
-export const NO_ENERGY: Recipe = {
+/** What goes on a new board. journeyMaps.ts makes them. */
+export const RECIPE: { rocks: number; counts: Partial<Record<Tile, number>> } = {
   rocks: 12,
   counts: { shovel: 2, hole: 2, key: 3, lock: 3, sword: 1, shield: 1, garlic: 1, zombie: 1, ghost: 1, vampire: 1 },
 };
 
-/** Boards with food are the ones where he needs energy. */
+/** Boards with food are the ones where he needs energy. There are no new ones since 1.6, but an unfinished one can still be played. */
 export const usesEnergy = (tiles: Tile[]) => tiles.includes('ham');
 /** With one sword, or none on a map from the editor, he keeps his weapons and picks his own fights. Boards from before 1.5 have several. */
 export const keepsWeapons = (tiles: Tile[]) => !usesEnergy(tiles) && tiles.filter((t) => t === 'sword').length < 2;
-/** With energy, one kind per board. */
-export const MONSTERS = ['👹', '🐲', '👻', '🧟', '🧛', '🧌'];
-
 export interface Journey {
   tiles: Tile[];
   /** The only way home, from the start tile to the castle. */
   solution: number[];
-  /** What the plain monsters look like. */
-  monster: string;
+  /** What the plain monsters look like, on boards from before 1.4. */
+  monster?: string;
 }
 
 /** Energy is null on boards without it. `keeps` is whether he keeps his weapons. `beaten` counts the zombie, the ghost and the vampire. */
@@ -192,74 +184,6 @@ export function countSolutions(tiles: Tile[], limit = 2): number {
   return found;
 }
 
-/** A random path through every open tile, or null if none turns up quickly. */
-function randomPath(rocks: Set<number>, rand: () => number): number[] | null {
-  const open = Array.from({ length: CELLS }, (_, i) => i).filter((i) => !rocks.has(i));
-  // Steps alternate between the two colors of a checkerboard, so the colors have to be even. With an odd number of
-  // tiles, the path starts and ends on the color with one more.
-  const color = (i: number) => (Math.floor(i / SIZE) + i) % 2;
-  const odd = open.filter(color).length, extra = 2 * odd - open.length;
-  if (Math.abs(extra) > 1) return null;
-  // Only the two ends of the path can be dead ends.
-  if (open.filter((i) => NEIGHBORS[i].filter((n) => !rocks.has(n)).length < 2).length > 2) return null;
-  const left = new Uint8Array(CELLS);
-  open.forEach((i) => { left[i] = 1; });
-  const starts = extra === 0 ? open : open.filter((i) => color(i) === (extra > 0 ? 1 : 0));
-  const start = starts[Math.floor(rand() * starts.length)];
-  left[start] = 0;
-  if (!connected(left, open.length - 1, start)) return null;
-
-  const path = [start];
-  // Most sets of rocks have no such path, so it pays to give up early and try others.
-  let budget = 100;
-  const go = (at: number): boolean => {
-    const count = open.length - path.length;
-    if (!count) return true;
-    if (--budget < 0) return false;
-    for (const j of shuffle(NEIGHBORS[at].filter((n) => left[n]), rand)) {
-      left[j] = 0;
-      path.push(j);
-      let ends = 0, fine = connected(left, count - 1, j);
-      for (let i = 0; fine && i < CELLS; i++) {
-        if (!left[i]) continue;
-        const ways = NEIGHBORS[i].filter((n) => left[n] || n === j).length;
-        // Only the last tile may have a single way in.
-        if (ways === 0 || (ways === 1 && ++ends > 1)) fine = false;
-      }
-      if (fine && go(j)) return true;
-      path.pop();
-      left[j] = 1;
-      if (budget < 0) return false;
-    }
-    return false;
-  };
-  return go(start) ? path : null;
-}
-
-/** Lays food, items and obstacles along a path so that the path works, or null if it hits a dead end. */
-function furnish(path: number[], counts: Recipe['counts'], rand: () => number): Tile[] | null {
-  const tiles = Array<Tile>(CELLS).fill('rock');
-  const between = path.slice(1, -1);
-  const stock = new Map(Object.entries(counts) as [Tile, number][]);
-  stock.set('plain', between.length - [...stock.values()].reduce((s, n) => s + n, 0));
-  let k = newKnight();
-  for (const i of between) {
-    const fits = [...stock].flatMap(([tile, n]) => {
-      const next = n > 0 ? enter(k, tile) : 'full';
-      return typeof next === 'string' || next.energy! < 1 ? [] : [{ tile, n, next }];
-    });
-    if (!fits.length) return null;
-    let pick = rand() * fits.reduce((s, f) => s + f.n, 0);
-    const f = fits.find((x) => (pick -= x.n) < 0) ?? fits[fits.length - 1];
-    tiles[i] = f.tile;
-    stock.set(f.tile, f.n - 1);
-    k = f.next;
-  }
-  tiles[path[0]] = 'start';
-  tiles[path[path.length - 1]] = 'castle';
-  return tiles;
-}
-
 /** Keys he can walk to from the start without crossing a hole, a lock or a monster. */
 export function reachableKeys(tiles: Tile[]): number {
   const start = tiles.indexOf('start'), seen = new Set([start]), stack = [start];
@@ -283,20 +207,6 @@ export function isDoorway(i: number, isRock: (i: number) => boolean): boolean {
   const upDown = (row === 0 || isRock(i - SIZE)) && (row === last || isRock(i + SIZE));
   const leftRight = (col === 0 || isRock(i - 1)) && (col === last || isRock(i + 1));
   return upDown || leftRight;
-}
-
-/** A new board with energy and exactly one solution. */
-export function makeJourney(rand: () => number = Math.random): Journey {
-  const { rocks, counts } = WITH_ENERGY, all = Array.from({ length: CELLS }, (_, i) => i);
-  for (;;) {
-    const solution = randomPath(new Set(shuffle(all, rand).slice(0, rocks)), rand);
-    if (!solution) continue;
-    // Finding a path takes the longest, so each one gets a few tries with different items.
-    for (let n = 0; n < 5; n++) {
-      const tiles = furnish(solution, counts, rand);
-      if (tiles && countSolutions(tiles) === 1) return { tiles, solution, monster: MONSTERS[Math.floor(rand() * MONSTERS.length)] };
-    }
-  }
 }
 
 /** The board with nothing on it but rocks, the start and the castle. */

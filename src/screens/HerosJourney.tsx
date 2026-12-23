@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Board, NAMES, Picture, TileFace } from '../components/JourneyBoard';
 import { KnightFigure } from '../components/Knight';
 import {
-  FOES, FOOD, ITEMS, LINES, MAX_ENERGY, MONSTERS, WEAPONS,
+  FOES, ITEMS, LINES, MAX_ENERGY, WEAPONS,
   isFoe, keepsWeapons, openCount, neighbors, saveJourney, saveJourneyRun, savedJourney, tryStep, usesEnergy, walk,
   type Foe, type Item, type Journey, type Knight, type SavedJourney, type Tile,
 } from '../logic/journey';
@@ -15,7 +15,8 @@ import { CheckRow } from './HiddenPipes';
 import { MapEditor } from './MapEditor';
 
 /**
- * Hero's Journey 1.6: a map editor, where a map can be painted, tested and checked for its number of solutions.
+ * Hero's Journey 1.6: a map editor, where a map can be painted, tested and checked for its number of solutions,
+ * starting from scratch or from a board he is playing. New boards never use energy.
  * 1.5: without energy, one sword, one shield and one garlic last the whole board, each foe needs different ones,
  * and he fights them in any order. Two rocks more, and maps with more to figure out.
  * Tapping any tile on the path goes back to it.
@@ -38,15 +39,17 @@ export function HerosJourney({ onExit }: { onExit: () => void }) {
     window.scrollTo(0, 0);
   };
   const [making, setMaking] = useState(false);
-  const [editing, setEditing] = useState(false);
+  /** The board to open in the editor, or the last map edited. */
+  const [editing, setEditing] = useState<Tile[] | 'last' | null>(null);
+  const edit = (what: Tile[] | 'last') => { setGame(null); setEditing(what); window.scrollTo(0, 0); };
   /** A map from the editor being tried out. */
   const [test, setTest] = useState<{ id: number; journey: Journey } | null>(null);
-  const tryOut = (journey: Journey) => { sfx.unlockAudio(); setTest({ id: Date.now(), journey }); window.scrollTo(0, 0); };
-  const start = async (energy: boolean) => {
+  const tryOut = (journey: Journey) => { sfx.unlockAudio(); setTest({ id: Date.now(), journey }); setEditing('last'); window.scrollTo(0, 0); };
+  const start = async () => {
     if (making) return;
     sfx.unlockAudio(); // has to happen during the tap, before any wait
     setMaking(true);
-    const journey = await takeJourney(energy);
+    const journey = await takeJourney();
     setMaking(false);
     open({ journey, path: [journey.solution[0]], elapsedMs: 0 });
   };
@@ -54,22 +57,21 @@ export function HerosJourney({ onExit }: { onExit: () => void }) {
     const back = () => { setTest(null); window.scrollTo(0, 0); };
     return <Round key={test.id} test saved={{ journey: test.journey, path: [test.journey.tiles.indexOf('start')], elapsedMs: 0 }} making={false} onExit={back} onAgain={() => tryOut(test.journey)} />;
   }
-  if (editing) return <MapEditor onExit={() => setEditing(false)} onTest={tryOut} />;
-  if (!game) return <Intro onExit={onExit} making={making} onStart={start} onContinue={open} onEdit={() => { setEditing(true); window.scrollTo(0, 0); }} />;
-  return <Round key={game.id} saved={game} making={making} onExit={onExit} onAgain={() => start(usesEnergy(game.journey.tiles))} />;
+  if (editing) return <MapEditor open={editing === 'last' ? undefined : editing} onExit={() => setEditing(null)} onTest={tryOut} />;
+  if (!game) return <Intro onExit={onExit} making={making} onStart={start} onContinue={open} onEdit={() => edit('last')} />;
+  return <Round key={game.id} saved={game} making={making} onExit={onExit} onAgain={start} onEdit={() => edit(game.journey.tiles)} />;
 }
 
 /** Shown on the button in the rare case that the next board isn't ready yet. */
 const MAKING = 'Drawing the map…';
 
 const OPTIONS_KEY = 'herosJourney.options';
-interface Options { energy: boolean; editor: boolean }
-function savedOptions(): Options {
-  const defaults = { energy: true, editor: false };
-  try { return { ...defaults, ...JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? '{}') }; } catch { return defaults; }
+/** Whether the map editor is ticked. */
+function savedEditor(): boolean {
+  try { return JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? '{}').editor === true; } catch { return false; }
 }
-function saveOptions(options: Options) {
-  try { localStorage.setItem(OPTIONS_KEY, JSON.stringify(options)); } catch { /* private mode */ }
+function saveEditor(editor: boolean) {
+  try { localStorage.setItem(OPTIONS_KEY, JSON.stringify({ editor })); } catch { /* private mode */ }
 }
 
 const FOE_INFO: Record<Foe, { name: string; rank: string }> = {
@@ -80,17 +82,14 @@ const FOE_INFO: Record<Foe, { name: string; rank: string }> = {
 
 function Intro({ making, onStart, onContinue, onEdit, onExit }: {
   making: boolean;
-  onStart: (energy: boolean) => void; onContinue: (saved: SavedJourney) => void; onEdit: () => void; onExit: () => void;
+  onStart: () => void; onContinue: (saved: SavedJourney) => void; onEdit: () => void; onExit: () => void;
 }) {
-  const [options, setOptions] = useState(savedOptions);
-  const change = (part: Partial<Options>) => { const o = { ...options, ...part }; setOptions(o); saveOptions(o); };
-  const { editor } = options;
-  const energy = options.energy && !editor; // maps from the editor never use energy
+  const [editor, setEditor] = useState(savedEditor);
   const [unfinished] = useState(savedJourney);
-  useEffect(() => { if (!energy && !editor) prepareJourney(); }, [energy, editor]);
+  useEffect(() => { if (!editor) prepareJourney(); }, [editor]);
   const row = (tiles: Tile[], text: string) => (
     <>
-      <span class="hj-row">{tiles.map((t) => <TileFace key={t} tile={t} monster={MONSTERS[0]} />)}</span>
+      <span class="hj-row">{tiles.map((t) => <TileFace key={t} tile={t} />)}</span>
       <span>{text}</span>
     </>
   );
@@ -100,32 +99,24 @@ function Intro({ making, onStart, onContinue, onEdit, onExit }: {
       <div class="fc-intro fade-in-late">
         <div class="deco fc-rules">
           <h2>How to play</h2>
-          <p>Lead the knight through every tile once, and finish at his castle.{energy && ' Each step costs 1 energy.'}</p>
+          <p>Lead the knight through every tile once, and finish at his castle.</p>
           <div class="hj-legend">
-            {energy ? row(['ham'], `A ham bone gives ${FOOD} energy, but only if it fits. The most he can hold is ${MAX_ENERGY}.`)
-              : row(['shovel', 'hole'], 'A shovel gets him across one hole.')}
+            {row(['shovel', 'hole'], 'A shovel gets him across one hole.')}
             {row(['key', 'lock'], 'A key opens one lock.')}
-            {energy ? row(['sword', 'shield', 'monster'], 'A sword and a shield defeat one monster.') : (
-              <>
-                {row(['sword', 'zombie'], 'He needs the sword to defeat the zombie.')}
-                {row(['shield', 'ghost'], 'For the ghost, he needs the shield too.')}
-                {row(['garlic', 'vampire'], 'For the vampire, he needs all that and the garlic.')}
-              </>
-            )}
+            {row(['sword', 'zombie'], 'He needs the sword to defeat the zombie.')}
+            {row(['shield', 'ghost'], 'For the ghost, he needs the shield too.')}
+            {row(['garlic', 'vampire'], 'For the vampire, he needs all that and the garlic.')}
           </div>
-          <p>{energy ? 'He can carry only one of each item.' : 'He keeps his weapons, but can carry only one shovel and one key at a time.'} Tiles he can enter next are outlined in green. Tap anywhere on his path to go back there.</p>
+          <p>He keeps his weapons, but can carry only one shovel and one key at a time. Tiles he can enter next are outlined in green. Tap anywhere on his path to go back there.</p>
         </div>
         <span class="fc-note center">Every board has exactly one solution. Leave any time and your path is saved.</span>
-        <div class="hp-checks">
-          <CheckRow label="Map editor" on={editor} onChange={(on) => change({ editor: on })} />
-          {!editor && <CheckRow label="Play without energy" on={!energy} onChange={(off) => change({ energy: !off })} />}
-        </div>
+        <CheckRow label="Map editor" on={editor} onChange={(on) => { setEditor(on); saveEditor(on); }} />
         {editor ? <button type="button" class="btn-ink btn-wide fc-start" onClick={onEdit}>Open the editor</button> : unfinished ? (
           <div class="result-actions fc-start">
             <button type="button" class="btn-ink btn-wide" onClick={() => onContinue(unfinished)}>Continue journey</button>
-            <button type="button" class="btn-line" disabled={making} onClick={() => onStart(energy)}>{making ? MAKING : 'New board'}</button>
+            <button type="button" class="btn-line" disabled={making} onClick={() => onStart()}>{making ? MAKING : 'New board'}</button>
           </div>
-        ) : <button type="button" class="btn-ink btn-wide fc-start" disabled={making} onClick={() => onStart(energy)}>{making ? MAKING : 'Start'}</button>}
+        ) : <button type="button" class="btn-ink btn-wide fc-start" disabled={making} onClick={() => onStart()}>{making ? MAKING : 'Start'}</button>}
       </div>
     </div>
   );
@@ -142,12 +133,12 @@ function stepSound(tile: Tile) {
 type Phase = 'play' | 'home' | 'shown';
 
 /** One board. A `test` of a map from the editor isn't saved or counted, and exits to the editor. */
-function Round({ saved, making, test = false, onExit, onAgain }: { saved: SavedJourney; making: boolean; test?: boolean; onExit: () => void; onAgain: () => void }) {
+function Round({ saved, making, test = false, onExit, onAgain, onEdit }: { saved: SavedJourney; making: boolean; test?: boolean; onExit: () => void; onAgain: () => void; onEdit?: () => void }) {
   const { day, openDailyStats } = useApp();
   const { journey } = saved;
   const { tiles, solution } = journey;
   const [path, setPath] = useState(saved.path);
-  useEffect(() => { if (!test && !usesEnergy(tiles)) prepareJourney(); }, []);
+  useEffect(() => { if (!test) prepareJourney(); }, []);
   const [phase, setPhase] = useState<Phase>('play');
   /** What he says about the tile just tapped. */
   const [said, setSaid] = useState<{ at: number; text: string } | null>(null);
@@ -245,8 +236,9 @@ function Round({ saved, making, test = false, onExit, onAgain }: { saved: SavedJ
           <Board journey={journey} path={home ? path : solution} />
           <div class="result-actions">
             <button type="button" class="btn-ink btn-wide" onClick={onExit}>{test ? 'Back to the editor' : 'Back to menu'}</button>
-            <div class="result-pair">
+            <div class="result-pair hj-tools">
               <button type="button" class="btn-line" disabled={making} onClick={onAgain}>{making ? MAKING : test ? 'Test again' : 'Play again'}</button>
+              {free && onEdit && <button type="button" class="btn-line" onClick={onEdit}>Edit map</button>}
               {!test && <button type="button" class="btn-line" onClick={() => openDailyStats('heros-journey')}>Daily stats</button>}
             </div>
           </div>
@@ -275,10 +267,11 @@ function Round({ saved, making, test = false, onExit, onAgain }: { saved: SavedJ
               : <span class="fc-note">{left} {left === 1 ? 'tile' : 'tiles'} left. Tap his path to go back.</span>}
           </div>
         )}
-        <div class="result-pair">
+        <div class="result-pair hj-tools">
           <button type="button" class="btn-line" disabled={path.length === 1} onClick={() => go(path.slice(0, 1))}>Start over</button>
+          {free && onEdit && <button type="button" class="btn-line" onClick={onEdit}>Edit map</button>}
           {test ? <button type="button" class="btn-line" onClick={onExit}>End test</button>
-            : <button type="button" class="btn-line" onClick={showSolution}>{giveUp ? 'Tap again to give up' : 'Show solution'}</button>}
+            : <button type="button" class="btn-line" onClick={showSolution}>{giveUp ? 'Tap again' : 'Show solution'}</button>}
         </div>
       </div>
     </div>

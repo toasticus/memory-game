@@ -8,11 +8,11 @@ export const NAMES: Record<Tile, string> = {
   plain: 'empty', rock: 'rock', start: 'start', castle: 'castle', ham: 'ham bone', shovel: 'shovel', hole: 'hole', key: 'key', lock: 'lock', sword: 'sword', shield: 'shield', garlic: 'garlic', monster: 'monster', zombie: 'zombie', ghost: 'ghost', vampire: 'vampire',
 };
 
-export function Picture({ tile, monster }: { tile: Tile; monster: string }) {
+export function Picture({ tile, monster }: { tile: Tile; monster?: string }) {
   return <span class="hj-pic">{tile === 'shovel' ? <Shovel /> : tile === 'monster' ? monster : EMOJI[tile]}</span>;
 }
 
-export function TileFace({ tile, monster }: { tile: Tile; monster: string }) {
+export function TileFace({ tile, monster }: { tile: Tile; monster?: string }) {
   if (tile === 'plain' || tile === 'start') return null;
   if (tile === 'rock') return <span class="hj-tile is-rock" />;
   return (
