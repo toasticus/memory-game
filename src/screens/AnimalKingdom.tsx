@@ -10,7 +10,8 @@ import {
 import * as sfx from '../logic/sfx';
 
 /**
- * Animal Kingdom 1.2: answers show one at a time, each with its own sound, and the lion question follows by itself.
+ * Animal Kingdom 1.3: the lion's path is drawn as it walks and stays up, and each question's answers have a color.
+ * 1.2: answers show one at a time, each with its own sound, and the lion question follows by itself.
  * 1.1: a timer bar shows how long a full group stays in view, and each question can have a time limit.
  * 1.0: three groups of animals appear one tile at a time and hide, then a lion walks over the board
  * and eats one of each. First find what is left of one kind, then the squares where the lion ate. Unscored for now.
