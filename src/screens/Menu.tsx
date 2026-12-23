@@ -5,6 +5,7 @@ import { ActivityIcon, Check, Ornament } from '../components/icons';
 import { longDate } from '../logic/day';
 import { partyMeter } from '../logic/schedule';
 import { meterWords } from '../logic/scoring';
+import { savedJourneyRuns } from '../logic/journey';
 import type { ActivityId } from '../model/types';
 import { Nav } from './Nav';
 import { labelFor } from '../logic/scoring';
@@ -62,6 +63,8 @@ export function Menu({ opening, onOpen, onNav }: {
       <div class="cards">
         {ACTIVITIES.map((a) => {
           const best = today?.best[a.id];
+          // Unscored games have no best score, only a checkmark for having finished one today.
+          const played = !!a.unscored && savedJourneyRuns().some((r) => r.day === day);
           const selected = opening?.id === a.id;
           return (
             <button
@@ -79,9 +82,10 @@ export function Menu({ opening, onOpen, onNav }: {
                   ? <span class="card-note">Arrives in a later update</span>
                   : best
                     ? <span class="sc card-label fade-away">{labelFor(best.points).toLowerCase()}</span>
+                    : played ? <span class="sc card-label fade-away">played</span>
                     : <span class="card-note fade-away">Not yet played</span>}
               </span>
-              {best && <span class="card-side fade-away"><Check /></span>}
+              {(best || played) && <span class="card-side fade-away"><Check /></span>}
             </button>
           );
         })}

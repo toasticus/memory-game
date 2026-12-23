@@ -3,6 +3,7 @@ import { ActivityIcon, Ornament, Stopwatch } from '../components/icons';
 import { formatTime } from '../components/Timer';
 import { longDate } from '../logic/day';
 import { RECENT_RUNS, dailyBoard, runDetails, runMistakes } from '../logic/scoreboard';
+import { savedJourneyRuns } from '../logic/journey';
 import type { ActivityId, RoundResult } from '../model/types';
 import { ACTIVITIES, STATS_VERSION, useApp } from '../store/app';
 import { MAX_MISTAKES } from '../logic/foodchain';
@@ -51,7 +52,7 @@ function Daily({ activity }: { activity?: ActivityId }) {
         ))}
       </div>
       <h2 class="st-title">{info.title}</h2>
-      {best ? (
+      {info.unscored ? <Times day={day} /> : best ? (
         <>
           <section class="deco st-best">
             <h3 class="sc">best today</h3>
@@ -69,8 +70,34 @@ function Daily({ activity }: { activity?: ActivityId }) {
   );
 }
 
+/** The day's times for a game without points yet: the fastest, then the latest. */
+function Times({ day }: { day: string }) {
+  const runs = savedJourneyRuns().filter((r) => r.day === day).reverse();
+  if (!runs.length) return <p class="center muted st-empty">Not yet finished today.</p>;
+  const row = (r: (typeof runs)[number]) => (
+    <div class="st-run">
+      <span class="st-points">{formatTime(Math.floor(r.durationMs / 1000))}</span>
+      <span class="st-side st-at">{clockTime(r.endedAt)}</span>
+    </div>
+  );
+  return (
+    <>
+      <section class="deco st-best">
+        <h3 class="sc">fastest today</h3>
+        {row(runs.reduce((a, b) => (b.durationMs < a.durationMs ? b : a)))}
+      </section>
+      <section>
+        <h3 class="sc st-recent">{runs.length > RECENT_RUNS ? `latest ${RECENT_RUNS} of ${runs.length} journeys` : 'latest journeys'}</h3>
+        <ol class="st-runs">{runs.slice(0, RECENT_RUNS).map((r) => <li key={r.endedAt}>{row(r)}</li>)}</ol>
+      </section>
+    </>
+  );
+}
+
+const clockTime = (ms: number) => new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+
 function Run({ r }: { r: RoundResult }) {
-  const at = new Date(r.startedAt + r.durationMs).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  const at = clockTime(r.startedAt + r.durationMs);
   return (
     <div class="st-run">
       <span class="st-points">{r.points} <small>points</small></span>

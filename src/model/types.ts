@@ -85,7 +85,7 @@ export interface ContentBank {
  * Ids stay the same when a game is renamed, so saved rounds keep matching: 'sprint' is Face to Name and
  * 'hidden-sums' is Hidden Numbers. 'facts' is the retired Facts to Name, kept for its saved rounds.
  */
-export type ActivityId = 'sprint' | 'name-face' | 'facts' | 'hidden-sums' | 'food-chain' | 'hidden-pipes' | 'animal-kingdom';
+export type ActivityId = 'sprint' | 'name-face' | 'facts' | 'hidden-sums' | 'food-chain' | 'hidden-pipes' | 'animal-kingdom' | 'heros-journey';
 
 export interface Person {
   /** = identity id (an identity is met at most once; reused faces get new identities). */
