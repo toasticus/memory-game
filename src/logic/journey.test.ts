@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  bare, isDoorway, reachableKeys,
+  FIGHT_GAP, FIRST_FIGHT, FOES, HOME_GAP, bare, isDoorway, isFoe, reachableKeys,
   CELLS, LINES, NEAR_KEYS, MONSTERS, NO_ENERGY, WITH_ENERGY, countSolutions, enter, legalPath, makeJourney, neighbors, newKnight, tryStep, usesEnergy, walk,
   type Knight, type Tile,
 } from './journey';
@@ -37,6 +37,15 @@ describe('enter', () => {
     expect(enter(knight(5, 'shield'), 'monster')).toBe('noSword');
     expect(enter(knight(5, 'sword', 'shield'), 'monster')).toEqual(knight(4));
   });
+  it('fights the zombie, then the ghost, then the vampire', () => {
+    let k = knight(null);
+    for (const [n, foe] of FOES.entries()) {
+      for (const later of FOES.filter((f) => f !== foe)) expect(enter({ ...k, pack: { ...k.pack, sword: true, shield: true } }, later)).toBe('tooStrong');
+      expect(enter(k, foe)).toBe('unarmed');
+      k = enter({ ...k, pack: { ...k.pack, sword: true, shield: true } }, foe) as Knight;
+      expect(k).toEqual({ ...knight(null), beaten: n + 1 });
+    }
+  });
 });
 
 /** Every way home by the rules alone, without the solver's shortcuts. */
@@ -62,11 +71,11 @@ describe.each([['with energy', WITH_ENERGY, 0], ['without energy', NO_ENERGY, nu
   it('makes boards with one solution that uses up everything', () => {
     for (const { tiles, solution, monster } of boards) {
       expect(tiles.filter((t) => t === 'rock')).toHaveLength(recipe.rocks);
-      for (const [tile, count] of Object.entries(recipe.counts)) expect(tiles.filter((t) => t === tile)).toHaveLength(count);
+      for (const [tile, count] of Object.entries(recipe.counts)) expect(tiles.filter((t) => (isFoe(t) ? 'monster' : t) === tile)).toHaveLength(count);
       expect(new Set(solution).size).toBe(CELLS - recipe.rocks);
       expect(legalPath(tiles, solution)).toBe(true);
       expect(tiles[solution[solution.length - 1]]).toBe('castle');
-      expect(walk(tiles, solution)).toEqual(knight(energyLeft));
+      expect(walk(tiles, solution)).toEqual({ ...knight(energyLeft), beaten: recipe === NO_ENERGY ? FOES.length : 0 });
       expect(MONSTERS).toContain(monster);
     }
   });
@@ -92,8 +101,18 @@ describe('boards without energy', () => {
       let locks = 0, monsters = 0;
       for (const i of solution) {
         if (tiles[i] === 'lock') locks++;
-        if (tiles[i] === 'monster') expect(++monsters).toBeLessThanOrEqual(locks);
+        if (isFoe(tiles[i])) expect(++monsters).toBeLessThanOrEqual(locks);
       }
+      expect(monsters).toBe(FOES.length);
+    }
+  });
+  it('spread the fights out, in order', () => {
+    for (const { tiles, solution } of boards) {
+      const [zombie, ghost, vampire] = FOES.map((f) => solution.indexOf(tiles.indexOf(f)));
+      expect(zombie).toBeLessThanOrEqual(FIRST_FIGHT);
+      expect(ghost - zombie).toBeGreaterThanOrEqual(FIGHT_GAP);
+      expect(vampire - ghost).toBeGreaterThanOrEqual(FIGHT_GAP);
+      expect(solution.length - 1 - vampire).toBeGreaterThanOrEqual(HOME_GAP);
     }
   });
   it('have keys within reach and are not given away by the rocks', () => {
