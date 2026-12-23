@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ANIMALS, GROUP_SIZES, SCENERY_COUNT, SIZE, adjacent, makeKingdom, onEdge, remaining, sceneryOk } from './kingdom';
+import { ANIMALS, GROUP_SIZES, MAX_MUSHROOMS, SCENERY_COUNT, SIZE, adjacent, makeKingdom, onEdge, remaining, sceneryOk } from './kingdom';
 import { seeded } from './rng';
 
 const at = (r: number, c: number) => r * SIZE + c;
@@ -25,6 +25,7 @@ describe('makeKingdom', () => {
         const rocks = [...g.scenery.keys()], animals = g.groups.flatMap((x) => x.cells);
         expect(rocks).toHaveLength(SCENERY_COUNT);
         expect(sceneryOk(rocks)).toBe(true);
+        expect([...g.scenery.values()].filter((x) => x === 'mushroom').length).toBeLessThanOrEqual(MAX_MUSHROOMS);
         expect(new Set([...rocks, ...animals]).size).toBe(SCENERY_COUNT + 3 * n);
         expect(new Set(g.groups.map((x) => x.animal)).size).toBe(3);
         g.groups.forEach((x) => { expect(ANIMALS[x.animal]).toBeDefined(); expect(x.cells).toHaveLength(n); });
