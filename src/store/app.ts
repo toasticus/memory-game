@@ -28,13 +28,14 @@ export const AppCtx = createContext<AppApi>(null as unknown as AppApi);
 export const useApp = () => useContext(AppCtx);
 
 /** version shows on the menu card; raise it with every update to that activity. */
-export interface ActivityInfo { id: ActivityId; title: string; ready: boolean; people: boolean; version: string }
+export interface ActivityInfo { id: ActivityId; title: string; ready: boolean; people: boolean; version: string; /** Still being tested: gives a checkmark, but no points or stats. */ unscored?: boolean }
 export const ACTIVITIES: ActivityInfo[] = [
   { id: 'sprint', title: 'Face to Name', ready: true, people: true, version: '2.2' },
   { id: 'name-face', title: 'Name to Face', ready: true, people: true, version: '1.2' },
   { id: 'hidden-sums', title: 'Hidden Numbers', ready: true, people: false, version: '2.1' },
   { id: 'food-chain', title: 'Food Chain', ready: true, people: false, version: '2.8' },
   { id: 'hidden-pipes', title: 'Hidden Pipes', ready: true, people: false, version: '1.3' },
+  { id: 'animal-kingdom', title: 'Animal Kingdom', ready: true, people: false, version: '1.0', unscored: true },
 ];
 
 /** Shown beside the Stats page's title; raise it with every update to Stats. */

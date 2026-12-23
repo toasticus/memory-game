@@ -11,6 +11,7 @@ import { Result } from './Result';
 import { HiddenNumbers } from './HiddenNumbers';
 import { FoodChain } from './FoodChain';
 import { HiddenPipes } from './HiddenPipes';
+import { AnimalKingdom } from './AnimalKingdom';
 import { ROUND_SIZE } from '../logic/faces';
 import { shuffle } from '../logic/rng';
 
@@ -25,6 +26,7 @@ export function ActivityScreen({ id, onExit }: { id: ActivityId; onExit: () => v
   if (id === 'hidden-sums') return <HiddenNumbers onExit={onExit} />;
   if (id === 'food-chain') return <FoodChain onExit={onExit} />;
   if (id === 'hidden-pipes') return <HiddenPipes onExit={onExit} />;
+  if (id === 'animal-kingdom') return <AnimalKingdom onExit={onExit} />;
   if (id === 'sprint' || id === 'name-face') return <FaceActivity id={id} onExit={onExit} />;
   return null; // 'facts' is retired
 }

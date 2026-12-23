@@ -1,0 +1,157 @@
+import { shuffle } from './rng';
+
+/**
+ * Animal Kingdom's board: a 7 × 7 grid with scenery that stays in view, three groups of hidden animals, and a
+ * lion that walks in from one edge, eats one animal of each kind and leaves over an edge. Squares are numbered
+ * row by row from the top left.
+ */
+export const SIZE = 7;
+const CELLS = Array.from({ length: SIZE * SIZE }, (_, i) => i);
+
+export type Scenery = 'rock' | 'mushroom' | 'tree' | 'wheat';
+export const SCENERY: Record<Scenery, string> = { rock: '🪨', mushroom: '🍄', tree: '🌳', wheat: '🌾' };
+export const SCENERY_COUNT = 7;
+/** Scenery tiles that touch, corners included, form clumps of at most this many. */
+export const MAX_CLUMP = 3;
+
+export type Animal = 'mouse' | 'snake' | 'goat' | 'hippo' | 'orangutan' | 'giraffe' | 'zebra';
+export const ANIMALS: Record<Animal, { emoji: string; one: string; many: string }> = {
+  mouse: { emoji: '🐁', one: 'mouse', many: 'mice' },
+  snake: { emoji: '🐍', one: 'snake', many: 'snakes' },
+  goat: { emoji: '🐐', one: 'goat', many: 'goats' },
+  hippo: { emoji: '🦛', one: 'hippo', many: 'hippos' },
+  orangutan: { emoji: '🦧', one: 'orangutan', many: 'orangutans' },
+  giraffe: { emoji: '🦒', one: 'giraffe', many: 'giraffes' },
+  zebra: { emoji: '🦓', one: 'zebra', many: 'zebras' },
+};
+export const LION = '🦁';
+/** Kinds of animal in a game, and so also the lion's meals. */
+export const KINDS = 3;
+
+export const GROUP_SIZES = [3, 4, 5, 6];
+export const DEFAULT_GROUP = 4;
+/** How long a full group stays in view; null = never hides, which is practice. */
+export const KINGDOM_HIDE_CHOICES: (number | null)[] = [3000, 6000, 9000, 15000, null];
+export const DEFAULT_KINGDOM_HIDE = 6000;
+
+export const rowOf = (i: number) => Math.floor(i / SIZE);
+export const colOf = (i: number) => i % SIZE;
+export const onEdge = (i: number) => rowOf(i) === 0 || colOf(i) === 0 || rowOf(i) === SIZE - 1 || colOf(i) === SIZE - 1;
+const gap = (a: number, b: number) => [Math.abs(rowOf(a) - rowOf(b)), Math.abs(colOf(a) - colOf(b))];
+/** Next to each other: above, below, left or right. */
+export const adjacent = (a: number, b: number) => { const [r, c] = gap(a, b); return r + c === 1; };
+export const diagonal = (a: number, b: number) => { const [r, c] = gap(a, b); return r === 1 && c === 1; };
+const NEIGHBOURS = CELLS.map((i) => CELLS.filter((j) => adjacent(i, j)));
+
+/**
+ * Whether scenery on these squares leaves the board open: no clump of more than three tiles, and nothing diagonal
+ * to a scenery tile on the edge. Checked over every layout of seven: none that passes cuts any square off.
+ */
+export function sceneryOk(cells: number[]): boolean {
+  if (cells.some((a) => onEdge(a) && cells.some((b) => diagonal(a, b)))) return false;
+  const seen = new Set<number>();
+  for (const from of cells) {
+    if (seen.has(from)) continue;
+    const clump = [from];
+    seen.add(from);
+    for (const a of clump) {
+      for (const b of cells) {
+        if (!seen.has(b) && (adjacent(a, b) || diagonal(a, b))) { seen.add(b); clump.push(b); }
+      }
+    }
+    if (clump.length > MAX_CLUMP) return false;
+  }
+  return true;
+}
+
+export interface KingdomGame {
+  scenery: Map<number, Scenery>;
+  /** In the order they appear, each with its squares in the order they appear. */
+  groups: { animal: Animal; cells: number[] }[];
+  /** Every square the lion steps on, in order. */
+  path: number[];
+  /** Where the lion eats, in order: one animal of each kind. */
+  meals: number[];
+  /** The kind to find in the first question. */
+  asked: Animal;
+}
+
+const pick = <T,>(xs: T[], rand: () => number) => xs[Math.floor(rand() * xs.length)];
+
+const MIN_PATH = 16, MAX_PATH = 28;
+/** Animals the lion walks over in all, so its route doesn't give its meals away. */
+const MIN_CROSSED = KINDS + 2;
+/** Steps between two meals, and from an edge to the nearest one. */
+const MEAL_GAP = 3, EDGE_GAP = 2;
+
+/** One try at a walk from edge to edge that never repeats a square, or null if it ran into a dead end. */
+function walk(blocked: Set<number>, rand: () => number): number[] | null {
+  const path = [pick(CELLS.filter((i) => onEdge(i) && !blocked.has(i)), rand)];
+  const goal = MIN_PATH + Math.floor(rand() * 9);
+  while (path.length < goal || !onEdge(path[path.length - 1])) {
+    const open = NEIGHBOURS[path[path.length - 1]].filter((j) => !blocked.has(j) && !path.includes(j));
+    if (!open.length || path.length >= MAX_PATH) return null;
+    path.push(pick(open, rand));
+  }
+  return path;
+}
+
+/** Three stops on the path, one per kind, spaced out; null if this path has none. */
+function chooseMeals(path: number[], kindAt: Map<number, Animal>, kinds: Animal[], rand: () => number): number[] | null {
+  const stops = kinds.map((k) => path.flatMap((cell, at) => (kindAt.get(cell) === k ? [at] : [])));
+  if (stops.some((s) => !s.length) || stops.flat().length < MIN_CROSSED) return null;
+  for (let tries = 0; tries < 12; tries++) {
+    const at = stops.map((s) => pick(s, rand)).sort((a, b) => a - b);
+    if (at[0] >= EDGE_GAP && path.length - 1 - at[at.length - 1] >= EDGE_GAP
+      && at.every((x, i) => i === 0 || x - at[i - 1] >= MEAL_GAP)) return at.map((x) => path[x]);
+  }
+  return null;
+}
+
+export function makeKingdom(groupSize: number, rand: () => number = Math.random): KingdomGame {
+  for (;;) {
+    const cells = shuffle(CELLS, rand);
+    const rocks = cells.slice(0, SCENERY_COUNT);
+    if (!sceneryOk(rocks)) continue;
+    const animals = shuffle(Object.keys(ANIMALS) as Animal[], rand).slice(0, KINDS);
+    const groups = animals.map((animal, k) => ({
+      animal, cells: cells.slice(SCENERY_COUNT + k * groupSize, SCENERY_COUNT + (k + 1) * groupSize),
+    }));
+    const kindAt = new Map(groups.flatMap((g) => g.cells.map((i) => [i, g.animal] as const)));
+    const blocked = new Set(rocks);
+    // A walk usually turns up within 20 tries. A board that needs far more is dropped for a new one.
+    for (let tries = 0; tries < 2000; tries++) {
+      const path = walk(blocked, rand);
+      const meals = path && chooseMeals(path, kindAt, animals, rand);
+      if (!path || !meals) continue;
+      const scenery = new Map(rocks.map((i) => [i, pick(Object.keys(SCENERY) as Scenery[], rand)]));
+      return { scenery, groups, path, meals, asked: pick(animals, rand) };
+    }
+  }
+}
+
+/** The asked animals the lion left: the answers to the first question. */
+export function remaining(g: KingdomGame): number[] {
+  return g.groups.find((x) => x.animal === g.asked)!.cells.filter((i) => !g.meals.includes(i));
+}
+
+/** A finished game. Unscored while Zack tests it, so games are kept apart from the app's rounds. */
+export interface KingdomRecord {
+  day: string;
+  startedAt: number;
+  durationMs: number;
+  groupSize: number;
+  hideMs: number;
+  animalsRight: number;
+  mealsRight: number;
+}
+const GAMES_KEY = 'animalKingdom.games';
+export function savedKingdomGames(): KingdomRecord[] {
+  try {
+    const all = JSON.parse(localStorage.getItem(GAMES_KEY) ?? '[]');
+    return Array.isArray(all) ? all : [];
+  } catch { return []; }
+}
+export function saveKingdomGame(r: KingdomRecord) {
+  try { localStorage.setItem(GAMES_KEY, JSON.stringify([...savedKingdomGames(), r])); } catch { /* private mode */ }
+}

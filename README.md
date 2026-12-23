@@ -20,6 +20,7 @@ Every push to `main` builds and deploys to GitHub Pages (`.github/workflows/depl
 - Face to Name: 10 faces, typed answers, misspellings forgiven, last-name bonus
 - Name to Face: pick the right one of six portraits before the countdown ends
 - Both face games have four levels, which set how many facts are shown as hints; your own clue can be shown for 20% of the points
+- Animal Kingdom: remember where three kinds of animals hide while a lion prowls the board (unscored while it is being tested)
 - Rewards: color schemes and background patterns unlocked by lifetime points
 - The menu-to-activity transition from the approved mock-ups
 - Stats: a daily scoreboard per activity, with the day's best run and the five latest runs

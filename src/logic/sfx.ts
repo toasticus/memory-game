@@ -4,6 +4,9 @@
  * A settings screen with a sound switch is planned for later.
  */
 
+import { CHOSEN, renderCall } from './animalSounds';
+import type { Animal } from './kingdom';
+
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
 let noiseBuf: AudioBuffer | null = null;
@@ -301,6 +304,40 @@ export function clink(kind: 'straight' | 'corner' | 'tee' | 'plus') {
   const c = audio(); if (!c) return;
   const s = c.createBufferSource();
   s.buffer = clinkBuffer(c, kind === 'straight' || kind === 'corner' ? kind : 'junction');
+  s.connect(master!);
+  s.start();
+}
+
+const callBufs = new Map<Animal, AudioBuffer>();
+function callBuffer(c: AudioContext, animal: Animal): AudioBuffer {
+  let buf = callBufs.get(animal);
+  if (!buf) {
+    const d = renderCall(...CHOSEN[animal], c.sampleRate);
+    buf = c.createBuffer(1, d.length, c.sampleRate);
+    buf.getChannelData(0).set(d);
+    callBufs.set(animal, buf);
+  }
+  return buf;
+}
+
+/** Works out these animals' calls ahead of time, so the first one plays on cue. */
+export function prepareCalls(animals: Animal[]) {
+  const c = audio(); if (!c) return;
+  animals.forEach((a) => callBuffer(c, a));
+}
+
+/** Pitches for one call after another, up to about a semitone and a half either way. */
+const CALL_PITCH = { low: 0.92, high: 1.09, apart: 0.04 };
+let lastPitch = 1;
+
+/** An animal appears (Animal Kingdom). Each call is pitched a little differently, and never close to the one before. */
+export function call(animal: Animal) {
+  const c = audio(); if (!c) return;
+  const s = c.createBufferSource();
+  s.buffer = callBuffer(c, animal);
+  let pitch = lastPitch;
+  while (Math.abs(pitch - lastPitch) < CALL_PITCH.apart) pitch = CALL_PITCH.low + Math.random() * (CALL_PITCH.high - CALL_PITCH.low);
+  s.playbackRate.value = lastPitch = pitch;
   s.connect(master!);
   s.start();
 }

@@ -1,0 +1,395 @@
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { ACTIVITIES, useApp } from '../store/app';
+import { ActivityHeader } from './Activity';
+import { Diamond, Miss, nextFrame, play, wait } from './FoodChain';
+import {
+  ANIMALS, DEFAULT_GROUP, DEFAULT_KINGDOM_HIDE, GROUP_SIZES, KINDS, KINGDOM_HIDE_CHOICES, LION, SCENERY, SIZE,
+  colOf, makeKingdom, remaining, rowOf, saveKingdomGame,
+  type Animal, type KingdomGame,
+} from '../logic/kingdom';
+import * as sfx from '../logic/sfx';
+
+/**
+ * Animal Kingdom 1.0: three groups of animals appear one tile at a time and hide, then a lion walks over the board
+ * and eats one of each. First find what is left of one kind, then the squares where the lion ate. Unscored for now.
+ */
+
+const info = ACTIVITIES.find((a) => a.id === 'animal-kingdom')!;
+const OPTIONS_KEY = 'animalKingdom.options';
+
+interface Options { groupSize: number; hideMs: number | null }
+const DEFAULTS: Options = { groupSize: DEFAULT_GROUP, hideMs: DEFAULT_KINGDOM_HIDE };
+
+function savedOptions(): Options {
+  try {
+    const o = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? '{}') } as Options;
+    return {
+      groupSize: GROUP_SIZES.includes(o.groupSize) ? o.groupSize : DEFAULTS.groupSize,
+      hideMs: KINGDOM_HIDE_CHOICES.includes(o.hideMs) ? o.hideMs : DEFAULTS.hideMs,
+    };
+  } catch { return DEFAULTS; }
+}
+function saveOptions(o: Options) {
+  try { localStorage.setItem(OPTIONS_KEY, JSON.stringify(o)); } catch { /* private mode */ }
+}
+
+/** Pauses, in ms: before the first tile, between tiles, and after a group hides. */
+const START_MS = 900, TILE_MS = 900, GROUP_GAP_MS = 900;
+/** The lion: time per square (it glides for 300 of it, see .ak-lion), and how long a meal takes. */
+const STEP_MS = 330, CHEW_MS = 700;
+/** Lets the last pick show before the answers. */
+const LAST_PICK_MS = 450;
+
+const newGame = (options: Options) => ({ options, board: makeKingdom(options.groupSize), startedAt: Date.now() });
+
+export function AnimalKingdom({ onExit }: { onExit: () => void }) {
+  const [game, setGame] = useState<ReturnType<typeof newGame> | null>(null);
+  if (!game) {
+    return <Intro onExit={onExit} onStart={(o) => { sfx.unlockAudio(); saveOptions(o); setGame(newGame(o)); }} />;
+  }
+  return <Round key={game.startedAt} {...game} onExit={onExit} onAgain={() => setGame(newGame(game.options))} />;
+}
+
+const Emoji = ({ e }: { e: string }) => <span class="fc-emoji">{e}</span>;
+const color = (a: Animal | 'lion') => ({ background: `var(--a-${a})` });
+
+function Intro({ onStart, onExit }: { onStart: (o: Options) => void; onExit: () => void }) {
+  const [o, setO] = useState(savedOptions);
+  const set = (part: Partial<Options>) => setO((prev) => ({ ...prev, ...part }));
+  return (
+    <div class="screen activity animal-kingdom">
+      <ActivityHeader title={info.title} onExit={onExit} />
+      <div class="fc-intro fade-in-late">
+        <div class="deco fc-rules">
+          <h2>How to play</h2>
+          <p>Three groups of animals appear, one tile at a time. {o.hideMs === null ? 'They stay in view.' : 'Each group hides once it is complete.'}</p>
+          <div class="ak-prey" aria-hidden="true">
+            {(Object.keys(ANIMALS) as Animal[]).map((a) => <span key={a} style={color(a)}><Emoji e={ANIMALS[a].emoji} /></span>)}
+          </div>
+          <p>Then a lion {LION} prowls the board and eats one animal of each kind.</p>
+          <ul>
+            <li>First, find the animals of one kind that are left.</li>
+            <li>Then, find the three squares where the lion ate.</li>
+          </ul>
+        </div>
+        <div class="fc-setting">
+          <span class="sc muted fc-small">animals per group</span>
+          <div class="fc-choices" role="group" aria-label="Animals per group">
+            {GROUP_SIZES.map((n) => (
+              <button key={n} type="button" aria-pressed={o.groupSize === n} onClick={() => set({ groupSize: n })}>{n}</button>
+            ))}
+          </div>
+          <span class="fc-note">{o.groupSize * KINDS} animals in all · {o.groupSize - 1 + KINDS} answers to find</span>
+        </div>
+        <div class="fc-setting">
+          <span class="sc muted fc-small">hide each group after</span>
+          <div class="fc-choices" role="group" aria-label="Hide each group after">
+            {KINGDOM_HIDE_CHOICES.map((ms) => (
+              <button key={String(ms)} type="button" aria-pressed={o.hideMs === ms} onClick={() => set({ hideMs: ms })}>
+                {ms === null ? 'Never' : `${ms / 1000} s`}
+              </button>
+            ))}
+          </div>
+          <span class="fc-note">{o.hideMs === null ? 'Practice: animals stay visible, no checkmark' : "Counted from the group's last tile"}</span>
+        </div>
+        <button type="button" class="btn-ink btn-wide fc-start" onClick={() => onStart(o)}>Start</button>
+      </div>
+    </div>
+  );
+}
+
+type Phase = 'groups' | 'lion' | 'find' | 'found' | 'meals' | 'end';
+
+function Round({ options, board, startedAt, onExit, onAgain }: {
+  options: Options; board: KingdomGame; startedAt: number; onExit: () => void; onAgain: () => void;
+}) {
+  const { day } = useApp();
+  const { groupSize, hideMs } = options;
+  const [phase, setPhase] = useState<Phase>('groups');
+  /** The group on show and how many of its tiles are down. */
+  const [group, setGroup] = useState(0);
+  const [placed, setPlaced] = useState(0);
+  const [shown, setShown] = useState<Set<number>>(new Set());
+  const [hidden, setHidden] = useState<Set<number>>(new Set());
+  const [eaten, setEaten] = useState<Set<number>>(new Set());
+  const [lion, setLion] = useState<{ row: number; col: number; visible: boolean } | null>(null);
+  const [picks, setPicks] = useState<number[]>([]);
+  const [found, setFound] = useState<number[]>([]);
+  const [endedAt, setEndedAt] = useState<number>();
+  const lionRef = useRef<HTMLDivElement>(null);
+  const alive = useRef(true);
+
+  const asked = ANIMALS[board.asked];
+  const answers = remaining(board);
+  const animalAt = new Map(board.groups.flatMap((g) => g.cells.map((i) => [i, g.animal] as const)));
+
+  useEffect(() => {
+    alive.current = true;
+    void show();
+    return () => { alive.current = false; };
+  }, []);
+
+  /** The part to watch: the groups appear and hide, then the lion walks. Stops if the player leaves. */
+  const show = async () => {
+    sfx.prepareCalls(board.groups.map((g) => g.animal));
+    const pause = async (ms: number) => { await wait(ms); return alive.current; };
+    if (!await pause(START_MS)) return;
+    for (const [k, g] of board.groups.entries()) {
+      setGroup(k);
+      for (const [n, cell] of g.cells.entries()) {
+        if (n && !await pause(TILE_MS)) return;
+        setPlaced(n + 1);
+        setShown((s) => new Set([...s, cell]));
+        sfx.call(g.animal);
+      }
+      if (!await pause(hideMs ?? DEFAULT_KINGDOM_HIDE)) return;
+      if (hideMs !== null) setHidden((h) => new Set([...h, ...g.cells]));
+      if (!await pause(GROUP_GAP_MS)) return;
+      setPlaced(0);
+    }
+
+    setPhase('lion');
+    const { path, meals } = board;
+    const start = outside(path[0]), exit = outside(path[path.length - 1]);
+    setLion({ ...start, visible: false });
+    await nextFrame();
+    if (!await pause(700)) return;
+    for (const cell of path) {
+      setLion({ row: rowOf(cell), col: colOf(cell), visible: true });
+      if (!await pause(STEP_MS)) return;
+      if (!meals.includes(cell)) continue;
+      sfx.growl();
+      // The tile empties under the lion, so nothing shows what it was.
+      setEaten((e) => new Set([...e, cell]));
+      void play(lionRef.current, SHAKE, { duration: CHEW_MS, easing: 'ease-in-out' });
+      if (!await pause(CHEW_MS + 250)) return;
+    }
+    setLion({ ...exit, visible: false });
+    if (!await pause(700)) return;
+    setLion(null);
+    setPhase('find');
+  };
+
+  const need = phase === 'find' ? answers.length : KINDS;
+  const asking = phase === 'find' || phase === 'meals';
+  const full = picks.length >= need;
+
+  /** Whether a square answers the current question: an animal tile, or for the lion's meals a square that looks empty. */
+  const canPick = (i: number) => {
+    if (!asking || full || board.scenery.has(i)) return false;
+    const isTile = animalAt.has(i) && !eaten.has(i);
+    return phase === 'find' ? isTile : !isTile;
+  };
+
+  const tap = (i: number) => {
+    if (!canPick(i)) return;
+    const next = picks.includes(i) ? picks.filter((x) => x !== i) : [...picks, i];
+    setPicks(next);
+    sfx.pop();
+    if (next.length < need) return;
+    void wait(LAST_PICK_MS).then(() => {
+      if (!alive.current) return;
+      const key = phase === 'find' ? answers : board.meals;
+      (next.every((x) => key.includes(x)) ? sfx.cleared : sfx.mistake)();
+      if (phase === 'find') {
+        setFound(next);
+        setPhase('found');
+        return;
+      }
+      const now = Date.now();
+      setEndedAt(now);
+      setPhase('end');
+      if (hideMs !== null) {
+        saveKingdomGame({
+          day, startedAt, durationMs: now - startedAt, groupSize, hideMs,
+          animalsRight: found.filter((x) => answers.includes(x)).length, mealsRight: next.filter((x) => board.meals.includes(x)).length,
+        });
+      }
+    });
+  };
+
+  const foundRight = found.filter((i) => answers.includes(i)).length;
+  const mealsRight = phase === 'end' ? picks.filter((i) => board.meals.includes(i)).length : 0;
+
+  /** What stands on a square now. */
+  const tileAt = (i: number) => {
+    const where = `Row ${rowOf(i) + 1}, column ${colOf(i) + 1}`;
+    const rock = board.scenery.get(i);
+    if (rock) return { label: `${where}: ${rock}`, tile: <span class="ak-tile scenery"><Emoji e={SCENERY[rock]} /></span> };
+    const animal = animalAt.get(i);
+    const picked = picks.includes(i);
+    const face = (a: Animal, cls = '') => <span key={`face${cls}`} class={`ak-tile ${cls}`} style={color(a)}><Emoji e={ANIMALS[a].emoji} /></span>;
+    const badge = (right: boolean) => <span class="ak-badge">{right ? <Tick /> : <Miss used />}</span>;
+
+    if (phase === 'end') {
+      const meal = board.meals.includes(i);
+      if (meal) {
+        return {
+          label: `${where}: ${ANIMALS[animal!].one}, eaten, ${picked ? 'found' : 'missed'}`,
+          tile: <>{face(animal!, `turned ${picked ? 'right' : 'missed'}`)}{picked && badge(true)}<span class="ak-meal"><Emoji e={LION} /></span></>,
+        };
+      }
+      if (picked) return { label: `${where}: empty, wrong pick`, tile: <><span class="ak-tile picked" />{badge(false)}</> };
+      return animal ? { label: `${where}: ${ANIMALS[animal].one}`, tile: face(animal, hidden.has(i) ? 'turned' : '') } : { label: `${where}: empty`, tile: null };
+    }
+    if (!animal || !shown.has(i) || eaten.has(i)) {
+      return { label: `${where}: empty${picked ? ', picked' : ''}`, tile: picked ? <span class="ak-tile picked" /> : null };
+    }
+    const name = ANIMALS[animal].one;
+    // The first question's answers stay up: the wrong picks as what they really were, and the ones missed.
+    if (phase === 'found' || phase === 'meals') {
+      const wasPicked = found.includes(i), right = answers.includes(i);
+      if (wasPicked || right) {
+        return {
+          label: `${where}: ${name}${phase === 'found' ? (wasPicked ? (right ? ', right' : ', wrong pick') : ', missed') : ''}`,
+          tile: phase === 'meals' ? face(animal)
+            : <>{face(animal, `turned ${right ? (wasPicked ? 'right' : 'missed') : ''}`)}{wasPicked && badge(right)}</>,
+        };
+      }
+    }
+    if (hidden.has(i)) {
+      return {
+        label: `${where}: hidden animal${picked ? ', picked' : ''}`,
+        tile: <><span class={`ak-tile${picked ? ' picked' : ''}`}><Diamond /></span>{phase === 'groups' && <span class="fc-flash" aria-hidden="true" />}</>,
+      };
+    }
+    return { label: `${where}: ${name}${picked ? ', picked' : ''}`, tile: <>{face(animal, 'pop')}{picked && <span class="ak-tile picked" style={{ background: 'transparent' }} />}</> };
+  };
+
+  const cells = (
+    <div class="hp-stage">
+      <div class="ak-board">
+        {phase === 'end' && <Path path={board.path} />}
+        {Array.from({ length: SIZE * SIZE }, (_, i) => {
+          const { label, tile } = tileAt(i);
+          return (
+            <div key={i} data-cell={i} class="ak-cell">
+              {asking
+                ? <>{tile}<button type="button" aria-label={label} aria-pressed={picks.includes(i)} disabled={!canPick(i)} onClick={() => tap(i)} /></>
+                : <span role="img" aria-label={label}>{tile}</span>}
+            </div>
+          );
+        })}
+        {lion && (
+          <div class="ak-lion" aria-hidden="true" style={{ left: `${(lion.col * 100) / SIZE}%`, top: `${(lion.row * 100) / SIZE}%`, opacity: lion.visible ? 1 : 0 }}>
+            <span ref={lionRef}><Emoji e={LION} /></span>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
+  if (phase === 'end') {
+    return (
+      <div class="screen activity animal-kingdom">
+        <ActivityHeader title={info.title} onExit={onExit} startedAt={startedAt} stopped={endedAt} />
+        <div class="fc-body">
+          <div class="ak-end" role="status">
+            <h2>{foundRight + mealsRight} of {answers.length + KINDS} right</h2>
+            <p>{capital(asked.many)} {foundRight} of {answers.length} · Lion's meals {mealsRight} of {KINDS}</p>
+          </div>
+          {cells}
+          <div class="ak-key">
+            <span><i><Tick /></i>right</span>
+            <span><i><Miss used /></i>wrong</span>
+            <span><i class="ak-dash" />missed</span>
+            <span><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 12H24" stroke="var(--a-path)" stroke-width="4" stroke-dasharray="1 6.5" stroke-linecap="round" /></svg></i>path</span>
+            <span>{LION} eaten</span>
+          </div>
+          <div class="ak-actions">
+            <button type="button" class="btn-ink btn-wide" onClick={onAgain}>Play again</button>
+            <button type="button" class="btn-line btn-wide" onClick={onExit}>Back to menu</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const current = board.groups[group].animal;
+  const wrong = found.filter((i) => !answers.includes(i)).map((i) => animalAt.get(i)!);
+  return (
+    <div class="screen activity animal-kingdom">
+      <ActivityHeader title={info.title} onExit={onExit} startedAt={startedAt} />
+      <div class="fc-body">
+        {phase === 'groups' && (placed
+          ? <Ask animal={current} title={capital(ANIMALS[current].many)} note={`Group ${group + 1} of ${KINDS}`} dots={[placed, groupSize]} />
+          : <Ask title="Watch closely" note={`${KINDS} groups of ${groupSize} animals`} />)}
+        {phase === 'lion' && <Ask animal="lion" title="The lion is hunting" note="Watch where it stops to eat" />}
+        {phase === 'find' && <Ask animal={board.asked} title={`Find the ${asked.many}`} note={`${need} are left on the board`} dots={[picks.length, need]} />}
+        {phase === 'found' && <Ask animal={board.asked} title={`${foundRight} of ${answers.length} ${asked.many}`} note={wrongNote(wrong)} />}
+        {phase === 'meals' && <Ask animal="lion" title="Where did it eat?" note={`Tap ${KINDS} empty squares`} dots={[picks.length, KINDS]} />}
+        {cells}
+        {phase === 'found'
+          ? <div class="ak-actions"><button type="button" class="btn-ink btn-wide" onClick={() => { setPicks([]); setPhase('meals'); }}>Next: the lion's meals</button></div>
+          : (
+            <div class="feedback compact fc-fb">
+              <span class="newfact">{phase === 'groups' ? 'Remember where each animal is' : asking ? `Tap a ${phase === 'find' ? 'tile' : 'square'} again to unselect it` : ''}</span>
+            </div>
+          )}
+      </div>
+    </div>
+  );
+}
+
+function Ask({ animal, title, note, dots }: { animal?: Animal | 'lion'; title: string; note: string; dots?: [number, number] }) {
+  return (
+    <div class="deco ak-ask">
+      <span class="ak-big" style={animal && color(animal)} aria-hidden="true">
+        {animal ? <Emoji e={animal === 'lion' ? LION : ANIMALS[animal].emoji} /> : <Diamond />}
+      </span>
+      <div aria-live="polite"><h2>{title}</h2><p>{note}</p></div>
+      {dots && <span class="ak-dots" role="img" aria-label={`${dots[0]} of ${dots[1]}`}>{Array.from({ length: dots[1] }, (_, k) => <i key={k} class={k < dots[0] ? 'on' : ''} />)}</span>}
+    </div>
+  );
+}
+
+const capital = (s: string) => s[0].toUpperCase() + s.slice(1);
+
+/** What the wrong picks really were: "Your wrong picks: a hippo and 2 snakes". */
+function wrongNote(wrong: Animal[]): string {
+  if (!wrong.length) return 'You found them all';
+  const kinds = [...new Set(wrong)].map((a) => {
+    const n = wrong.filter((x) => x === a).length;
+    return n > 1 ? `${n} ${ANIMALS[a].many}` : `${/^[aeiou]/.test(ANIMALS[a].one) ? 'an' : 'a'} ${ANIMALS[a].one}`;
+  });
+  return `You also picked ${kinds.join(' and ')}`;
+}
+
+const SHAKE: Keyframe[] = [0, -9, 8, -9, 8, -7, 6, -3, 0].map((deg, k) => ({
+  transform: `translateX(${deg * 0.8}%) rotate(${deg}deg) scale(${k === 0 || k === 8 ? 1 : 1.12})`,
+}));
+
+/** The spot just off the board beside an edge square, where the lion comes from and goes to. */
+function outside(cell: number): { row: number; col: number } {
+  const row = rowOf(cell), col = colOf(cell);
+  if (row === 0) return { row: -1, col };
+  if (row === SIZE - 1) return { row: SIZE, col };
+  return { row, col: col === 0 ? -1 : SIZE };
+}
+
+/** The lion's whole walk, drawn under the tiles, with an arrow where it left. */
+function Path({ path }: { path: number[] }) {
+  const mid = ({ row, col }: { row: number; col: number }) => [col * 100 + 50, row * 100 + 50];
+  const edge = (cell: number) => {
+    const [x, y] = mid({ row: rowOf(cell), col: colOf(cell) }), [ox, oy] = mid(outside(cell));
+    return [(x + ox) / 2, (y + oy) / 2];
+  };
+  const last = path[path.length - 1];
+  const points = [edge(path[0]), ...path.map((i) => mid({ row: rowOf(i), col: colOf(i) })), edge(last)];
+  const [[ax, ay], [bx, by]] = points.slice(-2);
+  const angle = (Math.atan2(by - ay, bx - ax) * 180) / Math.PI;
+  return (
+    <svg class="ak-path fade-in" viewBox={`0 0 ${SIZE * 100} ${SIZE * 100}`} aria-hidden="true">
+      <path d={`M${points.map((p) => p.join(' ')).join('L')}`} fill="none" stroke="var(--a-path)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="1 13" />
+      <path d="M-18 -13L0 0L-18 13" transform={`translate(${bx} ${by}) rotate(${angle}) translate(20 0)`} fill="none" stroke="var(--a-path)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+    </svg>
+  );
+}
+
+function Tick() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="11" fill="var(--gold-dark)" /><path d="M7 12.5L10.5 16L17 8.5" fill="none" stroke="var(--card)" stroke-width="2.6" stroke-linecap="round" />
+    </svg>
+  );
+}
