@@ -4,7 +4,7 @@ Default model: Z-Image-Turbo (Apache-2.0, photoreal portraits, 8-step).
 Runs locally on an NVIDIA card. Safe to stop and rerun: finished faces are skipped.
 
   tools\\faces\\.venv\\Scripts\\python tools\\faces\\generate_faces.py --limit 6      # quick test
-  tools\\faces\\.venv\\Scripts\\python tools\\faces\\generate_faces.py                # all 400
+  tools\\faces\\.venv\\Scripts\\python tools\\faces\\generate_faces.py                # every face still missing
   tools\\faces\\.venv\\Scripts\\python tools\\faces\\generate_faces.py --sheet        # contact sheets only
 
 Every image is logged with its prompt, seed and model in tools/faces/out/log.jsonl,
@@ -83,7 +83,7 @@ def main():
     ap.add_argument("--specs", default=str(ROOT / "tools/faces/specs.json"))
     ap.add_argument("--out", default=str(ROOT / "public/content/faces"))
     ap.add_argument("--limit", type=int, default=0, help="stop after this many new faces")
-    ap.add_argument("--region", choices=["usa", "philippines"])
+    ap.add_argument("--region", nargs="*", help="one or more regions, e.g. vietnam france egypt")
     ap.add_argument("--only", nargs="*", help="face ids to (re)generate, e.g. usa-f0007")
     ap.add_argument("--force", action="store_true", help="regenerate even if the file exists")
     ap.add_argument("--sheet", action="store_true", help="only build contact sheets")
@@ -94,7 +94,7 @@ def main():
     if args.sheet:
         contact_sheets(specs, out_dir)
         return
-    todo = [s for s in specs if (not args.region or s["region"] == args.region) and (not args.only or s["faceId"] in args.only)]
+    todo = [s for s in specs if (not args.region or s["region"] in args.region) and (not args.only or s["faceId"] in args.only)]
     todo = [s for s in todo if args.force or not (out_dir / s["region"] / f"{s['faceId']}-headshot.webp").exists()]
     if args.limit:
         todo = todo[: args.limit]

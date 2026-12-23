@@ -48,7 +48,7 @@ export interface ClueCheck {
 }
 
 /** Is this clue little more than the person's own first name? It errs on the side of letting clues through. */
-export function checkClue(text: string, i: Pick<Identity, 'firstName' | 'nickname'>): ClueCheck {
+export function checkClue(text: string, i: Pick<Identity, 'firstName' | 'nickname' | 'altSpellings'>): ClueCheck {
   const words = wordsOf(text);
   const joined = words.join('');
   if (!joined) return { tooClose: false };

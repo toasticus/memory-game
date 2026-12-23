@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { ClueInput } from '../components/ClueInput';
+import { CountryFlag } from '../components/CountryFlag';
 import { Flag } from '../components/icons';
 import { Portrait } from '../components/Portrait';
 import { imageUrl } from '../data/bank';
@@ -45,7 +46,7 @@ export function Meet({ queue, onBack, onPersonDone, onFinish }: {
           <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M14 4L6 11L14 18" fill="none" stroke="var(--ink)" stroke-width="1.5" /></svg>
         </button>
         <span class="sc" style={{ fontSize: '16px' }}>meet · {i + 1} of {queue.length}</span>
-        <span class="sc muted" style={{ fontSize: '13px', minWidth: '44px', textAlign: 'right' }}>{REGION_NAMES[id.region].toLowerCase()}</span>
+        <span class="meet-flag"><CountryFlag region={id.region} width={33} label={REGION_NAMES[id.region]} /></span>
       </div>
       <div class="progress"><div style={{ width: `${((i + 1) / queue.length) * 100}%` }} /></div>
 

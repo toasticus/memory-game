@@ -66,6 +66,16 @@ describe('the six faces', () => {
     const c = pickChoices(bank, known, known[0], 0, seeded('first'));
     expect(new Set(c.map((x) => x.faceId)).size).toBe(CHOICES);
   });
+  it('never single out the target by region or gender, however few people you know from there', () => {
+    const known = [...people(57), ...raw.identities.filter((i) => i.region === 'egypt').slice(0, 2).map((i) => newPerson(i, day))];
+    for (const target of known.slice(-2)) {
+      const t = bank.identity.get(target.identityId)!;
+      for (const x of pickChoices(bank, known, target, 3, seeded(t.id))) {
+        const i = bank.identity.get(x.identityId)!;
+        expect([i.gender, i.region]).toEqual([t.gender, t.region]);
+      }
+    }
+  });
   it('never include someone with the same first name', () => {
     const some = raw.identities.filter((i) => i.firstName === 'Michelle' || i.firstName === 'Gina' || i.firstName === 'Rafael');
     const known = [...some.map((i) => newPerson(i, day)), ...people(20)];

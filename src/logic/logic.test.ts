@@ -5,6 +5,12 @@ import { dayKey, weekKey } from './day';
 
 const kathryn = { firstName: 'Kathryn', lastName: 'Walsh' };
 describe('name matching', () => {
+  it('reads letters without a plain form, and other spellings, as fully correct', () => {
+    expect(matchName('Duc', { firstName: 'Đức', lastName: 'Trần' })).toMatchObject({ correct: true, close: false });
+    expect(matchName('dang khoa tran', { firstName: 'Đăng Khoa', lastName: 'Trần' })).toEqual({ correct: true, close: false, lastName: true });
+    const mohamed = { firstName: 'Mohamed', altSpellings: ['Muhammad'], lastName: 'Salem' };
+    expect(matchName('Muhammad Salem', mohamed)).toEqual({ correct: true, close: false, lastName: true });
+  });
   it('accepts exact, case and accents', () => {
     expect(matchName('kathryn', kathryn)).toEqual({ correct: true, close: false, lastName: false });
     expect(matchName('José', { firstName: 'José', lastName: 'Ruiz' }).correct).toBe(true);

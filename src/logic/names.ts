@@ -2,7 +2,8 @@
 import type { Identity } from '../model/types';
 
 export function normalize(s: string): string {
-  return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z\s'-]/g, ' ').replace(/\s+/g, ' ').trim();
+  // đ, œ and æ don't split into a letter and an accent, so they're spelled out.
+  return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/đ/g, 'd').replace(/œ/g, 'oe').replace(/æ/g, 'ae').replace(/[^a-z\s'-]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 const squash = (s: string) => normalize(s).replace(/[\s'-]/g, '');
 
@@ -33,9 +34,9 @@ const allowed = (name: string) => (name.length <= 3 ? 0 : name.length < 7 ? 1 : 
 
 export interface NameMatch { correct: boolean; close: boolean; lastName: boolean }
 
-/** The names a person answers to: their first name and their nickname, if any. */
-export function acceptedNames(i: Pick<Identity, 'firstName' | 'nickname'>): string[] {
-  return [i.nickname, i.firstName].filter(Boolean) as string[];
+/** The names a person answers to: their first name, their nickname, and other spellings, if any. */
+export function acceptedNames(i: Pick<Identity, 'firstName' | 'nickname' | 'altSpellings'>): string[] {
+  return [i.nickname, i.firstName, ...(i.altSpellings ?? [])].filter(Boolean) as string[];
 }
 
 export function displayName(i: Pick<Identity, 'firstName' | 'nickname'>): string {
@@ -46,7 +47,7 @@ export function displayName(i: Pick<Identity, 'firstName' | 'nickname'>): string
  * `otherNames`: names of other people you know. A typo is forgiven, but typing
  * someone else's actual name (Dana for Diana) is not.
  */
-export function matchName(input: string, i: Pick<Identity, 'firstName' | 'nickname' | 'lastName'>, otherNames?: Set<string>): NameMatch {
+export function matchName(input: string, i: Pick<Identity, 'firstName' | 'nickname' | 'altSpellings' | 'lastName'>, otherNames?: Set<string>): NameMatch {
   const words = normalize(input).split(' ').filter(Boolean);
   if (!words.length) return { correct: false, close: false, lastName: false };
   let best: { close: boolean; used: number } | null = null;
@@ -73,6 +74,6 @@ export function matchName(input: string, i: Pick<Identity, 'firstName' | 'nickna
 }
 
 /** Squashed names of everyone in a list, for matchName's otherNames. */
-export function nameSet(ids: Pick<Identity, 'firstName' | 'nickname'>[]): Set<string> {
+export function nameSet(ids: Pick<Identity, 'firstName' | 'nickname' | 'altSpellings'>[]): Set<string> {
   return new Set(ids.flatMap((i) => acceptedNames(i).map(squash)));
 }

@@ -55,6 +55,9 @@ export const philippines: RegionContent = {
   highSchools: ['Rizal National High School', 'Quezon City Science High School', 'Mandaue City National High School', 'San Roque Integrated School', 'Bonifacio High School'],
   gradeName: (age) => `Grade ${Math.min(12, Math.max(7, age - 5))} student`,
   colleges: ['UP Diliman', 'Ateneo', 'De La Salle', 'UST', 'the University of San Carlos', 'Silliman University', 'Mapúa', 'PUP'],
+  collegeRate: 0.4,
+  heavyBuild: ['stocky', 15],
+  familyWords: { mother: 'mom', father: 'dad', grandmother: 'lola', grandfather: 'lolo' },
   workplaces: [
     { id: 'hospital', label: 'the hospital', jobs: [
       { text: 'A nurse in the maternity ward', minAge: 22, keywords: ['nurse', 'maternity'] }, { text: 'A pediatrician', minAge: 30, keywords: ['pediatrician', 'doctor'] },

@@ -1,5 +1,6 @@
 /** Rule checker for the identity bank: every relationship must fit ages and genders (design doc table). */
 import type { ContentBank, Identity } from '../../src/model/types';
+import { acceptedNames, normalize } from '../../src/logic/names';
 
 export function checkBank(bank: ContentBank) {
   const errors: string[] = [];
@@ -11,8 +12,8 @@ export function checkBank(bank: ContentBank) {
     const ids = bank.identities.filter((i) => i.region === region);
     // Unique display names and first names within a region, so answers are never ambiguous.
     const names = new Map<string, string>();
-    for (const i of ids) for (const n of new Set([i.firstName, i.nickname].filter(Boolean) as string[])) {
-      const k = n.toLowerCase();
+    for (const i of ids) for (const n of new Set(acceptedNames(i).map(normalize))) {
+      const k = n.replace(/[ '-]/g, '');
       if (names.has(k)) errors.push(`${region}: duplicate first name ${n} (${names.get(k)}, ${i.id})`);
       names.set(k, i.id);
     }
