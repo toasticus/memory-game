@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CELLS, COUNTS, LINES, MONSTERS, ROCKS, countSolutions, enter, legalPath, makeJourney, neighbors, newKnight, tryStep, walk,
+  CELLS, LINES, MONSTERS, NO_ENERGY, WITH_ENERGY, countSolutions, enter, legalPath, makeJourney, neighbors, newKnight, tryStep, usesEnergy, walk,
   type Knight, type Tile,
 } from './journey';
 import { seeded } from './rng';
 
-const knight = (energy: number, ...items: (keyof Knight['pack'])[]): Knight => {
+const knight = (energy: number | null, ...items: (keyof Knight['pack'])[]): Knight => {
   const k = newKnight();
   items.forEach((i) => { k.pack[i] = true; });
   return { ...k, energy };
@@ -24,6 +24,11 @@ describe('enter', () => {
     expect(enter(knight(5, 'key'), 'key')).toBe('has-key');
     expect(enter(knight(5), 'lock')).toBe('noKey');
     expect(enter(knight(5, 'key', 'sword'), 'lock')).toEqual(knight(4, 'sword'));
+  });
+  it('needs a shovel for each hole', () => {
+    expect(enter(knight(null), 'hole')).toBe('noShovel');
+    expect(enter(knight(null, 'shovel', 'key'), 'hole')).toEqual(knight(null, 'key'));
+    expect(enter(knight(null, 'shovel'), 'shovel')).toBe('has-shovel');
   });
   it('needs both a sword and a shield to fight', () => {
     expect(enter(knight(5), 'monster')).toBe('unarmed');
@@ -47,26 +52,26 @@ function bruteForce(tiles: Tile[]): number {
     seen.delete(at);
     return found;
   };
-  return go(tiles.indexOf('start'), newKnight());
+  return go(tiles.indexOf('start'), newKnight(usesEnergy(tiles)));
 }
 
-describe('makeJourney', () => {
-  it('makes boards with one solution that ends with no energy and an empty pack', () => {
-    const rand = seeded('journey');
-    for (let n = 0; n < 200; n++) {
-      const { tiles, solution, monster } = makeJourney(rand);
-      expect(tiles.filter((t) => t === 'rock')).toHaveLength(ROCKS);
-      for (const [tile, count] of Object.entries(COUNTS)) expect(tiles.filter((t) => t === tile)).toHaveLength(count);
-      expect(new Set(solution).size).toBe(CELLS - ROCKS);
+describe.each([['with energy', WITH_ENERGY, 0], ['without energy', NO_ENERGY, null]] as const)('makeJourney %s', (name, recipe, energyLeft) => {
+  it('makes boards with one solution that uses up everything', () => {
+    const rand = seeded(`journey ${name}`);
+    for (let n = 0; n < 60; n++) {
+      const { tiles, solution, monster } = makeJourney(recipe, rand);
+      expect(tiles.filter((t) => t === 'rock')).toHaveLength(recipe.rocks);
+      for (const [tile, count] of Object.entries(recipe.counts)) expect(tiles.filter((t) => t === tile)).toHaveLength(count);
+      expect(new Set(solution).size).toBe(CELLS - recipe.rocks);
       expect(legalPath(tiles, solution)).toBe(true);
       expect(tiles[solution[solution.length - 1]]).toBe('castle');
-      expect(walk(tiles, solution)).toEqual(knight(0));
+      expect(walk(tiles, solution)).toEqual(knight(energyLeft));
       expect(MONSTERS).toContain(monster);
     }
   });
   it('agrees with a plain search of every path', () => {
-    const rand = seeded('brute');
-    for (let n = 0; n < 15; n++) expect(bruteForce(makeJourney(rand).tiles)).toBe(1);
+    const rand = seeded(`brute ${name}`);
+    for (let n = 0; n < 8; n++) expect(bruteForce(makeJourney(recipe, rand).tiles)).toBe(1);
   });
 });
 
@@ -82,7 +87,7 @@ describe('countSolutions', () => {
     const rand = seeded('mixed');
     const seen = new Set<number>();
     for (let n = 0; n < 80; n++) {
-      const tiles = [...makeJourney(rand).tiles];
+      const tiles = [...makeJourney(WITH_ENERGY, rand).tiles];
       // Swapping two tiles usually leaves no way home; clearing the keys and locks can open up several.
       const spots = tiles.flatMap((t, i) => (t === 'rock' || t === 'start' || t === 'castle' ? [] : [i]));
       const a = spots[Math.floor(rand() * spots.length)], b = spots[Math.floor(rand() * spots.length)];
@@ -97,7 +102,7 @@ describe('countSolutions', () => {
 });
 
 describe('tryStep', () => {
-  const { tiles, solution } = makeJourney(seeded('steps'));
+  const { tiles, solution } = makeJourney(WITH_ENERGY, seeded('steps'));
   it('ignores tiles that are not beside him or are on his path', () => {
     expect(tryStep(tiles, solution.slice(0, 3), solution[1])).toBeNull();
     expect(tryStep(tiles, solution.slice(0, 1), solution[2])).toBeNull();

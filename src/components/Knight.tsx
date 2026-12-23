@@ -41,3 +41,17 @@ export function KnightFigure() {
     </svg>
   );
 }
+
+/** Drawn, because few phones have a shovel emoji yet. */
+export function Shovel() {
+  return (
+    <svg class="hj-shovel" viewBox="0 0 40 40" aria-hidden="true">
+      <g transform="rotate(45 20 20)" stroke={INK} stroke-width="1.5" stroke-linejoin="round">
+        <rect x="14.5" y="-1.5" width="11" height="5.5" rx="2.5" fill="#B5793F" />
+        <rect x="18" y="4" width="4" height="18" fill="#B5793F" />
+        <path d="M12.5 21H27.5V32C27.5 37 23.5 40 20 42C16.5 40 12.5 37 12.5 32Z" fill="#A9B4C0" />
+        <path d="M20 25V36" stroke="#6B7785" />
+      </g>
+    </svg>
+  );
+}
