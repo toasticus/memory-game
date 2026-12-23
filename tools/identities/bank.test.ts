@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { generateRegion, REGIONS } from './generate';
 import { checkBank } from './check';
@@ -14,4 +15,9 @@ describe('identity bank', () => {
       expect(checkBank(bank).errors).toEqual([]);
     });
   }
+  it('has a picture for every face in the shipped bank', () => {
+    const bank = JSON.parse(readFileSync('public/content/bank.json', 'utf8')) as ContentBank;
+    const missing = bank.faces.flatMap((f) => f.images).filter((im) => !existsSync(`public/content/faces/${im.file}`));
+    expect(missing.map((im) => im.file)).toEqual([]);
+  });
 });
