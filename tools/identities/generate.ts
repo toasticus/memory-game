@@ -540,7 +540,7 @@ function buildFace(c: RegionContent, rng: Rng, p: P, faceId: string): { face: Fa
   if (redo) facialHair = redo.facialHair;
   const parts = [
     `Photorealistic studio headshot of ${/^(8|18$)/.test(String(p.age)) && c.region !== 'usa' && c.region !== 'philippines' ? 'an' : 'a'} ${p.age}-year-old ${e.faceDesc} ${noun} with ${build === 'average' ? 'an' : 'a'} ${build} build`,
-    c.distinctFeatures ? `with distinctive, ordinary looks: ${redo?.features ?? features(faceId)}` : undefined,
+    c.distinctFeatures || redo?.features ? `with distinctive, ordinary looks: ${redo?.features ?? features(faceId)}` : undefined,
     redo?.hair ?? hair, `${eyes} eyes`,
     facialHair, glasses ? rng.pick(['thin metal-framed glasses', 'dark rectangular glasses', 'round tortoiseshell glasses']) : undefined,
     extras.length ? extras.join(', ') : undefined,
