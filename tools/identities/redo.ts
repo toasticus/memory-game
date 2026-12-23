@@ -79,6 +79,7 @@ export const REDO: Record<string, Redo> = {
   'france-f0073': { hair: 'short bob-length straight black hair with bangs', clothing: 'a burgundy sweater', build: 'stocky', features: 'a wide square face with a heavy jaw, a broad short nose, wide-set eyes, thick eyebrows, very full lips', attrs: { hairLength: 'short bob-length', hairColor: 'black' } },
   'france-f0159': { hair: 'long curly auburn hair', clothing: 'a denim jacket', features: 'a round face with full cheeks, a small upturned nose, big round eyes, light eyebrows, many freckles, a gap between the front teeth', attrs: { hairLength: 'long', hairColor: 'auburn' } },
   'france-f0050': { hair: 'long wavy light brown hair tied back', clothing: 'a brown corduroy jacket', facialHair: 'a full beard', build: 'heavyset', features: 'a wide square face with a heavy jaw, a large crooked nose, small deep-set eyes, thick eyebrows', attrs: { hairLength: 'medium-length', hairColor: 'light brown' } },
+  'usa-f0175': { hair: 'short curly graying blond hair', clothing: 'a navy crewneck sweater', build: 'heavyset', features: 'a round plump face with soft jowls, a wide rounded nose, small heavy-lidded eyes, pale thin eyebrows, rosy cheeks', attrs: { hairLength: 'short', hairColor: 'graying blond' } },
   // Girls and women who could be taken for boys
   'vietnam-f0067': { hair: 'long straight black hair in two low braids', clothing: 'a yellow cardigan', attrs: { hairLength: 'long' } },
   'vietnam-f0113': { hair: 'long wavy black hair', clothing: 'a floral blouse', attrs: { hairLength: 'long' } },
