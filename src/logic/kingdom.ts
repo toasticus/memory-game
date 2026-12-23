@@ -70,9 +70,10 @@ export function sceneryOk(cells: number[]): boolean {
   return true;
 }
 
-/** How a group is laid out: one loose cluster, or well apart. Each game has two close groups and one far one. */
+/** How a group is laid out: one loose cluster, or well apart. */
 export type Spread = 'close' | 'far';
-const SPREADS: Spread[] = ['close', 'close', 'far'];
+/** In order of appearance: the far group comes second, to split up the close ones. */
+const SPREADS: Spread[] = ['close', 'far', 'close'];
 /** Each animal of a close group is at most this many steps from one placed before it. */
 export const CLOSE_STEPS = 2;
 /** Animals of a far group are at least this many steps from each other. */
@@ -174,12 +175,11 @@ export function makeKingdom(groupSize: number, rand: () => number = Math.random)
     const rocks = shuffle(CELLS, rand).slice(0, SCENERY_COUNT);
     if (!sceneryOk(rocks)) continue;
     const animals = shuffle(Object.keys(ANIMALS) as Animal[], rand).slice(0, KINDS);
-    const spreads = shuffle(SPREADS, rand);
     const blocked = new Set(rocks);
     // Nearly every try works; the rare board where a group runs out of squares starts over.
-    const placed = placeGroups(spreads, groupSize, blocked, rand);
+    const placed = placeGroups(SPREADS, groupSize, blocked, rand);
     if (!placed) continue;
-    const groups = animals.map((animal, k) => ({ animal, spread: spreads[k], cells: placed[k] }));
+    const groups = animals.map((animal, k) => ({ animal, spread: SPREADS[k], cells: placed[k] }));
     const kindAt = new Map(groups.flatMap((g) => g.cells.map((i) => [i, g.animal] as const)));
     // A walk usually turns up within 20 tries. A board that needs far more is dropped for a new one.
     for (let tries = 0; tries < 2000; tries++) {

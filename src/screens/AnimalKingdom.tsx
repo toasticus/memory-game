@@ -10,7 +10,8 @@ import {
 import * as sfx from '../logic/sfx';
 
 /**
- * Animal Kingdom 1.4: two groups appear in loose clusters and one spread out, and no animal is boxed in by others.
+ * Animal Kingdom 1.5: the far group always comes second, and each question opens with its animal's sound.
+ * 1.4: two groups appear in loose clusters and one spread out, and no animal is boxed in by others.
  * 1.3: the lion's path is drawn as it walks and stays up, and each question's answers have a color.
  * 1.2: answers show one at a time, each with its own sound, and the lion question follows by itself.
  * 1.1: a timer bar shows how long a full group stays in view, and each question can have a time limit.
@@ -196,6 +197,7 @@ function Round({ options, board, startedAt, onExit, onAgain }: {
     if (!await pause(700)) return;
     setLion(null);
     setPhase('find');
+    sfx.call(board.asked);
   };
 
   const need = phase === 'find' ? answers.length : KINDS;
@@ -231,6 +233,7 @@ function Round({ options, board, startedAt, onExit, onAgain }: {
           setPicks([]);
           setRevealed(new Set());
           setPhase('meals');
+          sfx.growl();
         });
       });
       return;
