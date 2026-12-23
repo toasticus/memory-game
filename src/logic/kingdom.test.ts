@@ -42,8 +42,8 @@ describe('makeKingdom', () => {
         expect(new Set([...rocks, ...animals]).size).toBe(SCENERY_COUNT + 3 * n);
         expect(new Set(g.groups.map((x) => x.animal)).size).toBe(3);
         g.groups.forEach((x) => { expect(ANIMALS[x.animal]).toBeDefined(); expect(x.cells).toHaveLength(n); });
-        // Two close groups, each one linked cluster, and one far group; no animal is boxed in by other kinds.
-        expect(g.groups.map((x) => x.spread).sort()).toEqual(['close', 'close', 'far']);
+        // Two close groups, each one linked cluster, with the far group between them; no animal is boxed in by other kinds.
+        expect(g.groups.map((x) => x.spread)).toEqual(['close', 'far', 'close']);
         g.groups.forEach((x) => x.cells.forEach((c, j) => {
           const before = x.cells.slice(0, j).map((b) => steps(b, c));
           if (j) expect(x.spread === 'close' ? Math.min(...before) <= CLOSE_STEPS : Math.min(...before) >= FAR_STEPS).toBe(true);
