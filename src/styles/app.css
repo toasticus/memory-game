@@ -683,3 +683,19 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .hj-say::before { content: ''; position: absolute; left: -8px; top: 50%; width: 13px; height: 13px; margin-top: -7px; transform: rotate(45deg); background: var(--card); border: solid var(--ink); border-width: 0 0 1.5px 1.5px; }
 .heros-journey .result { gap: 7px; padding-top: 8px; }
 @media (prefers-reduced-motion: reduce) { .hj-knight { transition: none; } }
+
+.hj-target { padding: 11px 15px; display: flex; align-items: center; gap: 14px; height: 90px; box-sizing: border-box; }
+.hj-foe { width: 58px; height: 58px; flex: none; display: flex; align-items: center; justify-content: center; font-size: 38px; line-height: 1; border: 1px solid var(--gold); background: var(--hj-monster); }
+.hj-foe.is-home { border: 2.5px solid var(--ink); background: var(--card); }
+.hj-aim { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.hj-aim b { white-space: nowrap; font: 600 24px/1.1 var(--display); }
+.hj-aim .fc-note { font-size: 15.5px; text-align: left; }
+.hj-ranks { display: flex; gap: 5px; }
+.hj-ranks > span { position: relative; width: 31px; height: 31px; display: flex; align-items: center; justify-content: center; font-size: 19px; line-height: 1; border: 1px dashed var(--future); }
+.hj-ranks > .now { border: 1.5px solid var(--ink); }
+.hj-ranks > .done { border: 1px solid var(--hj-trail); background: var(--hj-green); }
+.hj-ranks > .done .hj-pic { opacity: .3; }
+.hj-ranks > .done::after { content: '✓'; position: absolute; font: 700 22px/1 var(--body); color: var(--hj-trail); }
+.hj-cheer { position: absolute; z-index: 6; pointer-events: none; white-space: nowrap; font: 700 clamp(22px, 6.7vw, 30px)/1 var(--display); letter-spacing: .05em; text-transform: uppercase; color: #FFD23F; -webkit-text-stroke: 1.8px #6E4A1C; paint-order: stroke fill; filter: drop-shadow(0 2px 3px rgba(27, 35, 51, .4)); transform: translate(-50%, -100%); animation: hj-cheer 2s ease-out both; }
+@keyframes hj-cheer { 0% { opacity: 0; transform: translate(-50%, 10%) scale(.7); } 18% { opacity: 1; transform: translate(-50%, -40%) scale(1.06); } 70% { opacity: 1; transform: translate(-50%, -115%); } 100% { opacity: 0; transform: translate(-50%, -160%); } }
+@media (prefers-reduced-motion: reduce) { .hj-cheer { animation: hj-cheer-still 2s both; } @keyframes hj-cheer-still { 0%, 80% { opacity: 1; } 100% { opacity: 0; } } }
