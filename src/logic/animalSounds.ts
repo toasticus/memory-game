@@ -2,10 +2,15 @@ import type { Animal } from './kingdom';
 
 /**
  * Animal Kingdom's animal calls, worked out sample by sample: a buzzing or hissing source shaped by resonances,
- * the way a throat shapes a voice. Every animal has three versions to choose from; CHOSEN is what the game plays.
+ * the way a throat shapes a voice. Every animal has three versions; CHOSEN holds Zack's picks, which the game plays.
  */
 export type Take = 'A' | 'B' | 'C';
-export const CHOSEN: Record<Animal, Take> = { mouse: 'A', snake: 'A', goat: 'A', hippo: 'B', orangutan: 'B', giraffe: 'C', zebra: 'A' };
+export const CHOSEN: Record<Animal, [from: Animal, take: Take]> = {
+  mouse: ['mouse', 'A'], snake: ['snake', 'B'], goat: ['goat', 'A'], hippo: ['hippo', 'C'],
+  orangutan: ['orangutan', 'B'], giraffe: ['giraffe', 'C'],
+  // The zebra borrows the giraffe's soft snort.
+  zebra: ['giraffe', 'B'],
+};
 
 /** A value over time: points of [seconds, value], joined by straight lines. */
 type Curve = [number, number][];
@@ -134,7 +139,8 @@ export const CALLS: Record<Animal, Record<Take, { name: string; sounds: () => So
     B: { name: 'laughing grunts', sounds: () => [0, 0.19, 0.36].map((at, k): Sound => ({ at, amp: held(0.15, 1 - k * 0.15, 0.015, 0.07), pitch: [[0, 125 - k * 12], [0.15, 88 - k * 10]], rough: 0.45, breath: 0.2, formants: HUFF })) },
     C: { name: 'snort and bubbles', sounds: () => [
       { amp: [[0, 0], [0.03, 1], [0.12, 0.6], [0.24, 0]], breath: 1.2, tremolo: [32, 0.6], formants: F([480, 300, 1], [1200, 500, 0.6]) },
-      ...[0.24, 0.32, 0.38, 0.47, 0.53].map((at, k): Sound => ({ at, amp: hit(0.075, 0.42), voice: 'pure', pitch: [[0, 300 + ((k * 137) % 190)], [0.07, 640 + ((k * 211) % 260)]] })),
+      // Three bubbles rise through the snort.
+      ...[[0.02, 300, 640], [0.11, 437, 851], [0.2, 384, 802]].map(([at, from, to]): Sound => ({ at, amp: hit(0.09, 0.5), voice: 'pure', pitch: [[0, from], [0.085, to]] })),
     ] },
   },
   orangutan: {

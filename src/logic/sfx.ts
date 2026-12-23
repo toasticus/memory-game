@@ -312,7 +312,7 @@ const callBufs = new Map<Animal, AudioBuffer>();
 function callBuffer(c: AudioContext, animal: Animal): AudioBuffer {
   let buf = callBufs.get(animal);
   if (!buf) {
-    const d = renderCall(animal, CHOSEN[animal], c.sampleRate);
+    const d = renderCall(...CHOSEN[animal], c.sampleRate);
     buf = c.createBuffer(1, d.length, c.sampleRate);
     buf.getChannelData(0).set(d);
     callBufs.set(animal, buf);
@@ -326,12 +326,18 @@ export function prepareCalls(animals: Animal[]) {
   animals.forEach((a) => callBuffer(c, a));
 }
 
-/** An animal appears (Animal Kingdom). The pitch shifts a touch each time, so a group doesn't sound like a loop. */
+/** Pitches for one call after another, up to about a semitone and a half either way. */
+const CALL_PITCH = { low: 0.92, high: 1.09, apart: 0.04 };
+let lastPitch = 1;
+
+/** An animal appears (Animal Kingdom). Each call is pitched a little differently, and never close to the one before. */
 export function call(animal: Animal) {
   const c = audio(); if (!c) return;
   const s = c.createBufferSource();
   s.buffer = callBuffer(c, animal);
-  s.playbackRate.value = 0.96 + Math.random() * 0.08;
+  let pitch = lastPitch;
+  while (Math.abs(pitch - lastPitch) < CALL_PITCH.apart) pitch = CALL_PITCH.low + Math.random() * (CALL_PITCH.high - CALL_PITCH.low);
+  s.playbackRate.value = lastPitch = pitch;
   s.connect(master!);
   s.start();
 }
