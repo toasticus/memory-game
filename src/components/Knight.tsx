@@ -1,0 +1,57 @@
+const INK = '#1B2333', STEEL = '#CDD7E0', SHADE = '#93A2B1', RED = '#C0392B', GOLD = '#DDAE3F', SKIN = '#F1C9A5';
+
+/** An outlined arm or leg. */
+const Limb = ({ d }: { d: string }) => (
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d={d} stroke={INK} stroke-width="11.7" />
+    <path d={d} stroke={STEEL} stroke-width="8" />
+  </g>
+);
+const BOOT = 'M-6 -6H5V-1C10 -1 14 2 14 6H-6Z';
+
+/** The hero of Hero's Journey, hands on hips. */
+export function KnightFigure() {
+  return (
+    <svg viewBox="-2 -4 104 104" aria-hidden="true">
+      <g stroke={INK} stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round">
+        <path d="M36 44C24 56 20 74 17 89C28 85 38 88 50 86C62 88 72 85 83 89C80 74 76 56 64 44Z" fill={RED} />
+        <Limb d="M43 70L39 86" />
+        <Limb d="M57 70L61 86" />
+        <path d={BOOT} transform="translate(38 90) scale(-1 1)" fill={SHADE} />
+        <path d={BOOT} transform="translate(62 90)" fill={SHADE} />
+        <path d="M35 46H65L63 67H37Z" fill={STEEL} />
+        <path d="M50 48V63" stroke={SHADE} stroke-width="2.2" />
+        <path d="M37 63H63V68H37Z" fill={GOLD} stroke-width="1.6" />
+        <Limb d="M33 49L23 59L36 67" />
+        <Limb d="M67 49L77 59L64 67" />
+        <circle cx="33" cy="48" r="7" fill={STEEL} />
+        <circle cx="67" cy="48" r="7" fill={STEEL} />
+        <g transform="translate(50 29)">
+          <path d="M-3 -16C-6 -25 0 -31 11 -30C8 -27 9 -24 11 -21C6 -22 3 -20 3 -16Z" fill={RED} />
+          <path d="M-16 -1C-16 -13 -9 -18 0 -18S16 -13 16 -1V10C16 16 9 19 0 19S-16 16 -16 10Z" fill={STEEL} />
+          <path d="M-11 -4H11V9C11 13 6 15 0 15S-11 13 -11 9Z" fill={SKIN} stroke-width="1.6" />
+          <g stroke="none">
+            <circle cx="-4.8" cy="1" r="1.9" fill={INK} />
+            <circle cx="4.8" cy="1" r="1.9" fill={INK} />
+            <path d="M0 6C-3 4.5 -7 5.5 -9 9C-5 10.5 -2 10 0 8.5C2 10 5 10.5 9 9C7 5.5 3 4.5 0 6Z" fill="#7A4A24" />
+          </g>
+          <path d="M-17 -5H17" stroke-width="2.4" />
+        </g>
+      </g>
+    </svg>
+  );
+}
+
+/** Drawn, because few phones have a shovel emoji yet. */
+export function Shovel() {
+  return (
+    <svg class="hj-shovel" viewBox="0 0 40 40" aria-hidden="true">
+      <g transform="rotate(45 20 20)" stroke={INK} stroke-width="1.5" stroke-linejoin="round">
+        <rect x="14.5" y="-1.5" width="11" height="5.5" rx="2.5" fill="#B5793F" />
+        <rect x="18" y="4" width="4" height="18" fill="#B5793F" />
+        <path d="M12.5 21H27.5V32C27.5 37 23.5 40 20 42C16.5 40 12.5 37 12.5 32Z" fill="#A9B4C0" />
+        <path d="M20 25V36" stroke="#6B7785" />
+      </g>
+    </svg>
+  );
+}

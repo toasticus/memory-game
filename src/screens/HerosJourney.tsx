@@ -1,0 +1,266 @@
+import type { ComponentChildren } from 'preact';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { KnightFigure, Shovel } from '../components/Knight';
+import {
+  FOOD, ITEMS, LINES, MAX_ENERGY, MONSTERS, SIZE,
+  makeJourney, neighbors, saveJourney, saveJourneyRun, savedJourney, tryStep, walk,
+  type Item, type Journey, type Knight, type SavedJourney, type Tile,
+} from '../logic/journey';
+import * as sfx from '../logic/sfx';
+import { ACTIVITIES, useApp } from '../store/app';
+import { ActivityHeader } from './Activity';
+
+/**
+ * Hero's Journey 1.0: lead the knight through every tile once and finish at his castle. Each board has one solution.
+ * There is nothing to memorize and any step can be taken back. An unfinished board is kept for later. Unscored for now.
+ */
+
+const info = ACTIVITIES.find((a) => a.id === 'heros-journey')!;
+
+export function HerosJourney({ onExit }: { onExit: () => void }) {
+  // An unfinished board opens right where he left off.
+  const [game, setGame] = useState(() => {
+    const saved = savedJourney();
+    return saved && { id: Date.now(), ...saved };
+  });
+  const start = () => {
+    sfx.unlockAudio();
+    const journey = makeJourney();
+    setGame({ id: Date.now(), journey, path: [journey.solution[0]], elapsedMs: 0 });
+    window.scrollTo(0, 0);
+  };
+  if (!game) return <Intro onExit={onExit} onStart={start} />;
+  return <Round key={game.id} saved={game} onExit={onExit} onAgain={start} />;
+}
+
+const EMOJI: Partial<Record<Tile, string>> = {
+  croissant: '🥐', ham: '🍖', hole: '🕳️', key: '🗝️', lock: '🔒', sword: '🗡️', shield: '🛡️', castle: '🏰',
+};
+const NAMES: Record<Tile, string> = {
+  plain: 'empty', rock: 'rock', start: 'start', castle: 'castle', croissant: 'croissant', ham: 'ham bone', shovel: 'shovel',
+  hole: 'hole', key: 'key', lock: 'lock', sword: 'sword', shield: 'shield', monster: 'monster',
+};
+
+function Picture({ tile, monster }: { tile: Tile; monster: string }) {
+  return <span class="hj-pic">{tile === 'shovel' ? <Shovel /> : tile === 'monster' ? monster : EMOJI[tile]}</span>;
+}
+
+function TileFace({ tile, monster }: { tile: Tile; monster: string }) {
+  if (tile === 'plain' || tile === 'start') return null;
+  if (tile === 'rock') return <span class="hj-tile is-rock" />;
+  return (
+    <span class={`hj-tile is-${tile}`}>
+      <Picture tile={tile} monster={monster} />
+      {(tile === 'croissant' || tile === 'ham') && <b>+{FOOD[tile]}</b>}
+    </span>
+  );
+}
+
+function Intro({ onStart, onExit }: { onStart: () => void; onExit: () => void }) {
+  const row = (tiles: Tile[], text: string) => (
+    <>
+      <span class="hj-row">{tiles.map((t) => <TileFace key={t} tile={t} monster={MONSTERS[0]} />)}</span>
+      <span>{text}</span>
+    </>
+  );
+  return (
+    <div class="screen activity heros-journey">
+      <ActivityHeader title={info.title} onExit={onExit} />
+      <div class="fc-intro fade-in-late">
+        <div class="deco fc-rules">
+          <h2>How to play</h2>
+          <p>Lead the knight through every tile once, and finish at his castle. Each step costs 1 energy.</p>
+          <div class="hj-legend">
+            {row(['croissant', 'ham'], `Food gives ${FOOD.croissant} or ${FOOD.ham} energy, but only if it fits. The most he can hold is ${MAX_ENERGY}.`)}
+            {row(['shovel', 'hole'], 'A shovel gets him across one hole.')}
+            {row(['key', 'lock'], 'A key opens one lock.')}
+            {row(['sword', 'shield', 'monster'], 'A sword and a shield defeat one monster.')}
+          </div>
+          <p>He can carry only one of each item. Tiles he can enter next are outlined in green. Tap back along the path to undo.</p>
+        </div>
+        <span class="fc-note center">Every board has exactly one solution. Leave any time and your path is saved.</span>
+        <button type="button" class="btn-ink btn-wide fc-start" onClick={onStart}>Start</button>
+      </div>
+    </div>
+  );
+}
+
+/** The sound of stepping onto a tile. */
+function stepSound(tile: Tile) {
+  if (tile === 'croissant' || tile === 'ham') sfx.crunch();
+  else if (tile === 'monster') sfx.growl();
+  else if (tile === 'lock') sfx.clink('corner');
+  else if (tile !== 'plain') sfx.pop();
+}
+
+type Phase = 'play' | 'home' | 'shown';
+
+function Round({ saved, onExit, onAgain }: { saved: SavedJourney; onExit: () => void; onAgain: () => void }) {
+  const { day, openDailyStats } = useApp();
+  const { journey } = saved;
+  const { tiles, solution } = journey;
+  const [path, setPath] = useState(saved.path);
+  const [phase, setPhase] = useState<Phase>('play');
+  /** What he says about the tile just tapped. */
+  const [said, setSaid] = useState<{ at: number; text: string } | null>(null);
+  /** Show solution ends the board, so it takes a second tap. */
+  const [giveUp, setGiveUp] = useState(false);
+  const [startedAt, setStartedAt] = useState(() => Date.now() - saved.elapsedMs);
+  const [endedAt, setEndedAt] = useState<number>();
+
+  // The clock stops while the board is left or the app is in the background.
+  const live = useRef({ path, startedAt, playing: true });
+  live.current = { path, startedAt, playing: phase === 'play' };
+  const save = () => {
+    const l = live.current;
+    if (l.playing) saveJourney({ journey, path: l.path, elapsedMs: Date.now() - l.startedAt });
+  };
+  useEffect(save, [path]);
+  useEffect(() => {
+    let away: number | null = null;
+    const onVisibility = () => {
+      if (document.hidden) { save(); away = Date.now(); }
+      else if (away !== null) {
+        const gone = Date.now() - away;
+        away = null;
+        setStartedAt((t) => t + gone);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => { document.removeEventListener('visibilitychange', onVisibility); if (!document.hidden) save(); };
+  }, []);
+
+  const knight = useMemo(() => walk(tiles, path), [path]);
+  const at = path[path.length - 1];
+  const next = useMemo(() => new Set(neighbors(at).filter((i) => tryStep(tiles, path, i, knight) === 'ok')), [path]);
+  const left = solution.length - path.length;
+
+  const go = (p: number[]) => { setPath(p); setSaid(null); setGiveUp(false); };
+
+  const tap = (i: number) => {
+    if (phase !== 'play') return;
+    if (path.length > 1 && i === path[path.length - 2]) { go(path.slice(0, -1)); return; }
+    const step = tryStep(tiles, path, i, knight);
+    if (step === null) return;
+    if (step !== 'ok') { setSaid({ at: i, text: LINES[step] }); return; }
+    go([...path, i]);
+    if (tiles[i] !== 'castle') { stepSound(tiles[i]); return; }
+    const now = Date.now();
+    sfx.cleared();
+    setEndedAt(now);
+    setPhase('home');
+    saveJourneyRun({ day, endedAt: now, durationMs: now - startedAt });
+    end();
+  };
+
+  const end = () => {
+    live.current.playing = false;
+    saveJourney(null);
+  };
+
+  const showSolution = () => {
+    if (!giveUp) { setGiveUp(true); return; }
+    end();
+    setEndedAt(Date.now());
+    setSaid(null);
+    setPhase('shown');
+  };
+
+  if (phase !== 'play') {
+    const seconds = Math.floor((endedAt! - startedAt) / 1000);
+    const home = phase === 'home';
+    return (
+      <div class="screen activity heros-journey">
+        <ActivityHeader title={info.title} onExit={onExit} startedAt={startedAt} stopped={endedAt} />
+        <div class="result fade-in">
+          <span class="sc big-label" role="status">{home ? 'journey complete' : 'the way home'}</span>
+          {home && <span class="pts">{seconds >= 60 && `${Math.floor(seconds / 60)} min `}{seconds % 60} s</span>}
+          <span class="muted" style={{ fontSize: '17px' }}>{home ? 'No points yet: this game is still being tested' : 'This was the only path to the castle'}</span>
+          <Board journey={journey} path={solution} />
+          <div class="result-actions">
+            <button type="button" class="btn-ink btn-wide" onClick={onExit}>Back to menu</button>
+            <div class="result-pair">
+              <button type="button" class="btn-line" onClick={onAgain}>Play again</button>
+              <button type="button" class="btn-line" onClick={() => openDailyStats('heros-journey')}>Daily stats</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const line = said?.text ?? (next.size === 0 ? "I'm stuck! Let's go back a little." : null);
+  return (
+    <div class="screen activity heros-journey">
+      <ActivityHeader title={info.title} onExit={() => { save(); onExit(); }} startedAt={startedAt} />
+      <div class="fc-body">
+        <Status knight={knight} />
+        <Board journey={journey} path={path} next={next} refused={said?.at} onTap={tap} />
+        <div class="hj-talk" aria-live="polite">
+          <span class="hj-portrait"><KnightFigure /></span>
+          {line
+            ? <span class="hj-say">{line}</span>
+            : <span class="fc-note">{left} {left === 1 ? 'tile' : 'tiles'} left. Tap back along the path to undo.</span>}
+        </div>
+        <div class="result-pair">
+          <button type="button" class="btn-line" disabled={path.length === 1} onClick={() => go(path.slice(0, 1))}>Start over</button>
+          <button type="button" class="btn-line" onClick={showSolution}>{giveUp ? 'Tap again to give up' : 'Show solution'}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Status({ knight }: { knight: Knight }) {
+  const { energy, pack } = knight;
+  const slot = (item: Item): ComponentChildren => (
+    <span key={item} class={`hj-slot${pack[item] ? ' has' : ''}`} role="img" aria-label={`${NAMES[item]}: ${pack[item] ? 'carried' : 'none'}`}>
+      <Picture tile={item} monster="" />
+    </span>
+  );
+  return (
+    <div class="deco hj-status">
+      <div class="hj-energy" role="img" aria-label={`Energy ${energy} of ${MAX_ENERGY}`}>
+        <span class="sc muted fc-small">energy</span>
+        <span class="hj-pips">{Array.from({ length: MAX_ENERGY }, (_, i) => <i key={i} class={i < energy ? (energy < 3 ? 'low' : 'on') : ''} />)}</span>
+        <span class="hj-count">{energy}<small> / {MAX_ENERGY}</small></span>
+      </div>
+      <div class="hj-pack">
+        <span class="sc muted fc-small">pack</span>
+        <span class="hj-slots">{ITEMS.map(slot)}</span>
+      </div>
+    </div>
+  );
+}
+
+const x = (i: number) => (i % SIZE) * 100 + 50;
+const y = (i: number) => Math.floor(i / SIZE) * 100 + 50;
+
+function Board({ journey, path, next, refused, onTap }: {
+  journey: Journey; path: number[]; next?: Set<number>; refused?: number; onTap?: (i: number) => void;
+}) {
+  const { tiles, monster } = journey;
+  const been = new Set(path), at = path[path.length - 1];
+  return (
+    <div class="hj-board">
+      {tiles.map((tile, i) => {
+        const open = next?.has(i);
+        const label = `Row ${Math.floor(i / SIZE) + 1}, column ${(i % SIZE) + 1}: ${i === at ? 'the knight' : NAMES[tile]}${
+          i !== at && been.has(i) ? ', visited' : open ? ', can enter' : ''}`;
+        return (
+          <div key={i} class={`hj-cell${been.has(i) ? ' been' : ''}${open ? ' open' : ''}${i === refused ? ' refused' : ''}`}>
+            <TileFace tile={tile} monster={monster} />
+            {onTap && <button type="button" data-cell={i} aria-label={label} onClick={() => onTap(i)} />}
+          </div>
+        );
+      })}
+      <svg class="hj-trail" viewBox={`0 0 ${SIZE * 100} ${SIZE * 100}`} aria-hidden="true">
+        <circle cx={x(path[0])} cy={y(path[0])} r="13" />
+        <polyline points={path.map((i) => `${x(i)},${y(i)}`).join(' ')} />
+      </svg>
+      <div class="hj-knight" style={{ left: `${((at % SIZE) * 100) / SIZE}%`, top: `${(Math.floor(at / SIZE) * 100) / SIZE}%` }}>
+        <KnightFigure />
+      </div>
+    </div>
+  );
+}
