@@ -646,8 +646,8 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .hj-pips i { flex: 1; height: 17px; border: 1px solid var(--gold); }
 .hj-pips i.on { background: var(--gold); }
 .hj-pips i.low { background: var(--hj-refused); border-color: var(--hj-refused); }
-.hj-slots { flex: 1; display: flex; gap: 9px; }
-.hj-slot { flex: 1; height: 45px; display: flex; align-items: center; justify-content: center; font-size: 25px; line-height: 1; border: 1px dashed var(--future); }
+.hj-slots { flex: 1; min-width: 0; display: flex; gap: clamp(4px, 2.2vw, 9px); }
+.hj-slot { flex: 1; min-width: 0; height: 45px; display: flex; align-items: center; justify-content: center; font-size: 25px; line-height: 1; border: 1px dashed var(--future); }
 .hj-slot.has { border: 1.5px solid var(--ink); }
 .hj-slot:not(.has) .hj-pic { opacity: .17; filter: grayscale(1); }
 .hj-pic { display: flex; filter: drop-shadow(0 0 .5px #24160C) drop-shadow(0 0 .5px #24160C) drop-shadow(0 0 .4px #24160C); }
@@ -691,6 +691,14 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .hj-target { padding: 11px 15px; display: flex; align-items: center; gap: 14px; height: 90px; box-sizing: border-box; }
 .hj-foe { width: 58px; height: 58px; flex: none; display: flex; align-items: center; justify-content: center; font-size: 38px; line-height: 1; border: 1px solid var(--gold); background: var(--hj-monster); }
 .hj-foe.is-home { border: 2.5px solid var(--ink); background: var(--card); }
+.hj-hunt { padding: 9px 11px; display: flex; gap: 9px; height: 90px; box-sizing: border-box; }
+.hj-hunt > span { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--gold); }
+.hj-hunt > .done { border-color: var(--hj-trail); background: var(--hj-green); }
+.hj-prey { font-size: 31px; line-height: 1; }
+.hj-hunt > .done .hj-prey { opacity: .3; }
+.hj-needs { height: 19px; display: flex; align-items: center; gap: 4px; font: 700 21px/1 var(--body); color: var(--hj-trail); }
+.hj-needs > span { font-size: 18px; line-height: 1; }
+.hj-needs > span:not(.has) .hj-pic { opacity: .22; filter: grayscale(1); }
 .hj-aim { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .hj-aim b { white-space: nowrap; font: 600 24px/1.1 var(--display); }
 .hj-aim .fc-note { font-size: 15.5px; text-align: left; }

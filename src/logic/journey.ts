@@ -11,31 +11,30 @@ export const MAX_ENERGY = 8;
 /** What a ham bone gives. */
 export const FOOD = 6;
 
-export type Item = 'shovel' | 'key' | 'sword' | 'shield';
-export const ITEMS: Item[] = ['shovel', 'key', 'sword', 'shield'];
+export type Item = 'shovel' | 'key' | 'sword' | 'shield' | 'garlic';
+export const ITEMS: Item[] = ['shovel', 'key', 'sword', 'shield', 'garlic'];
 export type Tile = 'plain' | 'rock' | 'start' | 'castle' | 'ham' | 'hole' | 'lock' | 'monster' | Foe | Item;
-/** Without energy there is one of each instead of plain monsters, and he has to fight them in this order. */
+/** Without energy there is one of each instead of plain monsters. On boards from 1.4 he has to fight them in this order. */
 export type Foe = 'zombie' | 'ghost' | 'vampire';
 export const FOES: Foe[] = ['zombie', 'ghost', 'vampire'];
 export const isFoe = (tile: Tile): tile is Foe => (FOES as Tile[]).includes(tile);
 
-/**
- * What goes on a board, with and without energy. Without it there is no food, and holes and more rocks narrow his
- * choices instead. Items match their obstacles, so his pack is empty at the end.
- */
+/** What each of them takes on boards with garlic, where he fights them in any order and keeps his weapons. */
+export const WEAPONS: Record<Foe, Item[]> = { zombie: ['sword'], ghost: ['sword', 'shield'], vampire: ['sword', 'shield', 'garlic'] };
+
+/** What goes on a board, with and without energy. Without it there is no food, and holes and more rocks narrow his choices instead. */
 export interface Recipe { rocks: number; counts: Partial<Record<Tile, number>> }
 export const WITH_ENERGY: Recipe = { rocks: 9, counts: { ham: 8, key: 3, lock: 3, sword: 4, shield: 4, monster: 4 } };
-/** Its monsters become the zombie, the ghost and the vampire. */
-export const NO_ENERGY: Recipe = { rocks: 10, counts: { shovel: 2, hole: 2, key: 3, lock: 3, sword: 3, shield: 3, monster: 3 } };
-/** Without energy, he can walk to at least this many keys from the start without crossing an obstacle. */
-export const NEAR_KEYS = 2;
-/** Without energy, the fights are spread out: the last step for the first one, and the fewest steps between two and from the last to the castle. */
-export const FIRST_FIGHT = 20;
-export const FIGHT_GAP = 6;
-export const HOME_GAP = 5;
+/** journeyMaps.ts makes these. */
+export const NO_ENERGY: Recipe = {
+  rocks: 12,
+  counts: { shovel: 2, hole: 2, key: 3, lock: 3, sword: 1, shield: 1, garlic: 1, zombie: 1, ghost: 1, vampire: 1 },
+};
 
 /** Boards with food are the ones where he needs energy. */
 export const usesEnergy = (tiles: Tile[]) => tiles.includes('ham');
+/** Boards with garlic are the ones where he keeps his weapons and picks his own fights. Boards from 1.4 have none. */
+export const keepsWeapons = (tiles: Tile[]) => tiles.includes('garlic');
 /** With energy, one kind per board. */
 export const MONSTERS = ['👹', '🐲', '👻', '🧟', '🧛', '🧌'];
 
@@ -47,12 +46,12 @@ export interface Journey {
   monster: string;
 }
 
-/** Energy is null on boards without it. `beaten` counts the zombie, the ghost and the vampire. */
-export interface Knight { energy: number | null; pack: Record<Item, boolean>; beaten: number }
+/** Energy is null on boards without it. `keeps` is whether he keeps his weapons. `beaten` counts the zombie, the ghost and the vampire. */
+export interface Knight { energy: number | null; keeps: boolean; pack: Record<Item, boolean>; beaten: number }
 
 /** Why he can't enter a tile. */
 export type Refusal =
-  | 'rock' | 'castle' | 'tired' | 'full' | 'noShovel' | 'noKey' | 'noSword' | 'noShield' | 'unarmed' | 'tooStrong'
+  | 'rock' | 'castle' | 'tired' | 'full' | 'noShovel' | 'noKey' | 'noSword' | 'noShield' | 'noGarlic' | 'unarmed' | 'tooStrong'
   | `has-${Item}`;
 
 export const LINES: Record<Refusal, string> = {
@@ -64,12 +63,14 @@ export const LINES: Record<Refusal, string> = {
   noKey: "It's locked. I need a key.",
   noSword: "I can't fight without a sword!",
   noShield: "I can't fight without a shield!",
+  noGarlic: "I can't fight a vampire without garlic!",
   unarmed: "I can't fight empty-handed!",
   tooStrong: "I'm not strong enough for that one yet.",
   'has-shovel': 'I can only carry one shovel.',
   'has-key': 'I can only carry one key.',
   'has-sword': 'I can only carry one sword.',
   'has-shield': 'I can only carry one shield.',
+  'has-garlic': 'I can only carry one garlic.',
 };
 
 const NEIGHBORS: number[][] = Array.from({ length: CELLS }, (_, i) => {
@@ -82,7 +83,9 @@ const NEIGHBORS: number[][] = Array.from({ length: CELLS }, (_, i) => {
 });
 export const neighbors = (i: number): readonly number[] => NEIGHBORS[i];
 
-export const newKnight = (energy = true): Knight => ({ energy: energy ? START_ENERGY : null, pack: { shovel: false, key: false, sword: false, shield: false }, beaten: 0 });
+export const newKnight = (energy = true, keeps = false): Knight =>
+  ({ energy: energy ? START_ENERGY : null, keeps, pack: { shovel: false, key: false, sword: false, shield: false, garlic: false }, beaten: 0 });
+const newKnightFor = (tiles: Tile[]) => newKnight(usesEnergy(tiles), keepsWeapons(tiles));
 
 /** The knight after stepping onto a tile, or why he can't. Doesn't know about the castle coming last. */
 export function enter(k: Knight, tile: Tile): Knight | Refusal {
@@ -94,11 +97,16 @@ export function enter(k: Knight, tile: Tile): Knight | Refusal {
     case 'ham':
       if (energy === null) return swap({});
       return energy + FOOD > MAX_ENERGY ? 'full' : { ...k, energy: energy + FOOD };
-    case 'shovel': case 'key': case 'sword': case 'shield':
+    case 'shovel': case 'key': case 'sword': case 'shield': case 'garlic':
       return k.pack[tile] ? `has-${tile}` : swap({ [tile]: true });
     case 'hole': return k.pack.shovel ? swap({ shovel: false }) : 'noShovel';
     case 'lock': return k.pack.key ? swap({ key: false }) : 'noKey';
     case 'zombie': case 'ghost': case 'vampire': {
+      if (k.keeps) {
+        const missing = WEAPONS[tile].filter((w) => !k.pack[w]);
+        if (missing.length) return missing[0] === 'garlic' ? 'noGarlic' : missing[0] === 'shield' ? 'noShield' : tile === 'zombie' || k.pack.shield ? 'noSword' : 'unarmed';
+        return { ...swap({}), beaten: k.beaten + 1 };
+      }
       if (tile !== FOES[k.beaten]) return 'tooStrong';
       const after = enter(k, 'monster');
       return typeof after === 'string' ? after : { ...after, beaten: k.beaten + 1 };
@@ -114,7 +122,7 @@ const openCount = (tiles: Tile[]) => tiles.filter((t) => t !== 'rock').length;
 
 /** The knight after walking a path, which must be a legal one. */
 export function walk(tiles: Tile[], path: number[]): Knight {
-  let k = newKnight(usesEnergy(tiles));
+  let k = newKnightFor(tiles);
   for (const i of path.slice(1)) {
     const next = enter(k, tiles[i]);
     if (typeof next === 'string') throw new Error(`Illegal step onto ${i}: ${next}`);
@@ -180,7 +188,7 @@ export function countSolutions(tiles: Tile[], limit = 2): number {
       if (found >= limit) return;
     }
   };
-  go(start, openCount(tiles) - 1, newKnight(usesEnergy(tiles)));
+  go(start, openCount(tiles) - 1, newKnightFor(tiles));
   return found;
 }
 
@@ -228,34 +236,24 @@ function randomPath(rocks: Set<number>, rand: () => number): number[] | null {
   return go(start) ? path : null;
 }
 
-/**
- * Lays food, items and obstacles along a path so that the path works, or null if it hits a dead end.
- * With `doors`, the locks go exactly there, each monster has a lock of its own earlier on the path, and the fights are
- * spread out and become the zombie, the ghost and the vampire.
- */
-function furnish(path: number[], counts: Recipe['counts'], rand: () => number, doors?: Set<number>): Tile[] | null {
+/** Lays food, items and obstacles along a path so that the path works, or null if it hits a dead end. */
+function furnish(path: number[], counts: Recipe['counts'], rand: () => number): Tile[] | null {
   const tiles = Array<Tile>(CELLS).fill('rock');
   const between = path.slice(1, -1);
   const stock = new Map(Object.entries(counts) as [Tile, number][]);
   stock.set('plain', between.length - [...stock.values()].reduce((s, n) => s + n, 0));
-  let k = newKnight(!!counts.ham), locks = 0, monsters = 0, fight = -FIGHT_GAP;
-  for (const [n, i] of between.entries()) {
-    const step = n + 1;
-    if (doors && !monsters && step > FIRST_FIGHT) return null;
-    const tooSoon = monsters >= locks || step - fight < FIGHT_GAP || path.length - 1 - step < HOME_GAP;
+  let k = newKnight();
+  for (const i of between) {
     const fits = [...stock].flatMap(([tile, n]) => {
-      if (doors && ((tile === 'lock') !== doors.has(i) || (tile === 'monster' && tooSoon))) return [];
       const next = n > 0 ? enter(k, tile) : 'full';
-      return typeof next === 'string' || (next.energy !== null && next.energy < 1) ? [] : [{ tile, n, next }];
+      return typeof next === 'string' || next.energy! < 1 ? [] : [{ tile, n, next }];
     });
     if (!fits.length) return null;
     let pick = rand() * fits.reduce((s, f) => s + f.n, 0);
     const f = fits.find((x) => (pick -= x.n) < 0) ?? fits[fits.length - 1];
-    tiles[i] = doors && f.tile === 'monster' ? FOES[monsters] : f.tile;
+    tiles[i] = f.tile;
     stock.set(f.tile, f.n - 1);
     k = f.next;
-    if (f.tile === 'lock') locks++;
-    if (f.tile === 'monster') { monsters++; fight = step; }
   }
   tiles[path[0]] = 'start';
   tiles[path[path.length - 1]] = 'castle';
@@ -287,132 +285,18 @@ export function isDoorway(i: number, isRock: (i: number) => boolean): boolean {
   return upDown || leftRight;
 }
 
-function shuffleInPlace(xs: number[], rand: () => number) {
-  for (let i = xs.length - 1; i > 0; i--) {
-    const j = Math.floor(rand() * (i + 1)), x = xs[i];
-    xs[i] = xs[j];
-    xs[j] = x;
-  }
-}
-
-/** 0 or 1, like the colors of a checkerboard. Every step changes it. */
-const COLOR = Array.from({ length: CELLS }, (_, i) => (Math.floor(i / SIZE) + i) % 2);
-
-interface Layout { rocks: Uint8Array; doors: Set<number> }
-
-/**
- * Random rocks with a doorway for each lock, or null if they don't fit or clearly rule out a round trip:
- * that needs as many open tiles of one color as of the other, and no dead ends. Most tries end here, so this has to be quick.
- */
-function rocksWithDoors(count: number, locks: number, order: number[], rand: () => number): Layout | null {
-  const rocks = new Uint8Array(CELLS), doors = new Set<number>();
-  const quota = [count / 2, count / 2];
-  const isRock = (i: number) => rocks[i] === 1;
-  const place = (i: number) => { if (!rocks[i]) { rocks[i] = 1; quota[COLOR[i]]--; } };
-  shuffleInPlace(order, rand);
-  for (const i of order) {
-    if (doors.size === locks) break;
-    if (rocks[i]) continue;
-    const row = Math.floor(i / SIZE), col = i % SIZE, sides: number[] = [];
-    if (rand() < 0.5) {
-      if (row > 0) sides.push(i - SIZE);
-      if (row < SIZE - 1) sides.push(i + SIZE);
-    } else {
-      if (col > 0) sides.push(i - 1);
-      if (col < SIZE - 1) sides.push(i + 1);
-    }
-    if (sides.some((x) => doors.has(x)) || !isDoorway(i, (x) => isRock(x) || sides.includes(x))) continue;
-    sides.forEach(place);
-    doors.add(i);
-  }
-  if (doors.size < locks || quota[0] < 0 || quota[1] < 0) return null;
-  for (const i of order) if (!rocks[i] && quota[COLOR[i]] > 0 && !doors.has(i)) place(i);
-  for (let i = 0; i < CELLS; i++) {
-    if (rocks[i]) continue;
-    let ways = 0;
-    for (const n of NEIGHBORS[i]) if (!rocks[n]) ways++;
-    if (ways < 2) return null;
-  }
-  return { rocks, doors };
-}
-
-/** A random round trip through every open tile, or null if none turns up quickly. */
-function randomLoop(rocks: Uint8Array, rand: () => number): number[] | null {
-  const open = Array.from({ length: CELLS }, (_, i) => i).filter((i) => !rocks[i]);
-  const ways = (i: number) => NEIGHBORS[i].filter((n) => !rocks[n]);
-  const start = open[Math.floor(rand() * open.length)], ends = ways(start), end = ends[Math.floor(rand() * ends.length)];
-  const left = new Uint8Array(CELLS), path = [start];
-  open.forEach((i) => { left[i] = 1; });
-  left[start] = 0;
-  let budget = 150;
-  const go = (at: number): boolean => {
-    const count = open.length - path.length;
-    if (!count) return true;
-    if (--budget < 0) return false;
-    for (const j of shuffle(NEIGHBORS[at].filter((n) => left[n] && (n !== end || count === 1)), rand)) {
-      left[j] = 0;
-      path.push(j);
-      if ((count === 1 || hopeful(left, j, count - 1, end)) && go(j)) return true;
-      path.pop();
-      left[j] = 1;
-      if (budget < 0) return false;
-    }
-    return false;
-  };
-  return go(start) ? path : null;
-}
-
-const randomMonster = (rand: () => number) => MONSTERS[Math.floor(rand() * MONSTERS.length)];
-
-/** A new board with exactly one solution. */
-export function makeJourney(recipe: Recipe = WITH_ENERGY, rand: () => number = Math.random): Journey {
-  return recipe.counts.ham ? makeWithEnergy(recipe, rand) : makeWithoutEnergy(recipe, rand);
-}
-
-function makeWithEnergy({ rocks, counts }: Recipe, rand: () => number): Journey {
-  const all = Array.from({ length: CELLS }, (_, i) => i);
+/** A new board with energy and exactly one solution. */
+export function makeJourney(rand: () => number = Math.random): Journey {
+  const { rocks, counts } = WITH_ENERGY, all = Array.from({ length: CELLS }, (_, i) => i);
   for (;;) {
     const solution = randomPath(new Set(shuffle(all, rand).slice(0, rocks)), rand);
     if (!solution) continue;
     // Finding a path takes the longest, so each one gets a few tries with different items.
     for (let n = 0; n < 5; n++) {
       const tiles = furnish(solution, counts, rand);
-      if (tiles && countSolutions(tiles) === 1) return { tiles, solution, monster: randomMonster(rand) };
+      if (tiles && countSolutions(tiles) === 1) return { tiles, solution, monster: MONSTERS[Math.floor(rand() * MONSTERS.length)] };
     }
   }
-}
-
-/**
- * Without energy he starts beside the castle, locks stand in doorways, every monster has a lock of its own before it,
- * the fights are spread out, and some keys are easy to get to. The rocks alone never give the answer away.
- */
-function makeWithoutEnergy({ rocks, counts }: Recipe, rand: () => number): Journey {
-  const order = Array.from({ length: CELLS }, (_, i) => i);
-  for (;;) {
-    const layout = rocksWithDoors(rocks, counts.lock!, order, rand);
-    const loop = layout && randomLoop(layout.rocks, rand);
-    if (!loop) continue;
-    // Finding a round trip takes the longest, so each one gets many tries: any tile on it can be the start, either way round.
-    const starts = loop.flatMap((_, from) => {
-      const there = [...loop.slice(from), ...loop.slice(0, from)];
-      return [there, [...there].reverse()];
-    }).filter((path) => roomToFight(path, layout.doors));
-    for (const solution of shuffle(starts, rand)) {
-      for (let n = 0; n < 20; n++) {
-        const tiles = furnish(solution, counts, rand, layout.doors);
-        if (!tiles || reachableKeys(tiles) < NEAR_KEYS || countSolutions(tiles) !== 1) continue;
-        if (countSolutions(bare(tiles)) > 1) return { tiles, solution, monster: randomMonster(rand) };
-      }
-    }
-  }
-}
-
-/** Whether the locks come early enough on a path to leave room for each fight after them. */
-function roomToFight(path: number[], doors: Set<number>): boolean {
-  const castle = path.length - 1;
-  if (doors.has(path[0]) || doors.has(path[castle])) return false;
-  const steps = path.flatMap((i, step) => (doors.has(i) ? [step] : []));
-  return steps[0] < FIRST_FIGHT && steps.every((step, n) => step < castle - HOME_GAP - FIGHT_GAP * (steps.length - 1 - n));
 }
 
 /** The board with nothing on it but rocks, the start and the castle. */

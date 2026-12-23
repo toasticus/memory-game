@@ -2,8 +2,8 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { KnightFigure, Shovel } from '../components/Knight';
 import {
-  FOES, FOOD, ITEMS, LINES, MAX_ENERGY, MONSTERS, SIZE,
-  isFoe, neighbors, saveJourney, saveJourneyRun, savedJourney, tryStep, usesEnergy, walk,
+  FOES, FOOD, ITEMS, LINES, MAX_ENERGY, MONSTERS, SIZE, WEAPONS,
+  isFoe, keepsWeapons, neighbors, saveJourney, saveJourneyRun, savedJourney, tryStep, usesEnergy, walk,
   type Foe, type Item, type Journey, type Knight, type SavedJourney, type Tile,
 } from '../logic/journey';
 import { prepareJourney, takeJourney } from '../logic/nextJourney';
@@ -13,7 +13,10 @@ import { ActivityHeader } from './Activity';
 import { CheckRow } from './HiddenPipes';
 
 /**
- * Hero's Journey 1.4: without energy, he hunts a zombie, a ghost and a vampire in that order, with two rocks fewer.
+ * Hero's Journey 1.5: without energy, one sword, one shield and one garlic last the whole board, each foe needs different ones,
+ * and he fights them in any order. Two rocks more, and maps with more to figure out.
+ * Tapping any tile on the path goes back to it.
+ * 1.4: without energy, he hunts a zombie, a ghost and a vampire in that order, with two rocks fewer.
  * 1.3: without energy, he starts beside his castle, locks stand in doorways, each monster has a lock before it
  * and two keys are easy to reach, with one monster fewer.
  * 1.2: an option to play without energy, with holes to cross and more rocks instead.
@@ -56,10 +59,10 @@ function saveEnergy(energy: boolean) {
 }
 
 const EMOJI: Partial<Record<Tile, string>> = {
-  zombie: '🧟', ghost: '👻', vampire: '🧛', ham: '🍖', hole: '🕳️', key: '🗝️', lock: '🔒', sword: '🗡️', shield: '🛡️', castle: '🏰',
+  zombie: '🧟', ghost: '👻', vampire: '🧛', ham: '🍖', hole: '🕳️', key: '🗝️', lock: '🔒', sword: '🗡️', shield: '🛡️', garlic: '🧄', castle: '🏰',
 };
 const NAMES: Record<Tile, string> = {
-  plain: 'empty', rock: 'rock', start: 'start', castle: 'castle', ham: 'ham bone', shovel: 'shovel', hole: 'hole', key: 'key', lock: 'lock', sword: 'sword', shield: 'shield', monster: 'monster', zombie: 'zombie', ghost: 'ghost', vampire: 'vampire',
+  plain: 'empty', rock: 'rock', start: 'start', castle: 'castle', ham: 'ham bone', shovel: 'shovel', hole: 'hole', key: 'key', lock: 'lock', sword: 'sword', shield: 'shield', garlic: 'garlic', monster: 'monster', zombie: 'zombie', ghost: 'ghost', vampire: 'vampire',
 };
 
 const FOE_INFO: Record<Foe, { name: string; rank: string }> = {
@@ -107,10 +110,15 @@ function Intro({ making, onStart, onContinue, onExit }: {
             {energy ? row(['ham'], `A ham bone gives ${FOOD} energy, but only if it fits. The most he can hold is ${MAX_ENERGY}.`)
               : row(['shovel', 'hole'], 'A shovel gets him across one hole.')}
             {row(['key', 'lock'], 'A key opens one lock.')}
-            {energy ? row(['sword', 'shield', 'monster'], 'A sword and a shield defeat one monster.')
-              : row(['sword', 'shield', 'zombie'], 'A sword and a shield defeat one monster: first the zombie, then the ghost, then the vampire.')}
+            {energy ? row(['sword', 'shield', 'monster'], 'A sword and a shield defeat one monster.') : (
+              <>
+                {row(['sword', 'zombie'], 'He needs the sword to defeat the zombie.')}
+                {row(['shield', 'ghost'], 'For the ghost, he needs the shield too.')}
+                {row(['garlic', 'vampire'], 'For the vampire, he needs all that and the garlic.')}
+              </>
+            )}
           </div>
-          <p>He can carry only one of each item. Tiles he can enter next are outlined in green. Tap back along the path to undo.</p>
+          <p>{energy ? 'He can carry only one of each item.' : 'He keeps his weapons, but can carry only one shovel and one key at a time.'} Tiles he can enter next are outlined in green. Tap anywhere on his path to go back there.</p>
         </div>
         <span class="fc-note center">Every board has exactly one solution. Leave any time and your path is saved.</span>
         <CheckRow label="Play without energy" on={!energy} onChange={(off) => { setEnergy(!off); saveEnergy(!off); }} />
@@ -177,6 +185,8 @@ function Round({ saved, making, onExit, onAgain }: { saved: SavedJourney; making
   const left = solution.length - path.length;
   /** Whether he hunts the zombie, the ghost and the vampire. An unfinished board from before 1.4 has plain monsters. */
   const hunting = tiles.some(isFoe);
+  /** With lasting weapons he picks his own fights. An unfinished board from 1.4 has a fixed order instead. */
+  const free = keepsWeapons(tiles);
   /** The words rising from him after a fight. */
   const [cheer, setCheer] = useState<{ id: number; at: number; text: string } | null>(null);
 
@@ -189,12 +199,16 @@ function Round({ saved, making, onExit, onAgain }: { saved: SavedJourney; making
 
   const tap = (i: number) => {
     if (phase !== 'play') return;
-    if (path.length > 1 && i === path[path.length - 2]) { go(path.slice(0, -1)); return; }
+    const visited = path.indexOf(i);
+    if (visited >= 0) {
+      if (visited < path.length - 1) go(path.slice(0, visited + 1));
+      return;
+    }
     const step = tryStep(tiles, path, i, knight);
     if (step === null) return;
     if (step !== 'ok') { setSaid({ at: i, text: LINES[step] }); return; }
     go([...path, i]);
-    if (isFoe(tiles[i])) setCheer({ id: Date.now(), at: i, text: tiles[i] === 'vampire' ? 'Evil vanquished' : 'Level up' });
+    if (isFoe(tiles[i])) setCheer({ id: Date.now(), at: i, text: knight.beaten + 1 === FOES.length ? 'Evil vanquished' : 'Level up' });
     if (tiles[i] !== 'castle') { stepSound(tiles[i]); return; }
     const now = Date.now();
     sfx.cleared();
@@ -245,16 +259,19 @@ function Round({ saved, making, onExit, onAgain }: { saved: SavedJourney; making
     <div class="screen activity heros-journey">
       <ActivityHeader title={info.title} onExit={() => { save(); onExit(); }} startedAt={startedAt} />
       <div class="fc-body">
-        {hunting ? <Target beaten={knight.beaten} left={left} /> : <Status knight={knight} />}
+        {!hunting ? <Status knight={knight} />
+          : knight.beaten === FOES.length ? <GoHome left={left} />
+          : free ? <Hunt beaten={path.map((i) => tiles[i]).filter(isFoe)} pack={knight.pack} />
+          : <Target beaten={knight.beaten} />}
         <Board journey={journey} path={path} next={next} refused={said?.at} cheer={cheer} onTap={tap} />
-        {hunting && <Status knight={knight} />}
+        {hunting && <Status knight={knight} garlic={free} />}
         {/* While he hunts he doesn't speak. His lines may come back as captions over the board. */}
         {!hunting && (
           <div class="hj-talk" aria-live="polite">
             <span class="hj-portrait"><KnightFigure /></span>
             {line
               ? <span class="hj-say">{line}</span>
-              : <span class="fc-note">{left} {left === 1 ? 'tile' : 'tiles'} left. Tap back along the path to undo.</span>}
+              : <span class="fc-note">{left} {left === 1 ? 'tile' : 'tiles'} left. Tap his path to go back.</span>}
           </div>
         )}
         <div class="result-pair">
@@ -266,30 +283,62 @@ function Round({ saved, making, onExit, onAgain }: { saved: SavedJourney; making
   );
 }
 
-/** Who to fight next, or that he can go home. */
-function Target({ beaten, left }: { beaten: number; left: number }) {
-  const foe: Foe | undefined = FOES[beaten];
+/** Every foe with what it takes to defeat it. */
+function Hunt({ beaten, pack }: { beaten: Foe[]; pack: Knight['pack'] }) {
   return (
-    <div class="deco hj-target" aria-live="polite">
-      <span class={`hj-foe${foe ? '' : ' is-home'}`}><Picture tile={foe ?? 'castle'} monster="" /></span>
-      <span class="hj-aim">
-        <span class="sc muted fc-small">{foe ? 'next foe' : 'evil vanquished'}</span>
-        <b>{foe ? FOE_INFO[foe].name : 'Time to go home'}</b>
-        <span class="fc-note">{foe ? FOE_INFO[foe].rank : `${left} ${left === 1 ? 'tile' : 'tiles'} left to explore`}</span>
-      </span>
-      {foe && (
-        <span class="hj-ranks" role="img" aria-label={`${beaten} of ${FOES.length} defeated`}>
-          {FOES.map((f, n) => <span key={f} class={n < beaten ? 'done' : n === beaten ? 'now' : ''}><Picture tile={f} monster="" /></span>)}
-        </span>
-      )}
+    <div class="deco hj-hunt" aria-live="polite">
+      {FOES.map((foe) => {
+        const done = beaten.includes(foe);
+        const needs = WEAPONS[foe].map((w) => `${NAMES[w]}${pack[w] ? ' (found)' : ''}`).join(', ');
+        return (
+          <span key={foe} class={done ? 'done' : ''} role="img" aria-label={`${FOE_INFO[foe].name}: ${done ? 'defeated' : `needs ${needs}`}`}>
+            <span class="hj-prey"><Picture tile={foe} monster="" /></span>
+            <span class="hj-needs">
+              {done ? '✓' : WEAPONS[foe].map((w) => <span key={w} class={pack[w] ? 'has' : ''}><Picture tile={w} monster="" /></span>)}
+            </span>
+          </span>
+        );
+      })}
     </div>
   );
 }
 
-function Status({ knight }: { knight: Knight }) {
+/** On boards from 1.4: who to fight next. */
+function Target({ beaten }: { beaten: number }) {
+  const foe = FOES[beaten];
+  return (
+    <div class="deco hj-target" aria-live="polite">
+      <span class="hj-foe"><Picture tile={foe} monster="" /></span>
+      <span class="hj-aim">
+        <span class="sc muted fc-small">next foe</span>
+        <b>{FOE_INFO[foe].name}</b>
+        <span class="fc-note">{FOE_INFO[foe].rank}</span>
+      </span>
+      <span class="hj-ranks" role="img" aria-label={`${beaten} of ${FOES.length} defeated`}>
+        {FOES.map((f, n) => <span key={f} class={n < beaten ? 'done' : n === beaten ? 'now' : ''}><Picture tile={f} monster="" /></span>)}
+      </span>
+    </div>
+  );
+}
+
+/** Once every foe is defeated. */
+function GoHome({ left }: { left: number }) {
+  return (
+    <div class="deco hj-target" aria-live="polite">
+      <span class="hj-foe is-home"><Picture tile="castle" monster="" /></span>
+      <span class="hj-aim">
+        <span class="sc muted fc-small">evil vanquished</span>
+        <b>Time to go home</b>
+        <span class="fc-note">{left} {left === 1 ? 'tile' : 'tiles'} left to explore</span>
+      </span>
+    </div>
+  );
+}
+
+function Status({ knight, garlic = false }: { knight: Knight; garlic?: boolean }) {
   const { energy, pack } = knight;
   // Without energy there are holes, so only then does he need room for a shovel.
-  const items = energy === null ? ITEMS : ITEMS.filter((i) => i !== 'shovel');
+  const items = ITEMS.filter((i) => (i !== 'shovel' || energy === null) && (i !== 'garlic' || garlic));
   const slot = (item: Item): ComponentChildren => (
     <span key={item} class={`hj-slot${pack[item] ? ' has' : ''}`} role="img" aria-label={`${NAMES[item]}: ${pack[item] ? 'carried' : 'none'}`}>
       <Picture tile={item} monster="" />
@@ -325,7 +374,7 @@ function Board({ journey, path, next, refused, cheer, onTap }: {
       {tiles.map((tile, i) => {
         const open = next?.has(i);
         const label = `Row ${Math.floor(i / SIZE) + 1}, column ${(i % SIZE) + 1}: ${i === at ? 'the knight' : NAMES[tile]}${
-          i !== at && been.has(i) ? ', visited' : open ? ', can enter' : ''}`;
+          i !== at && been.has(i) ? ', visited, tap to go back here' : open ? ', can enter' : ''}`;
         return (
           <div key={i} class={`hj-cell${been.has(i) ? ' been' : ''}${open ? ' open' : ''}${i === refused ? ' refused' : ''}`}>
             <TileFace tile={tile} monster={monster} />

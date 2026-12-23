@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
-  FIGHT_GAP, FIRST_FIGHT, FOES, HOME_GAP, bare, isDoorway, isFoe, reachableKeys,
-  CELLS, LINES, NEAR_KEYS, MONSTERS, NO_ENERGY, WITH_ENERGY, countSolutions, enter, legalPath, makeJourney, neighbors, newKnight, tryStep, usesEnergy, walk,
-  type Knight, type Tile,
+  CELLS, FOES, LINES, MONSTERS, NO_ENERGY, SIZE, WITH_ENERGY,
+  bare, countSolutions, enter, isDoorway, isFoe, keepsWeapons, legalPath, makeJourney, neighbors, newKnight, reachableKeys, tryStep, usesEnergy, walk,
+  type Item, type Knight, type Tile,
 } from './journey';
+import { EMPTY_BLOCK, EMPTY_TURNS, FIGHT_GAP, FIRST_FIGHT, FOE_SPACE, HOME_GAP, NEAR_KEYS, emptyBlock, emptyTurns, fightOrder, makeMap } from './journeyMaps';
 import { seeded } from './rng';
 
-const knight = (energy: number | null, ...items: (keyof Knight['pack'])[]): Knight => {
+const knight = (energy: number | null, ...items: Item[]): Knight => {
   const k = newKnight();
   items.forEach((i) => { k.pack[i] = true; });
   return { ...k, energy };
@@ -37,7 +38,17 @@ describe('enter', () => {
     expect(enter(knight(5, 'shield'), 'monster')).toBe('noSword');
     expect(enter(knight(5, 'sword', 'shield'), 'monster')).toEqual(knight(4));
   });
-  it('fights the zombie, then the ghost, then the vampire', () => {
+  it('keeps his weapons and fights in any order on boards with garlic', () => {
+    const keeper = (...items: Item[]): Knight => ({ ...knight(null, ...items), keeps: true });
+    expect(enter(keeper('sword'), 'zombie')).toEqual({ ...keeper('sword'), beaten: 1 });
+    expect(enter(keeper('shield', 'garlic'), 'zombie')).toBe('noSword');
+    expect(enter(keeper(), 'ghost')).toBe('unarmed');
+    expect(enter(keeper('sword', 'garlic'), 'ghost')).toBe('noShield');
+    expect(enter(keeper('sword', 'shield'), 'ghost')).toEqual({ ...keeper('sword', 'shield'), beaten: 1 });
+    expect(enter(keeper('sword', 'shield'), 'vampire')).toBe('noGarlic');
+    expect(enter(keeper('sword', 'shield', 'garlic'), 'vampire')).toEqual({ ...keeper('sword', 'shield', 'garlic'), beaten: 1 });
+  });
+  it('fights the zombie, then the ghost, then the vampire on boards from 1.4', () => {
     let k = knight(null);
     for (const [n, foe] of FOES.entries()) {
       for (const later of FOES.filter((f) => f !== foe)) expect(enter({ ...k, pack: { ...k.pack, sword: true, shield: true } }, later)).toBe('tooStrong');
@@ -62,38 +73,48 @@ function bruteForce(tiles: Tile[]): number {
     seen.delete(at);
     return found;
   };
-  return go(tiles.indexOf('start'), newKnight(usesEnergy(tiles)));
+  return go(tiles.indexOf('start'), newKnight(usesEnergy(tiles), keepsWeapons(tiles)));
 }
 
-describe.each([['with energy', WITH_ENERGY, 0], ['without energy', NO_ENERGY, null]] as const)('makeJourney %s', (name, recipe, energyLeft) => {
+const emptyHanded = knight(0);
+const withWeapons: Knight = { ...knight(null, 'sword', 'shield', 'garlic'), keeps: true, beaten: FOES.length };
+describe.each([
+  ['with energy', WITH_ENERGY, makeJourney, emptyHanded],
+  ['without energy', NO_ENERGY, makeMap, withWeapons],
+] as const)('boards %s', (name, recipe, make, atTheEnd) => {
   const rand = seeded(`journey ${name}`);
-  const boards = Array.from({ length: 60 }, () => makeJourney(recipe, rand));
-  it('makes boards with one solution that uses up everything', () => {
+  const boards = Array.from({ length: 60 }, () => make(rand));
+  it('have everything on them and one solution', () => {
     for (const { tiles, solution, monster } of boards) {
       expect(tiles.filter((t) => t === 'rock')).toHaveLength(recipe.rocks);
-      for (const [tile, count] of Object.entries(recipe.counts)) expect(tiles.filter((t) => (isFoe(t) ? 'monster' : t) === tile)).toHaveLength(count);
+      for (const [tile, count] of Object.entries(recipe.counts)) expect(tiles.filter((t) => t === tile)).toHaveLength(count);
       expect(new Set(solution).size).toBe(CELLS - recipe.rocks);
       expect(legalPath(tiles, solution)).toBe(true);
       expect(tiles[solution[solution.length - 1]]).toBe('castle');
-      expect(walk(tiles, solution)).toEqual({ ...knight(energyLeft), beaten: recipe === NO_ENERGY ? FOES.length : 0 });
+      expect(walk(tiles, solution)).toEqual(atTheEnd);
+      expect(countSolutions(tiles)).toBe(1);
       expect(MONSTERS).toContain(monster);
     }
   });
-  it('agrees with a plain search of every path', () => {
-    const rand = seeded(`brute ${name}`);
-    for (let n = 0; n < 8; n++) expect(bruteForce(makeJourney(recipe, rand).tiles)).toBe(1);
+  it('agree with a plain search of every path', () => {
+    for (const { tiles } of boards.slice(0, 8)) expect(bruteForce(tiles)).toBe(1);
   });
 });
 
 describe('boards without energy', () => {
   const rand = seeded('doors');
-  const boards = Array.from({ length: 60 }, () => makeJourney(NO_ENERGY, rand));
+  const boards = Array.from({ length: 60 }, () => makeMap(rand));
+  const steps = (a: number, b: number) => Math.abs(Math.floor(a / SIZE) - Math.floor(b / SIZE)) + Math.abs((a % SIZE) - (b % SIZE));
   it('start beside the castle', () => {
     for (const { tiles } of boards) expect(neighbors(tiles.indexOf('start'))).toContain(tiles.indexOf('castle'));
   });
-  it('put every lock in a doorway', () => {
+  it('put every lock in a doorway, and no key right beside one', () => {
     for (const { tiles } of boards) {
-      tiles.forEach((t, i) => { if (t === 'lock') expect(isDoorway(i, (x) => tiles[x] === 'rock')).toBe(true); });
+      tiles.forEach((t, i) => {
+        if (t !== 'lock') return;
+        expect(isDoorway(i, (x) => tiles[x] === 'rock')).toBe(true);
+        expect(neighbors(i).map((x) => tiles[x])).not.toContain('key');
+      });
     }
   });
   it('have a lock before each monster', () => {
@@ -103,16 +124,23 @@ describe('boards without energy', () => {
         if (tiles[i] === 'lock') locks++;
         if (isFoe(tiles[i])) expect(++monsters).toBeLessThanOrEqual(locks);
       }
-      expect(monsters).toBe(FOES.length);
     }
   });
-  it('spread the fights out, in order', () => {
+  it('spread the fights out, on the way and on the board', () => {
     for (const { tiles, solution } of boards) {
-      const [zombie, ghost, vampire] = FOES.map((f) => solution.indexOf(tiles.indexOf(f)));
-      expect(zombie).toBeLessThanOrEqual(FIRST_FIGHT);
-      expect(ghost - zombie).toBeGreaterThanOrEqual(FIGHT_GAP);
-      expect(vampire - ghost).toBeGreaterThanOrEqual(FIGHT_GAP);
-      expect(solution.length - 1 - vampire).toBeGreaterThanOrEqual(HOME_GAP);
+      const [a, b, c] = solution.flatMap((i, n) => (isFoe(tiles[i]) ? [n] : []));
+      expect(a).toBeLessThanOrEqual(FIRST_FIGHT);
+      expect(Math.min(b - a, c - b)).toBeGreaterThanOrEqual(FIGHT_GAP);
+      expect(solution.length - 1 - c).toBeGreaterThanOrEqual(HOME_GAP);
+      const [x, y, z] = [a, b, c].map((n) => solution[n]);
+      expect(Math.min(steps(x, y), steps(y, z), steps(x, z))).toBeGreaterThanOrEqual(FOE_SPACE);
+    }
+  });
+  it('have no big empty areas', () => {
+    for (const { tiles, solution } of boards) {
+      const isEmpty = (i: number) => tiles[i] === 'plain';
+      expect(emptyBlock(isEmpty)).toBeLessThanOrEqual(EMPTY_BLOCK);
+      expect(emptyTurns(isEmpty, solution)).toBeLessThanOrEqual(EMPTY_TURNS);
     }
   });
   it('have keys within reach and are not given away by the rocks', () => {
@@ -120,6 +148,31 @@ describe('boards without energy', () => {
       expect(reachableKeys(tiles)).toBeGreaterThanOrEqual(NEAR_KEYS);
       expect(countSolutions(bare(tiles))).toBeGreaterThan(1);
     }
+  });
+});
+
+describe('fightOrder', () => {
+  it('has the vampire last on 80% of boards, and the ghost second on 80% of those', () => {
+    const rand = seeded('order'), many = 20_000;
+    const orders = Array.from({ length: many }, () => fightOrder(rand));
+    const [zombie, ghost, vampire] = [11, 12, 13];
+    const last = orders.filter((o) => o[2] === vampire);
+    expect(orders.every((o) => [...o].sort().join() === [zombie, ghost, vampire].join())).toBe(true);
+    expect(last.length / many).toBeCloseTo(0.8, 1);
+    expect(last.filter((o) => o[1] === ghost).length / last.length).toBeCloseTo(0.8, 1);
+  });
+});
+
+describe('empty areas', () => {
+  it('are measured as blocks at least 2 wide and high', () => {
+    const empty = new Set([0, 1, 2, 3, 4, 5, 6, 7, 16, 17, 18, 24, 25, 26, 33]);
+    expect(emptyBlock((i) => empty.has(i))).toBe(6);
+    expect(emptyBlock((i) => i < SIZE)).toBe(0);
+  });
+  it('count turns in a row', () => {
+    const zigzag = [0, 8, 9, 1, 2, 10, 11];
+    expect(emptyTurns(() => true, zigzag)).toBe(5);
+    expect(emptyTurns((i) => i !== 9, zigzag)).toBe(3);
   });
 });
 
@@ -151,7 +204,7 @@ describe('countSolutions', () => {
     const rand = seeded('mixed');
     const seen = new Set<number>();
     for (let n = 0; n < 80; n++) {
-      const tiles = [...makeJourney(WITH_ENERGY, rand).tiles];
+      const tiles = [...makeJourney(rand).tiles];
       // Swapping two tiles usually leaves no way home; clearing the keys and locks can open up several.
       const spots = tiles.flatMap((t, i) => (t === 'rock' || t === 'start' || t === 'castle' ? [] : [i]));
       const a = spots[Math.floor(rand() * spots.length)], b = spots[Math.floor(rand() * spots.length)];
@@ -166,7 +219,7 @@ describe('countSolutions', () => {
 });
 
 describe('tryStep', () => {
-  const { tiles, solution } = makeJourney(WITH_ENERGY, seeded('steps'));
+  const { tiles, solution } = makeJourney(seeded('steps'));
   it('ignores tiles that are not beside him or are on his path', () => {
     expect(tryStep(tiles, solution.slice(0, 3), solution[1])).toBeNull();
     expect(tryStep(tiles, solution.slice(0, 1), solution[2])).toBeNull();

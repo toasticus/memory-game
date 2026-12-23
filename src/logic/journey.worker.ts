@@ -1,4 +1,4 @@
-import { NO_ENERGY, makeJourney } from './journey';
+import { makeMap } from './journeyMaps';
 
 /** Makes one board without energy off the main thread, so the screen never freezes. */
-postMessage(makeJourney(NO_ENERGY));
+postMessage(makeMap());
