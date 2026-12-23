@@ -1,17 +1,19 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { KnightFigure } from '../components/Knight';
+import { KnightFigure, Shovel } from '../components/Knight';
 import {
-  FOOD, ITEMS, LINES, MAX_ENERGY, MONSTERS, SIZE,
-  makeJourney, neighbors, saveJourney, saveJourneyRun, savedJourney, tryStep, walk,
+  FOOD, ITEMS, LINES, MAX_ENERGY, MONSTERS, NO_ENERGY, SIZE, WITH_ENERGY,
+  makeJourney, neighbors, saveJourney, saveJourneyRun, savedJourney, tryStep, usesEnergy, walk,
   type Item, type Journey, type Knight, type SavedJourney, type Tile,
 } from '../logic/journey';
 import * as sfx from '../logic/sfx';
 import { ACTIVITIES, useApp } from '../store/app';
 import { ActivityHeader } from './Activity';
+import { CheckRow } from './HiddenPipes';
 
 /**
- * Hero's Journey 1.1: 8 × 8 boards with more room, ham bones as the only food, and no holes or shovels.
+ * Hero's Journey 1.2: an option to play without energy, with holes to cross and more rocks instead.
+ * 1.1: 8 × 8 boards with more room, ham bones as the only food, and no holes or shovels.
  * 1.0: lead the knight through every tile once and finish at his castle. Each board has one solution.
  * There is nothing to memorize and any step can be taken back. An unfinished board is kept for later. Unscored for now.
  */
@@ -19,30 +21,37 @@ import { ActivityHeader } from './Activity';
 const info = ACTIVITIES.find((a) => a.id === 'heros-journey')!;
 
 export function HerosJourney({ onExit }: { onExit: () => void }) {
-  // An unfinished board opens right where he left off.
-  const [game, setGame] = useState(() => {
-    const saved = savedJourney();
-    return saved && { id: Date.now(), ...saved };
-  });
-  const start = () => {
+  const [game, setGame] = useState<(SavedJourney & { id: number }) | null>(null);
+  const open = (saved: SavedJourney) => {
     sfx.unlockAudio();
-    const journey = makeJourney();
-    setGame({ id: Date.now(), journey, path: [journey.solution[0]], elapsedMs: 0 });
+    setGame({ id: Date.now(), ...saved });
     window.scrollTo(0, 0);
   };
-  if (!game) return <Intro onExit={onExit} onStart={start} />;
-  return <Round key={game.id} saved={game} onExit={onExit} onAgain={start} />;
+  const start = (energy: boolean) => {
+    const journey = makeJourney(energy ? WITH_ENERGY : NO_ENERGY);
+    open({ journey, path: [journey.solution[0]], elapsedMs: 0 });
+  };
+  if (!game) return <Intro onExit={onExit} onStart={start} onContinue={open} />;
+  return <Round key={game.id} saved={game} onExit={onExit} onAgain={() => start(usesEnergy(game.journey.tiles))} />;
+}
+
+const OPTIONS_KEY = 'herosJourney.options';
+function savedEnergy(): boolean {
+  try { return JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? '{}').energy !== false; } catch { return true; }
+}
+function saveEnergy(energy: boolean) {
+  try { localStorage.setItem(OPTIONS_KEY, JSON.stringify({ energy })); } catch { /* private mode */ }
 }
 
 const EMOJI: Partial<Record<Tile, string>> = {
-  ham: '🍖', key: '🗝️', lock: '🔒', sword: '🗡️', shield: '🛡️', castle: '🏰',
+  ham: '🍖', hole: '🕳️', key: '🗝️', lock: '🔒', sword: '🗡️', shield: '🛡️', castle: '🏰',
 };
 const NAMES: Record<Tile, string> = {
-  plain: 'empty', rock: 'rock', start: 'start', castle: 'castle', ham: 'ham bone', key: 'key', lock: 'lock', sword: 'sword', shield: 'shield', monster: 'monster',
+  plain: 'empty', rock: 'rock', start: 'start', castle: 'castle', ham: 'ham bone', shovel: 'shovel', hole: 'hole', key: 'key', lock: 'lock', sword: 'sword', shield: 'shield', monster: 'monster',
 };
 
 function Picture({ tile, monster }: { tile: Tile; monster: string }) {
-  return <span class="hj-pic">{tile === 'monster' ? monster : EMOJI[tile]}</span>;
+  return <span class="hj-pic">{tile === 'shovel' ? <Shovel /> : tile === 'monster' ? monster : EMOJI[tile]}</span>;
 }
 
 function TileFace({ tile, monster }: { tile: Tile; monster: string }) {
@@ -56,7 +65,11 @@ function TileFace({ tile, monster }: { tile: Tile; monster: string }) {
   );
 }
 
-function Intro({ onStart, onExit }: { onStart: () => void; onExit: () => void }) {
+function Intro({ onStart, onContinue, onExit }: {
+  onStart: (energy: boolean) => void; onContinue: (saved: SavedJourney) => void; onExit: () => void;
+}) {
+  const [energy, setEnergy] = useState(savedEnergy);
+  const [unfinished] = useState(savedJourney);
   const row = (tiles: Tile[], text: string) => (
     <>
       <span class="hj-row">{tiles.map((t) => <TileFace key={t} tile={t} monster={MONSTERS[0]} />)}</span>
@@ -69,16 +82,23 @@ function Intro({ onStart, onExit }: { onStart: () => void; onExit: () => void })
       <div class="fc-intro fade-in-late">
         <div class="deco fc-rules">
           <h2>How to play</h2>
-          <p>Lead the knight through every tile once, and finish at his castle. Each step costs 1 energy.</p>
+          <p>Lead the knight through every tile once, and finish at his castle.{energy && ' Each step costs 1 energy.'}</p>
           <div class="hj-legend">
-            {row(['ham'], `A ham bone gives ${FOOD} energy, but only if it fits. The most he can hold is ${MAX_ENERGY}.`)}
+            {energy ? row(['ham'], `A ham bone gives ${FOOD} energy, but only if it fits. The most he can hold is ${MAX_ENERGY}.`)
+              : row(['shovel', 'hole'], 'A shovel gets him across one hole.')}
             {row(['key', 'lock'], 'A key opens one lock.')}
             {row(['sword', 'shield', 'monster'], 'A sword and a shield defeat one monster.')}
           </div>
           <p>He can carry only one of each item. Tiles he can enter next are outlined in green. Tap back along the path to undo.</p>
         </div>
         <span class="fc-note center">Every board has exactly one solution. Leave any time and your path is saved.</span>
-        <button type="button" class="btn-ink btn-wide fc-start" onClick={onStart}>Start</button>
+        <CheckRow label="Play without energy" on={!energy} onChange={(off) => { setEnergy(!off); saveEnergy(!off); }} />
+        {unfinished ? (
+          <div class="result-actions fc-start">
+            <button type="button" class="btn-ink btn-wide" onClick={() => onContinue(unfinished)}>Continue journey</button>
+            <button type="button" class="btn-line" onClick={() => onStart(energy)}>New board</button>
+          </div>
+        ) : <button type="button" class="btn-ink btn-wide fc-start" onClick={() => onStart(energy)}>Start</button>}
       </div>
     </div>
   );
@@ -148,7 +168,7 @@ function Round({ saved, onExit, onAgain }: { saved: SavedJourney; onExit: () => 
     sfx.cleared();
     setEndedAt(now);
     setPhase('home');
-    saveJourneyRun({ day, endedAt: now, durationMs: now - startedAt });
+    saveJourneyRun({ day, endedAt: now, durationMs: now - startedAt, energy: usesEnergy(tiles) });
     end();
   };
 
@@ -212,6 +232,8 @@ function Round({ saved, onExit, onAgain }: { saved: SavedJourney; onExit: () => 
 
 function Status({ knight }: { knight: Knight }) {
   const { energy, pack } = knight;
+  // Without energy there are holes, so only then does he need room for a shovel.
+  const items = energy === null ? ITEMS : ITEMS.filter((i) => i !== 'shovel');
   const slot = (item: Item): ComponentChildren => (
     <span key={item} class={`hj-slot${pack[item] ? ' has' : ''}`} role="img" aria-label={`${NAMES[item]}: ${pack[item] ? 'carried' : 'none'}`}>
       <Picture tile={item} monster="" />
@@ -219,14 +241,16 @@ function Status({ knight }: { knight: Knight }) {
   );
   return (
     <div class="deco hj-status">
-      <div class="hj-energy" role="img" aria-label={`Energy ${energy} of ${MAX_ENERGY}`}>
-        <span class="sc muted fc-small">energy</span>
-        <span class="hj-pips">{Array.from({ length: MAX_ENERGY }, (_, i) => <i key={i} class={i < energy ? (energy < 3 ? 'low' : 'on') : ''} />)}</span>
-        <span class="hj-count">{energy}<small> / {MAX_ENERGY}</small></span>
-      </div>
+      {energy !== null && (
+        <div class="hj-energy" role="img" aria-label={`Energy ${energy} of ${MAX_ENERGY}`}>
+          <span class="sc muted fc-small">energy</span>
+          <span class="hj-pips">{Array.from({ length: MAX_ENERGY }, (_, i) => <i key={i} class={i < energy ? (energy < 3 ? 'low' : 'on') : ''} />)}</span>
+          <span class="hj-count">{energy}<small> / {MAX_ENERGY}</small></span>
+        </div>
+      )}
       <div class="hj-pack">
         <span class="sc muted fc-small">pack</span>
-        <span class="hj-slots">{ITEMS.map(slot)}</span>
+        <span class="hj-slots">{items.map(slot)}</span>
       </div>
     </div>
   );

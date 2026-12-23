@@ -628,7 +628,7 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 @media (prefers-reduced-motion: reduce) { .ak-lion { transition: none; } .ak-tile.pop, .ak-tile.turned { animation: none; } }
 
 /* Hero's Journey */
-.heros-journey { --hj-lock: #F3D65B; --hj-monster: #D98C86; --hj-trail: #2F6B4F; --hj-open: #1F8A57; --hj-green: #CFE3D6; --hj-refused: #B4532A; }
+.heros-journey { --hj-hole: #EBA55C; --hj-lock: #F3D65B; --hj-monster: #D98C86; --hj-trail: #2F6B4F; --hj-open: #1F8A57; --hj-green: #CFE3D6; --hj-refused: #B4532A; }
 .heros-journey .fc-body { gap: 14px; }
 .heros-journey .fc-intro { gap: 13px; }
 .heros-journey .fc-rules p { margin: 5px 0; }
@@ -639,7 +639,7 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .hj-status { padding: 13px 17px 14px; display: flex; flex-direction: column; gap: 11px; }
 .hj-energy, .hj-pack { display: flex; align-items: center; gap: 12px; }
 .hj-energy .sc, .hj-pack .sc { width: 50px; flex: none; }
-.hj-pack { border-top: 1px solid var(--rule-light); padding-top: 11px; }
+.hj-energy + .hj-pack { border-top: 1px solid var(--rule-light); padding-top: 11px; }
 .hj-count { min-width: 58px; text-align: right; font: 600 25px/1 var(--display); font-variant-numeric: lining-nums; }
 .hj-count small { font-size: 17px; color: var(--muted); }
 .hj-pips { flex: 1; display: flex; gap: 4px; }
@@ -651,6 +651,7 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .hj-slot.has { border: 1.5px solid var(--ink); }
 .hj-slot:not(.has) .hj-pic { opacity: .17; filter: grayscale(1); }
 .hj-pic { display: flex; filter: drop-shadow(0 0 .5px #24160C) drop-shadow(0 0 .5px #24160C) drop-shadow(0 0 .4px #24160C); }
+.hj-shovel { display: block; width: 1.15em; height: 1.15em; }
 .hj-board {
   position: relative; width: 100%; aspect-ratio: 1; display: grid; grid-template: repeat(8, minmax(0, 1fr)) / repeat(8, minmax(0, 1fr));
   border: 1px solid var(--gold); outline: 1px solid rgba(var(--gold-rgb), .45); outline-offset: 3px; background: var(--card);
@@ -659,6 +660,7 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .hj-cell > button { position: absolute; inset: 0; z-index: 5; border: none; background: transparent; padding: 0; touch-action: manipulation; }
 .hj-tile { position: absolute; inset: 5%; display: flex; align-items: center; justify-content: center; font-size: clamp(18px, 6.2vw, 28px); line-height: 1; border: 1px solid var(--gold); background: var(--card); }
 .hj-tile b { position: absolute; right: 2px; bottom: 0; font: 600 12.5px/1.1 var(--body); font-variant-numeric: lining-nums; }
+.hj-tile.is-hole { background: var(--hj-hole); }
 .hj-tile.is-lock { background: var(--hj-lock); }
 .hj-tile.is-monster { background: var(--hj-monster); }
 .hj-tile.is-castle { border: 2.5px solid var(--ink); }

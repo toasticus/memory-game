@@ -1,25 +1,30 @@
 import { shuffle } from './rng';
 
 /**
- * Hero's Journey: a knight walks through every open tile of the board once and ends at his castle. Food, keys and
+ * Hero's Journey: a knight walks through every open tile of the board once and ends at his castle. Energy, keys and
  * fights limit where he can go, so that each board has exactly one way home.
  */
 export const SIZE = 8;
 export const CELLS = SIZE * SIZE;
-export const ROCKS = 9;
 export const START_ENERGY = 6;
 export const MAX_ENERGY = 8;
 /** What a ham bone gives. */
 export const FOOD = 6;
 
-export type Item = 'key' | 'sword' | 'shield';
-export const ITEMS: Item[] = ['key', 'sword', 'shield'];
-export type Tile = 'plain' | 'rock' | 'start' | 'castle' | 'ham' | 'lock' | 'monster' | Item;
+export type Item = 'shovel' | 'key' | 'sword' | 'shield';
+export const ITEMS: Item[] = ['shovel', 'key', 'sword', 'shield'];
+export type Tile = 'plain' | 'rock' | 'start' | 'castle' | 'ham' | 'hole' | 'lock' | 'monster' | Item;
 
-/** How many of each go on a board. Keys and arms match, so his pack is empty at the end. */
-export const COUNTS: Partial<Record<Tile, number>> = {
-  ham: 8, key: 3, lock: 3, sword: 4, shield: 4, monster: 4,
-};
+/**
+ * What goes on a board, with and without energy. Without it there is no food, and holes and more rocks narrow his
+ * choices instead. Items match their obstacles, so his pack is empty at the end.
+ */
+export interface Recipe { rocks: number; counts: Partial<Record<Tile, number>> }
+export const WITH_ENERGY: Recipe = { rocks: 9, counts: { ham: 8, key: 3, lock: 3, sword: 4, shield: 4, monster: 4 } };
+export const NO_ENERGY: Recipe = { rocks: 12, counts: { shovel: 2, hole: 2, key: 3, lock: 3, sword: 4, shield: 4, monster: 4 } };
+
+/** Boards with food are the ones where he needs energy. */
+export const usesEnergy = (tiles: Tile[]) => tiles.includes('ham');
 /** One kind per board. */
 export const MONSTERS = ['👹', '🐲', '👻', '🧟', '🧛', '🧌'];
 
@@ -30,11 +35,12 @@ export interface Journey {
   monster: string;
 }
 
-export interface Knight { energy: number; pack: Record<Item, boolean> }
+/** Energy is null on boards without it. */
+export interface Knight { energy: number | null; pack: Record<Item, boolean> }
 
 /** Why he can't enter a tile. */
 export type Refusal =
-  | 'rock' | 'castle' | 'tired' | 'full' | 'noKey' | 'noSword' | 'noShield' | 'unarmed'
+  | 'rock' | 'castle' | 'tired' | 'full' | 'noShovel' | 'noKey' | 'noSword' | 'noShield' | 'unarmed'
   | `has-${Item}`;
 
 export const LINES: Record<Refusal, string> = {
@@ -42,10 +48,12 @@ export const LINES: Record<Refusal, string> = {
   castle: "I can't go home yet! There's more to explore.",
   tired: "I'm too tired to go on.",
   full: "I'm not hungry.",
+  noShovel: 'I need a shovel to cross that.',
   noKey: "It's locked. I need a key.",
   noSword: "I can't fight without a sword!",
   noShield: "I can't fight without a shield!",
   unarmed: "I can't fight empty-handed!",
+  'has-shovel': 'I can only carry one shovel.',
   'has-key': 'I can only carry one key.',
   'has-sword': 'I can only carry one sword.',
   'has-shield': 'I can only carry one shield.',
@@ -61,19 +69,21 @@ const NEIGHBORS: number[][] = Array.from({ length: CELLS }, (_, i) => {
 });
 export const neighbors = (i: number): readonly number[] => NEIGHBORS[i];
 
-export const newKnight = (): Knight => ({ energy: START_ENERGY, pack: { key: false, sword: false, shield: false } });
+export const newKnight = (energy = true): Knight => ({ energy: energy ? START_ENERGY : null, pack: { shovel: false, key: false, sword: false, shield: false } });
 
 /** The knight after stepping onto a tile, or why he can't. Doesn't know about the castle coming last. */
 export function enter(k: Knight, tile: Tile): Knight | Refusal {
   if (tile === 'rock') return 'rock';
-  if (k.energy < 1) return 'tired';
-  const energy = k.energy - 1;
+  if (k.energy !== null && k.energy < 1) return 'tired';
+  const energy = k.energy === null ? null : k.energy - 1;
   const swap = (part: Partial<Knight['pack']>): Knight => ({ energy, pack: { ...k.pack, ...part } });
   switch (tile) {
     case 'ham':
+      if (energy === null) return swap({});
       return energy + FOOD > MAX_ENERGY ? 'full' : { energy: energy + FOOD, pack: k.pack };
-    case 'key': case 'sword': case 'shield':
+    case 'shovel': case 'key': case 'sword': case 'shield':
       return k.pack[tile] ? `has-${tile}` : swap({ [tile]: true });
+    case 'hole': return k.pack.shovel ? swap({ shovel: false }) : 'noShovel';
     case 'lock': return k.pack.key ? swap({ key: false }) : 'noKey';
     case 'monster':
       if (k.pack.sword && k.pack.shield) return swap({ sword: false, shield: false });
@@ -86,7 +96,7 @@ const openCount = (tiles: Tile[]) => tiles.filter((t) => t !== 'rock').length;
 
 /** The knight after walking a path, which must be a legal one. */
 export function walk(tiles: Tile[], path: number[]): Knight {
-  let k = newKnight();
+  let k = newKnight(usesEnergy(tiles));
   for (const i of path.slice(1)) {
     const next = enter(k, tiles[i]);
     if (typeof next === 'string') throw new Error(`Illegal step onto ${i}: ${next}`);
@@ -152,7 +162,7 @@ export function countSolutions(tiles: Tile[], limit = 2): number {
       if (found >= limit) return;
     }
   };
-  go(start, openCount(tiles) - 1, newKnight());
+  go(start, openCount(tiles) - 1, newKnight(usesEnergy(tiles)));
   return found;
 }
 
@@ -201,16 +211,16 @@ function randomPath(rocks: Set<number>, rand: () => number): number[] | null {
 }
 
 /** Lays food, items and obstacles along a path so that the path works, or null if it hits a dead end. */
-function furnish(path: number[], rand: () => number): Tile[] | null {
+function furnish(path: number[], counts: Recipe['counts'], rand: () => number): Tile[] | null {
   const tiles = Array<Tile>(CELLS).fill('rock');
   const between = path.slice(1, -1);
-  const stock = new Map(Object.entries(COUNTS) as [Tile, number][]);
+  const stock = new Map(Object.entries(counts) as [Tile, number][]);
   stock.set('plain', between.length - [...stock.values()].reduce((s, n) => s + n, 0));
-  let k = newKnight();
+  let k = newKnight(!!counts.ham);
   for (const i of between) {
     const fits = [...stock].flatMap(([tile, n]) => {
       const next = n > 0 ? enter(k, tile) : 'full';
-      return typeof next === 'string' || next.energy < 1 ? [] : [{ tile, n, next }];
+      return typeof next === 'string' || (next.energy !== null && next.energy < 1) ? [] : [{ tile, n, next }];
     });
     if (!fits.length) return null;
     let pick = rand() * fits.reduce((s, f) => s + f.n, 0);
@@ -225,14 +235,16 @@ function furnish(path: number[], rand: () => number): Tile[] | null {
 }
 
 /** A new board with exactly one solution. */
-export function makeJourney(rand: () => number = Math.random): Journey {
+export function makeJourney({ rocks, counts }: Recipe = WITH_ENERGY, rand: () => number = Math.random): Journey {
   const all = Array.from({ length: CELLS }, (_, i) => i);
   for (;;) {
-    const solution = randomPath(new Set(shuffle(all, rand).slice(0, ROCKS)), rand);
+    const solution = randomPath(new Set(shuffle(all, rand).slice(0, rocks)), rand);
     if (!solution) continue;
-    let tiles: Tile[] | null = null;
-    while (!tiles) tiles = furnish(solution, rand);
-    if (countSolutions(tiles) === 1) return { tiles, solution, monster: MONSTERS[Math.floor(rand() * MONSTERS.length)] };
+    // Finding a path takes the longest, so each one gets a few tries with different items.
+    for (let n = 0; n < 5; n++) {
+      const tiles = furnish(solution, counts, rand);
+      if (tiles && countSolutions(tiles) === 1) return { tiles, solution, monster: MONSTERS[Math.floor(rand() * MONSTERS.length)] };
+    }
   }
 }
 
@@ -255,7 +267,7 @@ export function saveJourney(s: SavedJourney | null) {
 }
 
 /** A finished journey. Unscored for now, so these stay apart from the app's scored rounds. */
-export interface JourneyRun { day: string; endedAt: number; durationMs: number }
+export interface JourneyRun { day: string; endedAt: number; durationMs: number; /** Missing for runs before 1.2, which all had energy. */ energy?: boolean }
 const RUNS_KEY = 'herosJourney.games';
 
 export function savedJourneyRuns(): JourneyRun[] {

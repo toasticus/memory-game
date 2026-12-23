@@ -70,21 +70,24 @@ function Daily({ activity }: { activity?: ActivityId }) {
   );
 }
 
-/** The day's times for a game without points yet: the fastest, then the latest. */
+/** The day's times for a game without points yet: the fastest of each kind, then the latest. */
 function Times({ day }: { day: string }) {
   const runs = savedJourneyRuns().filter((r) => r.day === day).reverse();
   if (!runs.length) return <p class="center muted st-empty">Not yet finished today.</p>;
+  const withEnergy = (r: (typeof runs)[number]) => r.energy !== false;
   const row = (r: (typeof runs)[number]) => (
     <div class="st-run">
       <span class="st-points">{formatTime(Math.floor(r.durationMs / 1000))}</span>
       <span class="st-side st-at">{clockTime(r.endedAt)}</span>
+      <span class="st-details">{withEnergy(r) ? 'with energy' : 'no energy'}</span>
     </div>
   );
   return (
     <>
       <section class="deco st-best">
         <h3 class="sc">fastest today</h3>
-        {row(runs.reduce((a, b) => (b.durationMs < a.durationMs ? b : a)))}
+        {[true, false].map((energy) => runs.filter((r) => withEnergy(r) === energy)).filter((kind) => kind.length)
+          .map((kind) => row(kind.reduce((a, b) => (b.durationMs < a.durationMs ? b : a))))}
       </section>
       <section>
         <h3 class="sc st-recent">{runs.length > RECENT_RUNS ? `latest ${RECENT_RUNS} of ${runs.length} journeys` : 'latest journeys'}</h3>

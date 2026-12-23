@@ -106,7 +106,8 @@ function Intro({ onStart, onExit }: { onStart: (o: Options) => void; onExit: () 
 const hideRule = (visible: number) => (visible === 1
   ? 'Each piece hides as soon as the next one is laid.' : `Each piece hides once ${visible} more are laid.`);
 
-function CheckRow({ label, on, onChange }: { label: string; on: boolean; onChange: (on: boolean) => void }) {
+/** A checkbox with its label, for intro screens. */
+export function CheckRow({ label, on, onChange }: { label: string; on: boolean; onChange: (on: boolean) => void }) {
   return (
     <label class="hp-check">
       <input type="checkbox" class="visually-hidden" checked={on} onChange={(e) => onChange(e.currentTarget.checked)} />
