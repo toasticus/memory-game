@@ -10,7 +10,8 @@ const CELLS = Array.from({ length: SIZE * SIZE }, (_, i) => i);
 
 export type Scenery = 'rock' | 'mushroom' | 'tree' | 'wheat';
 export const SCENERY: Record<Scenery, string> = { rock: '🪨', mushroom: '🍄', tree: '🌳', wheat: '🌾' };
-export const SCENERY_COUNT = 7;
+export const SCENERY_COUNT = 8;
+export const MAX_MUSHROOMS = 1;
 /** Scenery tiles that touch, corners included, form clumps of at most this many. */
 export const MAX_CLUMP = 3;
 
@@ -33,6 +34,9 @@ export const DEFAULT_GROUP = 4;
 /** How long a full group stays in view; null = never hides, which is practice. */
 export const KINGDOM_HIDE_CHOICES: (number | null)[] = [3000, 6000, 9000, 15000, null];
 export const DEFAULT_KINGDOM_HIDE = 6000;
+/** Time to answer each question; null = no limit. */
+export const ANSWER_CHOICES: (number | null)[] = [3000, 6000, 12000, null];
+export const DEFAULT_ANSWER = 12000;
 
 export const rowOf = (i: number) => Math.floor(i / SIZE);
 export const colOf = (i: number) => i % SIZE;
@@ -45,7 +49,7 @@ const NEIGHBOURS = CELLS.map((i) => CELLS.filter((j) => adjacent(i, j)));
 
 /**
  * Whether scenery on these squares leaves the board open: no clump of more than three tiles, and nothing diagonal
- * to a scenery tile on the edge. Checked over every layout of seven: none that passes cuts any square off.
+ * to a scenery tile on the edge. Checked over every layout of eight: none that passes cuts any square off.
  */
 export function sceneryOk(cells: number[]): boolean {
   if (cells.some((a) => onEdge(a) && cells.some((b) => diagonal(a, b)))) return false;
@@ -108,6 +112,17 @@ function chooseMeals(path: number[], kindAt: Map<number, Animal>, kinds: Animal[
   return null;
 }
 
+/** Gives each scenery square its look, with at most one mushroom. */
+function dress(cells: number[], rand: () => number): Map<number, Scenery> {
+  const looks = Object.keys(SCENERY) as Scenery[];
+  let mushrooms = 0;
+  return new Map(cells.map((i) => {
+    const look = pick(mushrooms < MAX_MUSHROOMS ? looks : looks.filter((x) => x !== 'mushroom'), rand);
+    if (look === 'mushroom') mushrooms++;
+    return [i, look];
+  }));
+}
+
 export function makeKingdom(groupSize: number, rand: () => number = Math.random): KingdomGame {
   for (;;) {
     const cells = shuffle(CELLS, rand);
@@ -124,8 +139,7 @@ export function makeKingdom(groupSize: number, rand: () => number = Math.random)
       const path = walk(blocked, rand);
       const meals = path && chooseMeals(path, kindAt, animals, rand);
       if (!path || !meals) continue;
-      const scenery = new Map(rocks.map((i) => [i, pick(Object.keys(SCENERY) as Scenery[], rand)]));
-      return { scenery, groups, path, meals, asked: pick(animals, rand) };
+      return { scenery: dress(rocks, rand), groups, path, meals, asked: pick(animals, rand) };
     }
   }
 }
@@ -142,6 +156,8 @@ export interface KingdomRecord {
   durationMs: number;
   groupSize: number;
   hideMs: number;
+  /** Time allowed per question, null for no limit (1.1 on). */
+  answerMs?: number | null;
   animalsRight: number;
   mealsRight: number;
 }

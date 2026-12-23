@@ -576,7 +576,7 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 /* Animal Kingdom */
 .screen.animal-kingdom { min-height: 100dvh; padding-bottom: max(18px, env(safe-area-inset-bottom)); overflow: clip; }
 .animal-kingdom { --a-mouse: #D3D8DE; --a-snake: #C5DFB2; --a-goat: #BCD9EE; --a-hippo: #D2C3E8; --a-orangutan: #F3C6A0; --a-giraffe: #F5DE8C; --a-zebra: #F3C8D5; --a-lion: #C99A3C; --a-path: #B4552D; }
-.animal-kingdom .fc-body { gap: 14px; }
+.animal-kingdom .fc-body { gap: 12px; }
 .animal-kingdom .fc-setting { gap: 5px; }
 .ak-prey { display: flex; justify-content: space-between; margin: 10px 0 4px; }
 .ak-prey > span { width: 12.5%; aspect-ratio: 1; display: flex; align-items: center; justify-content: center; font-size: clamp(20px, 6.4vw, 25px); line-height: 1; border: 1px solid var(--gold); }
@@ -587,6 +587,7 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .ak-dots { margin-left: auto; flex: none; display: flex; gap: 7px; }
 .ak-dots i { width: 11px; height: 11px; transform: rotate(45deg); border: 1.5px solid var(--gold); }
 .ak-dots i.on { background: var(--ink); border-color: var(--ink); }
+.ak-timer { height: 14px; }
 .ak-board {
   position: relative; aspect-ratio: 1; display: grid; grid-template: repeat(7, minmax(0, 1fr)) / repeat(7, minmax(0, 1fr));
   border: 1px solid var(--gold); outline: 1px solid rgba(var(--gold-rgb), .45); outline-offset: 3px; background: var(--card);
