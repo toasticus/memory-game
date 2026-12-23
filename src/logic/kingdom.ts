@@ -1,3 +1,5 @@
+import type { KingdomRoundStats } from '../model/types';
+import { FC_LEVELS } from './foodchain';
 import { shuffle } from './rng';
 
 /**
@@ -196,27 +198,30 @@ export function remaining(g: KingdomGame): number[] {
   return g.groups.find((x) => x.animal === g.asked)!.cells.filter((i) => !g.meals.includes(i));
 }
 
-/** A finished game. Unscored while Zack tests it, so games are kept apart from the app's rounds. */
-export interface KingdomRecord {
-  day: string;
-  startedAt: number;
-  durationMs: number;
-  groupSize: number;
-  hideMs: number;
-  /** Time allowed per question, null for no limit (1.1 on). */
-  answerMs?: number | null;
-  /** Whether the first question was about a close or a far group (1.4 on). */
-  askedSpread?: Spread;
-  animalsRight: number;
-  mealsRight: number;
+/** Which way from a wrong lion answer to the meal beside it. */
+export type Direction = 'up' | 'down' | 'left' | 'right';
+
+/**
+ * A wrong lion answer directly above, below, left or right of a square where the lion ate is a near miss, unless the
+ * player found that square: this is the way to it, or null if there is none. `picks` are all the player's answers.
+ */
+export function nearMiss(cell: number, meals: number[], picks: number[]): Direction | null {
+  if (meals.includes(cell)) return null;
+  const to = meals.find((m) => adjacent(m, cell) && !picks.includes(m));
+  if (to === undefined) return null;
+  if (rowOf(to) !== rowOf(cell)) return rowOf(to) < rowOf(cell) ? 'up' : 'down';
+  return colOf(to) < colOf(cell) ? 'left' : 'right';
 }
-const GAMES_KEY = 'animalKingdom.games';
-export function savedKingdomGames(): KingdomRecord[] {
-  try {
-    const all = JSON.parse(localStorage.getItem(GAMES_KEY) ?? '[]');
-    return Array.isArray(all) ? all : [];
-  } catch { return []; }
-}
-export function saveKingdomGame(r: KingdomRecord) {
-  try { localStorage.setItem(GAMES_KEY, JSON.stringify([...savedKingdomGames(), r])); } catch { /* private mode */ }
+
+/** Easy to Very Hard are groups of 3 to 6. The multipliers are Food Chain's, so the top scores match its own. */
+export const KINGDOM_LEVELS = GROUP_SIZES.map((groupSize, k) => ({ name: FC_LEVELS[k].name, groupSize, mult: FC_LEVELS[k].mult }));
+/** What a near miss is worth, and the bonus for a game with every answer right, both counted in right answers. */
+export const NEAR_WORTH = 0.5, PERFECT_BONUS = 2;
+export const answerCount = (level: number) => KINGDOM_LEVELS[level].groupSize - 1 + KINDS;
+
+/** Every answer is worth the same, and all of them right earns the bonus: 100 points in all, times the level. */
+export function kingdomPoints(s: Pick<KingdomRoundStats, 'level' | 'animalsRight' | 'mealsRight' | 'mealsNear'>): number {
+  const total = answerCount(s.level), right = s.animalsRight + s.mealsRight;
+  const earned = right + s.mealsNear * NEAR_WORTH + (right === total ? PERFECT_BONUS : 0);
+  return Math.round((earned / (total + PERFECT_BONUS)) * 100 * KINGDOM_LEVELS[s.level].mult);
 }

@@ -133,6 +133,8 @@ export interface RoundResult {
   foodChain?: FoodChainRoundStats;
   /** Hidden Pipes only. */
   pipes?: PipesRoundStats;
+  /** Animal Kingdom only (1.6 on; earlier games were unscored and kept apart). */
+  kingdom?: KingdomRoundStats;
 }
 
 /** One target in a Hidden Numbers 2.0 round. Mistakes reset for the second call. */
@@ -188,6 +190,21 @@ export interface PipesRoundStats {
   hideMs: number | null;
   /** Whether pieces could be turned. */
   rotate: boolean;
+}
+
+/** One Animal Kingdom round. */
+export interface KingdomRoundStats {
+  /** Index into KINGDOM_LEVELS. */
+  level: number;
+  hideMs: number;
+  /** Time allowed per question; null = no limit. */
+  answerMs: number | null;
+  /** Whether the first question was about a close or a far group. */
+  askedSpread: 'close' | 'far';
+  animalsRight: number;
+  mealsRight: number;
+  /** Wrong lion answers right beside a square where it ate that the player didn't find. */
+  mealsNear: number;
 }
 
 export interface Settings {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ANIMALS, CLOSE_STEPS, FAR_STEPS, GROUP_SIZES, MAX_MUSHROOMS, SCENERY_COUNT, SIZE, adjacent, boxedIn, makeKingdom, onEdge, remaining, sceneryOk, steps } from './kingdom';
+import { ANIMALS, CLOSE_STEPS, FAR_STEPS, GROUP_SIZES, MAX_MUSHROOMS, SCENERY_COUNT, SIZE, adjacent, boxedIn, kingdomPoints, makeKingdom, nearMiss, onEdge, remaining, sceneryOk, steps } from './kingdom';
 import { seeded } from './rng';
 
 const at = (r: number, c: number) => r * SIZE + c;
@@ -65,4 +65,33 @@ describe('makeKingdom', () => {
       }
     });
   }
+});
+
+describe('scoring', () => {
+  const points = (level: number, animalsMissed: number, mealsRight = 3, mealsNear = 0) =>
+    kingdomPoints({ level, animalsRight: level + 2 - animalsMissed, mealsRight, mealsNear });
+  it("tops out at Food Chain's scores", () => {
+    expect([0, 1, 2, 3].map((l) => points(l, 0))).toEqual([100, 125, 150, 180]);
+  });
+  it('loses an answer and the bonus for one mistake, and half an answer less for a near miss', () => {
+    expect([0, 1, 2, 3].map((l) => points(l, 1))).toEqual([57, 78, 100, 126]);
+    expect([0, 1, 2, 3].map((l) => points(l, 0, 2, 0))).toEqual([57, 78, 100, 126]);
+    expect([0, 1, 2, 3].map((l) => points(l, 0, 2, 1))).toEqual([64, 86, 108, 135]);
+  });
+  it('gives nothing for nothing', () => expect(points(1, 3, 0)).toBe(0));
+  it('gives no near miss beside a meal that was found', () => {
+    const meals = [at(3, 3), at(0, 0), at(6, 6)];
+    expect(nearMiss(at(4, 3), meals, [at(4, 3), at(3, 3)])).toBeNull();
+    // Two wrong answers may point at the same missed one.
+    expect([at(4, 3), at(2, 3)].map((c) => nearMiss(c, meals, [at(4, 3), at(2, 3)]))).toEqual(['up', 'down']);
+  });
+  it('points a near miss at the meal beside it, never at a diagonal one', () => {
+    const meals = [at(3, 3), at(0, 0), at(6, 6)];
+    expect([at(4, 3), at(2, 3), at(3, 4), at(3, 2)].map((c) => nearMiss(c, meals, [c]))).toEqual(['up', 'down', 'left', 'right']);
+    expect(nearMiss(at(2, 2), meals, [])).toBeNull();
+    expect(nearMiss(at(3, 5), meals, [])).toBeNull();
+    expect(nearMiss(at(3, 3), meals, [])).toBeNull();
+    // Beside two meals, it points at the one not found.
+    expect(nearMiss(at(3, 3), [at(3, 2), at(3, 4)], [at(3, 2), at(3, 3)])).toBe('right');
+  });
 });
