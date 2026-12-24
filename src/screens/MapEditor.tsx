@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Board, NAMES, Picture } from '../components/JourneyBoard';
+import { Clump } from '../components/Forest';
 import { KnightFigure } from '../components/Knight';
 import { SIZE, isFoe, type Journey, type Tile } from '../logic/journey';
 import { PALETTE, blankMap, change, isSingle, line, mapText, modern, paint, saveDraft, savedDraft, undo, type Draft } from '../logic/journeyEditor';
@@ -101,7 +102,7 @@ export function MapEditor({ open, onExit, onTest }: { /** Starts from this board
         <div class="hj-palette" role="radiogroup" aria-label="Tile to paint">
           {PALETTE.map((tile) => (
             <button key={tile} type="button" role="radio" aria-checked={tile === brush} aria-label={tile === 'start' ? 'hero' : NAMES[tile]} class={`is-${isFoe(tile) ? 'monster' : tile}`} onClick={() => setBrush(tile)}>
-              {tile === 'start' ? <KnightFigure /> : tile === 'plain' || tile === 'rock' ? null : <Picture tile={tile} monster="" />}
+              {tile === 'start' ? <KnightFigure /> : tile === 'rock' ? <Clump /> : tile === 'plain' ? null : <Picture tile={tile} monster="" />}
             </button>
           ))}
         </div>

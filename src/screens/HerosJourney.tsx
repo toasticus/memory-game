@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Board, NAMES, Picture, TileFace } from '../components/JourneyBoard';
 import { KnightFigure } from '../components/Knight';
 import {
@@ -129,9 +129,33 @@ function Intro({ making, onStart, onContinue, onEdit, onExit }: {
 /** The sound of stepping onto a tile. */
 function stepSound(tile: Tile) {
   if (tile === 'ham') sfx.crunch();
-  else if (tile === 'monster' || isFoe(tile)) sfx.growl();
+  else if (isFoe(tile)) sfx.defeat(tile);
+  else if (tile === 'monster') sfx.growl();
   else if (tile === 'lock') sfx.clink('corner');
   else if (tile !== 'plain') sfx.pop();
+}
+
+/** How long an item takes to fly to the pack. */
+const FLIGHT_MS = 200;
+const isItem = (tile: Tile): tile is Item => (ITEMS as Tile[]).includes(tile);
+
+/** A copy of an item on its way from the board to its slot in the pack. */
+function Flight({ item, at, onLand }: { item: Item; at: number; onLand: () => void }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const land = useRef(onLand);
+  land.current = onLand;
+  useLayoutEffect(() => {
+    const el = ref.current!, from = document.querySelector(`[data-cell="${at}"]`)?.getBoundingClientRect();
+    const slot = document.querySelector<HTMLElement>(`[data-slot="${item}"]`), to = slot?.getBoundingClientRect();
+    if (!from || !slot || !to || matchMedia('(prefers-reduced-motion: reduce)').matches) { land.current(); return; }
+    el.style.fontSize = getComputedStyle(slot).fontSize;
+    const { width, height } = el.getBoundingClientRect();
+    const over = (box: DOMRect, scale: number) => `translate(${box.x + (box.width - width * scale) / 2}px, ${box.y + (box.height - height * scale) / 2}px) scale(${scale})`;
+    const flight = el.animate([{ transform: over(from, 1.25) }, { transform: over(to, 1) }], { duration: FLIGHT_MS, easing: 'cubic-bezier(.5, 0, .25, 1)', fill: 'both' });
+    flight.onfinish = () => land.current();
+    return () => { flight.onfinish = null; flight.cancel(); };
+  }, []);
+  return <span ref={ref} class="hj-flight" aria-hidden="true"><Picture tile={item} monster="" /></span>;
 }
 
 type Phase = 'play' | 'home' | 'shown';
@@ -183,10 +207,15 @@ function Round({ saved, making, test = false, onExit, onAgain, onEdit }: { saved
   const hunting = free || tiles.some(isFoe);
   /** All three, except on some maps from the editor. */
   const foes = FOES.filter((f) => tiles.includes(f));
+  useEffect(() => { const later = setTimeout(() => sfx.prepareDefeats(foes), 300); return () => clearTimeout(later); }, []);
   /** The words rising from him after a fight. */
   const [cheer, setCheer] = useState<{ id: number; at: number; text: string } | null>(null);
 
+  /** The item flying to the pack, or the last one that landed. */
+  const [flight, setFlight] = useState<{ id: number; item: Item; at: number; landed: boolean } | null>(null);
+
   const go = (p: number[]) => {
+    setFlight(null);
     if (p.length < path.length) setCheer(null);
     setPath(p);
     setSaid(null);
@@ -204,6 +233,8 @@ function Round({ saved, making, test = false, onExit, onAgain, onEdit }: { saved
     if (step === null) return;
     if (step !== 'ok') { setSaid({ at: i, text: LINES[step] }); return; }
     go([...path, i]);
+    const tile = tiles[i];
+    if (isItem(tile)) setFlight({ id: Date.now(), item: tile, at: i, landed: false });
     if (isFoe(tiles[i])) setCheer({ id: Date.now(), at: i, text: knight.beaten + 1 === foes.length ? 'Evil vanquished' : 'Level up' });
     if (tiles[i] !== 'castle') { stepSound(tiles[i]); return; }
     const now = Date.now();
@@ -256,12 +287,13 @@ function Round({ saved, making, test = false, onExit, onAgain, onEdit }: { saved
     <div class="screen activity heros-journey">
       <ActivityHeader title={info.title} onExit={() => { save(); onExit(); }} startedAt={startedAt} />
       <div class="fc-body">
-        {!hunting ? <Status knight={knight} />
+        {!hunting ? <Status knight={knight} flight={flight} />
           : knight.beaten === foes.length ? <GoHome left={left} />
           : weapons ? <Hunt weapons={weapons} foes={foes} beaten={path.map((i) => tiles[i]).filter(isFoe)} pack={knight.pack} />
           : <Target beaten={knight.beaten} />}
         <Board journey={journey} path={path} next={next} refused={said?.at} cheer={cheer} onTap={tap} />
-        {hunting && <Status knight={knight} />}
+        {hunting && <Status knight={knight} flight={flight} />}
+        {flight && !flight.landed && <Flight key={flight.id} item={flight.item} at={flight.at} onLand={() => setFlight((f) => f && { ...f, landed: true })} />}
         {/* While he hunts he doesn't speak. His lines may come back as captions over the board. */}
         {!hunting && (
           <div class="hj-talk" aria-live="polite">
@@ -334,13 +366,13 @@ function GoHome({ left }: { left: number }) {
   );
 }
 
-function Status({ knight }: { knight: Knight }) {
+function Status({ knight, flight }: { knight: Knight; flight: { item: Item; landed: boolean } | null }) {
   const { energy, pack, weapons } = knight;
   // Without energy there are holes, so only then does he need room for a shovel.
   const useful: Item[] = [...(energy === null ? ['shovel' as const] : []), 'key', ...(weapons ? Object.values(weapons).flat() : ['sword' as const, 'shield' as const])];
   const items = ITEMS.filter((i) => useful.includes(i));
   const slot = (item: Item): ComponentChildren => (
-    <span key={item} class={`hj-slot${pack[item] ? ' has' : ''}`} role="img" aria-label={`${NAMES[item]}: ${pack[item] ? 'carried' : 'none'}`}>
+    <span key={item} data-slot={item} class={`hj-slot${flight?.item !== item ? (pack[item] ? ' has' : '') : flight.landed ? ' has landed' : ''}`} role="img" aria-label={`${NAMES[item]}: ${pack[item] ? 'carried' : 'none'}`}>
       <Picture tile={item} monster="" />
     </span>
   );

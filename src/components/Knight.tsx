@@ -1,4 +1,4 @@
-const INK = '#1B2333', STEEL = '#CDD7E0', SHADE = '#93A2B1', RED = '#C0392B', GOLD = '#DDAE3F', SKIN = '#F1C9A5';
+const INK = '#1B2333', STEEL = '#CDD7E0', SHADE = '#93A2B1', BLUE = '#2460C4', GOLD = '#DDAE3F', SKIN = '#F1C9A5';
 
 /** An outlined arm or leg. */
 const Limb = ({ d }: { d: string }) => (
@@ -14,7 +14,7 @@ export function KnightFigure() {
   return (
     <svg viewBox="-2 -4 104 104" aria-hidden="true">
       <g stroke={INK} stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round">
-        <path d="M36 44C24 56 20 74 17 89C28 85 38 88 50 86C62 88 72 85 83 89C80 74 76 56 64 44Z" fill={RED} />
+        <path d="M36 44C24 56 20 74 17 89C28 85 38 88 50 86C62 88 72 85 83 89C80 74 76 56 64 44Z" fill={BLUE} />
         <Limb d="M43 70L39 86" />
         <Limb d="M57 70L61 86" />
         <path d={BOOT} transform="translate(38 90) scale(-1 1)" fill={SHADE} />
@@ -27,7 +27,7 @@ export function KnightFigure() {
         <circle cx="33" cy="48" r="7" fill={STEEL} />
         <circle cx="67" cy="48" r="7" fill={STEEL} />
         <g transform="translate(50 29)">
-          <path d="M-3 -16C-6 -25 0 -31 11 -30C8 -27 9 -24 11 -21C6 -22 3 -20 3 -16Z" fill={RED} />
+          <path d="M-3 -16C-6 -25 0 -31 11 -30C8 -27 9 -24 11 -21C6 -22 3 -20 3 -16Z" fill={BLUE} />
           <path d="M-16 -1C-16 -13 -9 -18 0 -18S16 -13 16 -1V10C16 16 9 19 0 19S-16 16 -16 10Z" fill={STEEL} />
           <path d="M-11 -4H11V9C11 13 6 15 0 15S-11 13 -11 9Z" fill={SKIN} stroke-width="1.6" />
           <g stroke="none">

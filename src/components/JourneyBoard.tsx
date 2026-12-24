@@ -1,15 +1,16 @@
 import { FOOD, SIZE, isFoe, type Journey, type Tile } from '../logic/journey';
+import { Forest } from './Forest';
 import { KnightFigure, Shovel } from './Knight';
 
 const EMOJI: Partial<Record<Tile, string>> = {
   zombie: '🧟', ghost: '👻', vampire: '🧛', ham: '🍖', hole: '🕳️', key: '🗝️', lock: '🔒', sword: '🗡️', shield: '🛡️', candle: '🕯️', garlic: '🧄', castle: '🏰',
 };
 export const NAMES: Record<Tile, string> = {
-  plain: 'empty', rock: 'rock', start: 'start', castle: 'castle', ham: 'ham bone', shovel: 'shovel', hole: 'hole', key: 'key', lock: 'lock', sword: 'sword', shield: 'shield', candle: 'candle', garlic: 'garlic', monster: 'monster', zombie: 'zombie', ghost: 'ghost', vampire: 'vampire',
+  plain: 'empty', rock: 'trees', start: 'start', castle: 'castle', ham: 'ham bone', shovel: 'shovel', hole: 'hole', key: 'key', lock: 'lock', sword: 'sword', shield: 'shield', candle: 'candle', garlic: 'garlic', monster: 'monster', zombie: 'zombie', ghost: 'ghost', vampire: 'vampire',
 };
 
 export function Picture({ tile, monster }: { tile: Tile; monster?: string }) {
-  return <span class="hj-pic">{tile === 'shovel' ? <Shovel /> : tile === 'monster' ? monster : EMOJI[tile]}</span>;
+  return <span class={`hj-pic${tile === 'candle' ? ' is-candle' : ''}`}>{tile === 'shovel' ? <Shovel /> : tile === 'monster' ? monster : EMOJI[tile]}</span>;
 }
 
 export function TileFace({ tile, monster }: { tile: Tile; monster?: string }) {
@@ -39,12 +40,13 @@ export function Board({ journey, path, next, refused, cheer, onTap }: {
         const label = `Row ${Math.floor(i / SIZE) + 1}, column ${(i % SIZE) + 1}: ${i === at ? 'the knight' : NAMES[tile]}${
           i !== at && been.has(i) ? ', visited, tap to go back here' : open ? ', can enter' : ''}`;
         return (
-          <div key={i} class={`hj-cell${been.has(i) ? ' been' : ''}${open ? ' open' : ''}${i === refused ? ' refused' : ''}`}>
+          <div key={i} style={tile === 'rock' ? { '--hj-down': `${Math.floor(i / SIZE) * 14}%` } : undefined} class={`hj-cell${been.has(i) ? ' been' : ''}${open ? ' open' : ''}${i === refused ? ' refused' : ''}`}>
             <TileFace tile={tile} monster={monster} />
             {onTap && <button type="button" data-cell={i} aria-label={label} onClick={() => onTap(i)} />}
           </div>
         );
       })}
+      <Forest tiles={tiles} />
       <svg class="hj-trail" viewBox={`0 0 ${SIZE * 100} ${SIZE * 100}`} aria-hidden="true">
         {at !== undefined && <circle cx={x(path[0])} cy={y(path[0])} r="13" />}
         <polyline points={path.map((i) => `${x(i)},${y(i)}`).join(' ')} />

@@ -649,8 +649,13 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .hj-slots { flex: 1; min-width: 0; display: flex; gap: clamp(4px, 2.2vw, 9px); }
 .hj-slot { flex: 1; min-width: 0; height: 45px; display: flex; align-items: center; justify-content: center; font-size: clamp(20px, 6.4vw, 25px); line-height: 1; border: 1px dashed var(--future); }
 .hj-slot.has { border: 1.5px solid var(--ink); }
+.hj-slot.landed .hj-pic { animation: hj-land .16s ease-out; }
+@keyframes hj-land { 40% { transform: scale(1.22); } }
+.hj-flight { position: fixed; z-index: 30; left: 0; top: 0; line-height: 1; pointer-events: none; transform-origin: 0 0; }
 .hj-slot:not(.has) .hj-pic { opacity: .17; filter: grayscale(1); }
 .hj-pic { display: flex; filter: drop-shadow(0 0 .5px #24160C) drop-shadow(0 0 .5px #24160C) drop-shadow(0 0 .4px #24160C); }
+/* An outline would turn the glow around its flame into smoke. */
+.hj-pic.is-candle { filter: none; }
 .hj-shovel { display: block; width: 1.15em; height: 1.15em; }
 .hj-board {
   position: relative; width: 100%; aspect-ratio: 1; display: grid; grid-template: repeat(8, minmax(0, 1fr)) / repeat(8, minmax(0, 1fr));
@@ -664,14 +669,17 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .hj-tile.is-lock { background: var(--hj-lock); }
 .hj-tile.is-monster { background: var(--hj-monster); }
 .hj-tile.is-castle { border: 2.5px solid var(--ink); }
-/* The stripes repeat five times per tile, so they run on across neighbors. */
-.hj-tile.is-rock { inset: 0; border: none; background: #968B7D url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M-104 104L4 -4M-84 104L24 -4M-64 104L44 -4M-44 104L64 -4M-24 104L84 -4M-4 104L104 -4M16 104L124 -4M36 104L144 -4M56 104L164 -4M76 104L184 -4M96 104L204 -4' stroke='%23FFFAF0' stroke-opacity='.24' stroke-width='3'/%3E%3C/svg%3E") 0 0 / 100% 100%; }
+/* The ground under the trees, from pine needles at the top of the board to grass at the bottom. */
+.hj-tile.is-rock { inset: 0; border: none; background: color-mix(in srgb, #A3AF72 var(--hj-down, 50%), #8FA08D); }
+.hj-forest { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; }
+.hj-forest path { stroke-width: 1px; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .hj-cell.been { background: color-mix(in srgb, var(--hj-trail) 13%, var(--card)); }
 .hj-cell.been .hj-tile { border-color: transparent; background: none; opacity: .27; }
 .hj-cell.open { z-index: 2; background: color-mix(in srgb, var(--hj-open) 20%, var(--card)); box-shadow: inset 0 0 0 3px var(--hj-open); }
 .hj-cell.open .hj-tile { inset: 9%; border-color: transparent; }
 .hj-cell.refused .hj-tile { outline: 2.5px solid var(--hj-refused); }
-.hj-cell.refused .hj-tile.is-rock { outline-offset: -2.5px; }
+.hj-cell.refused .hj-tile.is-rock { outline: none; }
+.hj-cell.refused:has(.is-rock)::after { content: ''; position: absolute; inset: 0; z-index: 3; border: 2.5px solid var(--hj-refused); }
 .hj-trail { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; }
 .hj-trail circle { fill: var(--hj-trail); }
 .hj-trail polyline { fill: none; stroke: var(--hj-trail); stroke-width: 9; stroke-linejoin: round; stroke-linecap: round; }
@@ -682,7 +690,7 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .hj-say { position: relative; padding: 10px 16px; font: 600 21px/1.15 var(--display); background: var(--card); border: 1.5px solid var(--ink); border-radius: 12px; }
 .hj-say::before { content: ''; position: absolute; left: -8px; top: 50%; width: 13px; height: 13px; margin-top: -7px; transform: rotate(45deg); background: var(--card); border: solid var(--ink); border-width: 0 0 1.5px 1.5px; }
 .heros-journey .result { gap: 7px; padding-top: 8px; }
-@media (prefers-reduced-motion: reduce) { .hj-knight { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .hj-knight { transition: none; } .hj-slot.landed .hj-pic { animation: none; } }
 /* 2.9: Next sits left of Now on the light card, its tile in a small coloured square; a plant over a snail flashes the column */
 .fc-next-tile { width: 46px; height: 46px; display: grid; place-items: center; border: 1px solid rgba(var(--gold-rgb), .55); background: var(--slot); }
 .fc-colflash { position: absolute; top: 0; width: calc(100% / 6); background: rgba(241, 198, 211, .62); box-shadow: inset 0 0 0 2px rgba(229, 143, 176, .9); pointer-events: none; z-index: 2; }
@@ -699,7 +707,7 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .hj-palette > button[aria-checked='true'] { outline: 3px solid var(--ink); outline-offset: 0; }
 .hj-palette > button svg { height: 34px; width: auto; }
 .hj-palette > button .hj-shovel { height: 1.15em; }
-.hj-palette > .is-rock { background: #968B7D; }
+.hj-palette > .is-rock { background: #99A880; }
 .hj-palette > .is-hole { background: var(--hj-hole); }
 .hj-palette > .is-lock { background: var(--hj-lock); }
 .hj-palette > .is-monster { background: var(--hj-monster); }
