@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Board, NAMES, Picture } from '../components/JourneyBoard';
+import { FencePicture } from '../components/Fences';
 import { Clump } from '../components/Forest';
 import { SIZE, isFoe, type Journey, type Tile } from '../logic/journey';
-import { PALETTE, blankMap, change, isSingle, line, mapText, modern, paint, saveDraft, savedDraft, undo, type Draft } from '../logic/journeyEditor';
+import { PALETTE, blankMap, change, isSingle, line, modern, nearestEdge, paint, planText, saveDraft, savedDraft, toggleFence, undo, type Brush, type Draft } from '../logic/journeyEditor';
 import { checkMap, type MapCheck } from '../logic/journeySolver';
 import { prepareJourney, takeJourney } from '../logic/journeyMaps';
 import { ActivityHeader } from './Activity';
@@ -11,14 +12,16 @@ import { ActivityHeader } from './Activity';
  * Paint a map for Hero's Journey, or change a generated one, look for its solutions and try it out.
  * The last map is kept on the device, and every change can be undone, even swapping it for another map.
  */
-export function MapEditor({ open, onExit, onTest }: { /** Starts from this board instead of the last map. */ open?: Tile[]; onExit: () => void; onTest: (journey: Journey) => void }) {
-  const [draft, setDraft] = useState(() => (open ? change(savedDraft(), modern(open)) : savedDraft()));
-  const { tiles, past } = draft;
-  const [brush, setBrush] = useState<Tile>('rock');
+export function MapEditor({ open, trail, onExit, onTest }: { /** Starts from this board instead of the last map. */ open?: Pick<Journey, 'tiles' | 'fences'>; /** The path he took in the test that just ended. */ trail?: number[]; onExit: () => void; onTest: (journey: Journey) => void }) {
+  const [draft, setDraft] = useState(() => (open ? change(savedDraft(), { tiles: modern(open.tiles), fences: open.fences ?? [] }) : savedDraft()));
+  const { tiles, fences, past } = draft;
+  const [brush, setBrush] = useState<Brush>('rock');
   /** What Solution found. Any change to the map makes it out of date. */
   const [check, setCheck] = useState<MapCheck | null>(null);
   /** Which of the solutions found is drawn on the map. */
   const [shown, setShown] = useState<number | null>(null);
+  /** His path stays over the map while it is changed, to see where it went wrong. */
+  const [walked, setWalked] = useState(trail && trail.length > 1 ? trail : null);
   const [copied, setCopied] = useState<'copied' | 'failed' | null>(null);
   const [making, setMaking] = useState(false);
 
@@ -37,17 +40,23 @@ export function MapEditor({ open, onExit, onTest }: { /** Starts from this board
   /** The map before that drag, which is one change to undo. */
   const before = useRef<Draft | null>(null);
   const put = (cells: number[]) => {
+    if (brush === 'fence') return;
     const base = before.current;
-    setDraft((d) => change(base ?? d, cells.reduce((map, i) => paint(map, i, brush), d.tiles)));
+    setDraft((d) => change(base ?? d, { tiles: cells.reduce((map, i) => paint(map, i, brush), d.tiles) }));
+  };
+  /** Where a tap is, in tiles from the top left of the board. */
+  const spotOf = (e: PointerEvent) => {
+    const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    return [((e.clientX - box.left) / box.width) * SIZE, ((e.clientY - box.top) / box.height) * SIZE] as const;
   };
   const cellAt = (e: PointerEvent) => {
-    const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    const col = Math.floor(((e.clientX - box.left) / box.width) * SIZE), row = Math.floor(((e.clientY - box.top) / box.height) * SIZE);
+    const [col, row] = spotOf(e).map(Math.floor);
     return row >= 0 && row < SIZE && col >= 0 && col < SIZE ? row * SIZE + col : null;
   };
   const down = (e: PointerEvent) => {
     const i = cellAt(e);
     if (i === null || e.button !== 0) return;
+    if (brush === 'fence') { setDraft((d) => change(d, { fences: toggleFence(d.fences, nearestEdge(...spotOf(e))) })); return; }
     before.current = draft;
     put([i]);
     last.current = i;
@@ -64,20 +73,21 @@ export function MapEditor({ open, onExit, onTest }: { /** Starts from this board
   const up = () => { last.current = before.current = null; };
 
   const copy = async () => {
-    try { await navigator.clipboard.writeText(mapText(tiles)); setCopied('copied'); } catch { setCopied('failed'); }
+    try { await navigator.clipboard.writeText(planText(draft)); setCopied('copied'); } catch { setCopied('failed'); }
   };
 
   const generate = async () => {
     setMaking(true);
     const journey = await takeJourney('hard');
-    setDraft((d) => change(d, journey.tiles));
+    setWalked(null);
+    setDraft((d) => change(d, { tiles: journey.tiles, fences: journey.fences ?? [] }));
     setMaking(false);
   };
 
   const ways = check?.ways.length ?? 0;
   const solve = () => {
     if (!check) {
-      const found = checkMap(tiles);
+      const found = checkMap(tiles, fences);
       setCheck(found);
       setShown(found.ways.length ? 0 : null);
     } else setShown(shown === null ? 0 : shown + 1 < ways ? shown + 1 : null);
@@ -94,25 +104,26 @@ export function MapEditor({ open, onExit, onTest }: { /** Starts from this board
       <ActivityHeader title="Map editor" onExit={onExit} />
       <div class="fc-body">
         <div class="hj-edit" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={up}>
-          <Board journey={{ tiles }} path={shown !== null ? check!.ways[shown] : []} onTap={(i) => put([i])} />
+          <Board journey={{ tiles, fences }} path={shown !== null ? check!.ways[shown] : walked ?? []} traced={shown === null} onTap={(i) => put([i])} />
         </div>
         <span class={`fc-note center hj-verdict${ways === 1 && check?.sure ? ' good' : ''}`} role="status">{verdict}</span>
-        <div class="hj-palette" role="radiogroup" aria-label="Tile to paint">
+        <div class="hj-palette" role="radiogroup" aria-label="What to paint">
           {PALETTE.map((tile) => (
-            <button key={tile} type="button" role="radio" aria-checked={tile === brush} aria-label={NAMES[tile]} class={`is-${isFoe(tile) ? 'monster' : tile}`} onClick={() => setBrush(tile)}>
-              {tile === 'rock' ? <Clump /> : tile === 'plain' ? null : <Picture tile={tile} monster="" />}
+            <button key={tile} type="button" role="radio" aria-checked={tile === brush} aria-label={tile === 'fence' ? 'fence' : NAMES[tile]} class={`is-${tile !== 'fence' && isFoe(tile) ? 'monster' : tile}`} onClick={() => setBrush(tile)}>
+              {tile === 'rock' ? <Clump /> : tile === 'fence' ? <FencePicture /> : tile === 'plain' ? null : <Picture tile={tile} monster="" />}
             </button>
           ))}
         </div>
-        <button type="button" class="btn-ink btn-wide" disabled={!complete} onClick={() => onTest({ tiles, solution: [] })}>Test the map</button>
+        <button type="button" class="btn-ink btn-wide" disabled={!complete} onClick={() => onTest({ tiles, solution: [], ...(fences.length ? { fences } : {}) })}>Test the map</button>
         <div class="result-pair hj-tools">
           <button type="button" class="btn-line" disabled={!past.length} onClick={() => setDraft(undo)}>Undo</button>
-          <button type="button" class="btn-line" onClick={() => setDraft((d) => change(d, blankMap()))}>Clear</button>
+          <button type="button" class="btn-line" onClick={() => { setWalked(null); setDraft((d) => change(d, { tiles: blankMap(), fences: [] })); }}>Clear</button>
           <button type="button" class="btn-line" disabled={making} onClick={generate}>Generate</button>
         </div>
         <div class="result-pair hj-tools">
           <button type="button" class="btn-line" onClick={copy}>{copied === 'copied' ? 'Copied' : copied ? "Can't copy" : 'Copy map'}</button>
           <button type="button" class="btn-line" disabled={!complete} onClick={solve}>{solveLabel}</button>
+          {walked && <button type="button" class="btn-line" onClick={() => setWalked(null)}>Hide path</button>}
         </div>
       </div>
     </div>

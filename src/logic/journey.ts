@@ -14,7 +14,8 @@ export const FOOD = 6;
 /** The shield is only on boards from before 1.8. */
 export type Item = 'axe' | 'shovel' | 'key' | 'sword' | 'shield' | 'candle' | 'garlic';
 export const ITEMS: Item[] = ['axe', 'shovel', 'key', 'sword', 'shield', 'candle', 'garlic'];
-export type Tile = 'plain' | 'rock' | 'start' | 'castle' | 'ham' | 'hole' | 'lock' | 'monster' | Foe | Exclude<Item, 'axe'>;
+/** He can walk over a church twice. */
+export type Tile = 'plain' | 'church' | 'rock' | 'start' | 'castle' | 'ham' | 'hole' | 'lock' | 'monster' | Foe | Exclude<Item, 'axe'>;
 /** Without energy there is one of each instead of plain monsters. On boards from 1.4 he has to fight them in this order. */
 export type Foe = 'zombie' | 'ghost' | 'vampire';
 export const FOES: Foe[] = ['zombie', 'ghost', 'vampire'];
@@ -128,8 +129,10 @@ export function enter(k: Knight, tile: Tile): Knight | Refusal {
 /** Where he sets out: the castle, or on boards from before 2.0 a start tile beside it. */
 export const startOf = (tiles: Tile[]) => (tiles.includes('start') ? tiles.indexOf('start') : tiles.indexOf('castle'));
 export const isRoundTrip = (tiles: Tile[]) => !tiles.includes('start');
-/** Moves left until he is home. With an axe there is one more tile to walk through, the one he cuts down. */
-export const movesLeft = (tiles: Tile[], path: number[], axe = false) => tiles.filter((t) => t !== 'rock').length + (isRoundTrip(tiles) ? 1 : 0) + (axe ? 1 : 0) - path.length;
+/** How many times he walked over a church he had been to. */
+const crossings = (tiles: Tile[], path: number[]) => path.filter((i, n) => tiles[i] === 'church' && path.indexOf(i) < n).length;
+/** Moves left until he is home, if he visits every tile only once from here on. With an axe there is one more tile to walk through, the one he cuts down. */
+export const movesLeft = (tiles: Tile[], path: number[], axe = false) => tiles.filter((t) => t !== 'rock').length + (isRoundTrip(tiles) ? 1 : 0) + (axe ? 1 : 0) + crossings(tiles, path) - path.length;
 
 /** The knight after walking a path, which must be a legal one. */
 export function walk(tiles: Tile[], path: number[], axe = false): Knight {
@@ -142,10 +145,16 @@ export function walk(tiles: Tile[], path: number[], axe = false): Knight {
   return k;
 }
 
-/** Whether he can step to a tile: null when it isn't an unvisited tile beside him. */
+/** Whether he can still step onto a tile. Over a church he can go twice, but not by turning straight around. */
+function isOpen(tiles: Tile[], path: number[], to: number): boolean {
+  if (tiles[to] === 'castle') return path.length === 1 || path[path.length - 1] !== to;
+  if (tiles[to] === 'church') return path[path.length - 2] !== to && path.filter((i) => i === to).length < 2;
+  return !path.includes(to);
+}
+
+/** Whether he can step to a tile: null when it isn't an open tile beside him. */
 export function tryStep(tiles: Tile[], path: number[], to: number, axe = false, fences: number[] = [], knight = walk(tiles, path, axe)): 'ok' | Refusal | null {
-  const visited = tiles[to] === 'castle' ? path.length > 1 && path[path.length - 1] === to : path.includes(to);
-  if (visited || !neighbors(path[path.length - 1]).includes(to)) return null;
+  if (!isOpen(tiles, path, to) || !neighbors(path[path.length - 1]).includes(to)) return null;
   if (fences.includes(edge(path[path.length - 1], to))) return 'fence';
   if (tiles[to] === 'castle' && movesLeft(tiles, path, axe) > 1) return 'castle';
   const next = enter(knight, tiles[to]);
