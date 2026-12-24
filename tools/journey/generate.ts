@@ -1,9 +1,9 @@
 import { CELLS, SIZE, isDoorway, type Tile } from '../../src/logic/journey';
 import {
-  CASTLE, GARLIC, GHOST, GIVES, HOLE, KEY, LOCK, NEEDS, NEIGHBORS, PLAIN, ROCK, SHIELD, SHOVEL, START, SWORD, TILES, VAMPIRE, ZOMBIE,
+  CANDLE, CASTLE, GARLIC, GHOST, GIVES, HOLE, KEY, LOCK, NEEDS, NEIGHBORS, PLAIN, ROCK, SHOVEL, START, SWORD, TILES, VAMPIRE, ZOMBIE,
   beside, step, toFoe, waysHome, type Codes,
 } from '../../src/logic/journeySolver';
-import { carefulPositions, firstFights, measure, usefulWeapons, wallSize, type Measures } from './measure';
+import { carefulPositions, firstFights, measure, usefulWeapons, wallSize, wrongWays, type Measures } from './measure';
 
 /**
  * Makes maps for Hero's Journey, too slowly for a phone. It grows a round trip first and turns the tiles it misses into
@@ -20,15 +20,22 @@ export interface Style {
   firstFight: number; fightGap: number; homeGap: number;
   /** The fewest tiles from one monster to another, across and down. When two are close, the rest of the way is too easy to guess. */
   foeSpace: number;
-  /** The sword decides everything, so it is never a gift: real choices before it, and the first and last step for it. */
-  swordChoices: number; swordFrom: number; swordBy: number;
+  /** The first weapon he needs is never a gift: real choices before it, and the first and last step for it. */
+  weaponChoices: number; weaponFrom: number; weaponBy: number;
   /** How many weapons have to matter: with one of those from the start, there would be more than one solution. */
   usefulWeapons: number;
+  /** The fewest and the most wrong ways that still reach the first weapon he needs. */
+  wrongToWeapon: [number, number];
+  /** The fewest steps for the longest wrong way after that weapon, so that he can still go astray then. */
+  wrongLater: number;
 }
-/** The locks divide the board, and the sword is neither close nor far. */
-export const DIVIDED: Style = { rocks: 12, wall: 16, firstFight: 20, fightGap: 6, homeGap: 5, foeSpace: 4, swordChoices: 3, swordFrom: 5, swordBy: 13, usefulWeapons: 1 };
-/** After a map that Zack drew: the right way to the sword is so long that it looks wrong, and most weapons matter. */
-export const LATE_SWORD: Style = { rocks: 10, wall: 0, firstFight: 32, fightGap: 5, homeGap: 3, foeSpace: 3, swordChoices: 5, swordFrom: 18, swordBy: 30, usefulWeapons: 2 };
+const TRICKY = { wrongToWeapon: [3, Infinity] as [number, number], wrongLater: 10 };
+/** The locks divide the board, and the first weapon is neither close nor far. */
+export const DIVIDED: Style = { rocks: 12, wall: 16, firstFight: 20, fightGap: 6, homeGap: 5, foeSpace: 4, weaponChoices: 3, weaponFrom: 5, weaponBy: 13, usefulWeapons: 1, ...TRICKY };
+/** After a map that Zack drew: the right way to the first weapon is so long that it looks wrong, and most weapons matter. */
+export const LATE_WEAPON: Style = { rocks: 10, wall: 0, firstFight: 32, fightGap: 5, homeGap: 3, foeSpace: 3, weaponChoices: 5, weaponFrom: 18, weaponBy: 30, usefulWeapons: 2, ...TRICKY };
+/** A gentler map of either kind, for a change: a little tricky, but not enough to be stumped. */
+export const gentle = (style: Style): Style => ({ ...style, wrongToWeapon: [1, 2], wrongLater: 0 });
 
 /** He can walk to at least this many keys from the start without crossing an obstacle. */
 export const NEAR_KEYS = 2;
@@ -43,8 +50,8 @@ export const FIRST_PAIRS = 5;
 /** Real choices are between moves that leave no dead end. The fewest on the way home, and the last step for the first one. */
 export const CHOICES = 9;
 export const FIRST_CHOICE = 2;
-/** The fewest steps to walk to the sword, and to the shield and the garlic. */
-export const SWORD_AWAY = 5;
+/** The fewest steps to walk to the first weapon he needs, and to the others. */
+export const FIRST_WEAPON_AWAY = 5;
 export const WEAPON_AWAY = 3;
 /** The most positions a careful player could meet, and more than this many after the first fight for one trying everything. */
 export const MOST_POSITIONS = 3000;
@@ -55,7 +62,7 @@ export const EMPTY_TURNS = 7;
 
 /** Every map has these, besides rocks and empty tiles. */
 export const CONTENTS: Partial<Record<Tile, number>> = {
-  start: 1, castle: 1, shovel: 2, hole: 2, key: 3, lock: 3, sword: 1, shield: 1, garlic: 1, zombie: 1, ghost: 1, vampire: 1,
+  start: 1, castle: 1, shovel: 2, hole: 2, key: 3, lock: 3, sword: 1, candle: 1, garlic: 1, zombie: 1, ghost: 1, vampire: 1,
 };
 const LOCKS = 3;
 
@@ -193,11 +200,13 @@ function nearKeys(tiles: Codes, start: number): number {
 
 const spaced = (space: number, a: number, b: number, c: number) => distance(a, b) >= space && distance(b, c) >= space && distance(a, c) >= space;
 
-/** Who falls when: the vampire last on 80% of boards, and the ghost second on 80% of those. */
+/** Who falls when. The monsters and the weapons are shuffled together, so whoever takes the least is a little more likely to fall first. */
 export function fightOrder(rand: Rand): number[] {
-  if (rand() < 0.8) return rand() < 0.8 ? [ZOMBIE, GHOST, VAMPIRE] : [GHOST, ZOMBIE, VAMPIRE];
-  const other = rand();
-  return other < 0.6 ? [ZOMBIE, VAMPIRE, GHOST] : other < 0.8 ? [GHOST, VAMPIRE, ZOMBIE] : other < 0.9 ? [VAMPIRE, ZOMBIE, GHOST] : [VAMPIRE, GHOST, ZOMBIE];
+  for (;;) {
+    const all = draw([SWORD, CANDLE, GARLIC, ZOMBIE, GHOST, VAMPIRE], 6, rand);
+    let pack = 0;
+    if (all.every((code) => (pack = step(pack, code)) >= 0)) return all.filter(toFoe);
+  }
 }
 
 /** Lays everything along a path with its locks at the steps `locks`, or gives null if it doesn't fit. */
@@ -227,8 +236,9 @@ function furnish(style: Style, path: number[], locks: number[], foes: number[], 
   // He can carry one key, so there is one before each lock. A weapon only has to come before the first monster that takes it.
   const firstFor = (weapon: number) => fights.find((_, k) => NEEDS[foes[k]] & GIVES[weapon])!;
   if (locks.some((n, k) => put(KEY, k ? locks[k - 1] + 1 : 1, n - 1) < 0)) return null;
-  if (put(SWORD, style.swordFrom, Math.min(style.swordBy, fights[0] - 1)) < 0) return null;
-  if ([SHIELD, GARLIC].some((weapon) => put(weapon, 1, firstFor(weapon) - 1) < 0)) return null;
+  const first = foes[0] === GHOST ? CANDLE : SWORD, others = [SWORD, CANDLE, GARLIC].filter((weapon) => weapon !== first);
+  if (put(first, style.weaponFrom, Math.min(style.weaponBy, fights[0] - 1)) < 0) return null;
+  if (others.some((weapon) => put(weapon, 1, firstFor(weapon) - 1) < 0)) return null;
   const digs = [0, 0, 0, 0].map(() => put(SHOVEL, 1, castle - 1)).sort((a, b) => a - b);
   if (digs[0] < 0) return null;
   tiles[path[digs[1]]] = tiles[path[digs[3]]] = HOLE;
@@ -313,14 +323,17 @@ function dullness(tiles: Codes, path: number[]): number {
 const over = (n: number, most: number) => Math.max(0, n - most);
 const under = (n: number, least: number) => Math.max(0, least - n);
 /** How far the weapons are from where they should be. */
-const misplaced = (style: Style, m: Measures) => under(m.swordAway, SWORD_AWAY) + under(m.swordStep, style.swordFrom) + over(m.swordStep, style.swordBy) + 2 * under(m.swordChoices, style.swordChoices)
-  + under(m.shieldAway, WEAPON_AWAY) + under(m.garlicAway, WEAPON_AWAY);
+const misplaced = (style: Style, m: Measures) => under(m.weaponAway, FIRST_WEAPON_AWAY) + under(m.weaponStep, style.weaponFrom) + over(m.weaponStep, style.weaponBy)
+  + 2 * under(m.weaponChoices, style.weaponChoices) + under(m.othersAway, WEAPON_AWAY);
+/** How far the wrong ways are from what the style asks for. */
+const offTrack = ({ wrongToWeapon: [least, most], wrongLater }: Style, { toWeapon, later }: ReturnType<typeof wrongWays>) =>
+  4 * under(toWeapon, least) + 4 * Math.min(over(toWeapon, most), 5) + under(later, wrongLater);
 
 /** Whether a finished map is good enough to keep. */
 export function goodMap(style: Style, tiles: Codes, path: number[]): boolean {
   const m = measure(tiles, path);
   return !m.itemsBefore && m.firstChoice <= FIRST_CHOICE && m.choices >= CHOICES && m.afterFights <= MOST_AFTER_FIGHTS
-    && !misplaced(style, m) && !dullness(tiles, path) && firstFights(tiles, path).first >= FIRST_FOES && usefulWeapons(tiles, path) >= style.usefulWeapons;
+    && !misplaced(style, m) && !dullness(tiles, path) && firstFights(tiles, path).first >= FIRST_FOES && !offTrack(style, wrongWays(tiles, path)) && usefulWeapons(tiles, path) >= style.usefulWeapons;
 }
 
 /** How many swaps to try on each map. */
@@ -338,8 +351,9 @@ function improve(style: Style, tiles: Codes, path: number[], foes: number[], bad
   const fights = (t: Codes) => { const { first, two } = firstFights(t, path); return 16 * (Math.min(first, 3) - 1) + 3 * Math.min(two, 4); };
   const weaponWeight = 8 * style.usefulWeapons;
   const weapons = (t: Codes) => weaponWeight * usefulWeapons(t, path);
+  const wrong = (t: Codes) => -3 * offTrack(style, wrongWays(t, path));
   const mostFights = 44, mostWeapons = 3 * weaponWeight;
-  let best = tiles, bestScore = quick(tiles) + fights(tiles) + weapons(tiles);
+  let best = tiles, bestScore = quick(tiles) + fights(tiles) + wrong(tiles) + weapons(tiles);
   for (let n = 0; n < SWAPS; n++) {
     const a = path[1 + upTo(path.length - 2, rand)], b = path[1 + upTo(path.length - 2, rand)];
     if (best[a] === best[b] || best[a] === LOCK || best[b] === LOCK) continue;
@@ -350,6 +364,8 @@ function improve(style: Style, tiles: Codes, path: number[], foes: number[], bad
     let score = quick(swapped);
     if (score + mostFights + mostWeapons <= bestScore) continue;
     score += fights(swapped);
+    if (score + mostWeapons <= bestScore) continue;
+    score += wrong(swapped);
     if (score + mostWeapons <= bestScore || !oneWayHome(swapped, path)) continue;
     score += weapons(swapped);
     if (score <= bestScore || !deep(swapped, path, rand)) continue;

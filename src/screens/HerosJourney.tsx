@@ -3,9 +3,9 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Board, NAMES, Picture, TileFace } from '../components/JourneyBoard';
 import { KnightFigure } from '../components/Knight';
 import {
-  FOES, ITEMS, LINES, MAX_ENERGY, WEAPONS,
-  isFoe, keepsWeapons, openCount, neighbors, saveJourney, saveJourneyRun, savedJourney, tryStep, usesEnergy, walk,
-  type Foe, type Item, type Journey, type Knight, type SavedJourney, type Tile,
+  FOES, ITEMS, LINES, MAX_ENERGY,
+  isFoe, openCount, neighbors, saveJourney, saveJourneyRun, savedJourney, tryStep, usesEnergy, walk, weaponsOn,
+  type Foe, type Item, type Journey, type Knight, type SavedJourney, type Tile, type Weapons,
 } from '../logic/journey';
 import { prepareJourney, takeJourney } from '../logic/journeyMaps';
 import * as sfx from '../logic/sfx';
@@ -15,7 +15,9 @@ import { CheckRow } from './HiddenPipes';
 import { MapEditor } from './MapEditor';
 
 /**
- * Hero's Journey 1.7: boards come from a set made ahead of time, with real choices, locks that divide the board, and swords
+ * Hero's Journey 1.8: the ghost takes a candle and nothing else, the vampire no longer takes a shield, and any of the three
+ * can be the first to fall. New maps, most of them with wrong ways that still reach the weapon he needs first.
+ * 1.7: boards come from a set made ahead of time, with real choices, locks that divide the board, and swords
  * that are never a gift.
  * 1.6: a map editor, where a map can be painted, tested and checked for its number of solutions,
  * starting from scratch or from a board he is playing. New boards never use energy.
@@ -106,10 +108,10 @@ function Intro({ making, onStart, onContinue, onEdit, onExit }: {
             {row(['shovel', 'hole'], 'A shovel gets him across one hole.')}
             {row(['key', 'lock'], 'A key opens one lock.')}
             {row(['sword', 'zombie'], 'He needs the sword to defeat the zombie.')}
-            {row(['shield', 'ghost'], 'For the ghost, he needs the shield too.')}
-            {row(['garlic', 'vampire'], 'For the vampire, he needs all that and the garlic.')}
+            {row(['candle', 'ghost'], 'With the candle, he casts a spell on the ghost.')}
+            {row(['garlic', 'vampire'], 'The vampire takes the sword and the garlic.')}
           </div>
-          <p>He keeps his weapons, but can carry only one shovel and one key at a time. Tiles he can enter next are outlined in green. Tap anywhere on his path to go back there.</p>
+          <p>He keeps the sword, the candle and the garlic, but can carry only one shovel and one key at a time. Tiles he can enter next are outlined in green. Tap anywhere on his path to go back there.</p>
         </div>
         <span class="fc-note center">Every board has exactly one solution. Leave any time and your path is saved.</span>
         <CheckRow label="Map editor" on={editor} onChange={(on) => { setEditor(on); saveEditor(on); }} />
@@ -176,7 +178,7 @@ function Round({ saved, making, test = false, onExit, onAgain, onEdit }: { saved
   const next = useMemo(() => new Set(neighbors(at).filter((i) => tryStep(tiles, path, i, knight) === 'ok')), [path]);
   const left = openCount(tiles) - path.length;
   /** With lasting weapons he picks his own fights. An unfinished board from 1.4 has a fixed order instead. */
-  const free = keepsWeapons(tiles);
+  const weapons = weaponsOn(tiles), free = weapons !== null;
   /** Whether he hunts the zombie, the ghost and the vampire. An unfinished board from before 1.4 has plain monsters. */
   const hunting = free || tiles.some(isFoe);
   /** All three, except on some maps from the editor. */
@@ -256,10 +258,10 @@ function Round({ saved, making, test = false, onExit, onAgain, onEdit }: { saved
       <div class="fc-body">
         {!hunting ? <Status knight={knight} />
           : knight.beaten === foes.length ? <GoHome left={left} />
-          : free ? <Hunt foes={foes} beaten={path.map((i) => tiles[i]).filter(isFoe)} pack={knight.pack} />
+          : weapons ? <Hunt weapons={weapons} foes={foes} beaten={path.map((i) => tiles[i]).filter(isFoe)} pack={knight.pack} />
           : <Target beaten={knight.beaten} />}
         <Board journey={journey} path={path} next={next} refused={said?.at} cheer={cheer} onTap={tap} />
-        {hunting && <Status knight={knight} garlic={free} />}
+        {hunting && <Status knight={knight} />}
         {/* While he hunts he doesn't speak. His lines may come back as captions over the board. */}
         {!hunting && (
           <div class="hj-talk" aria-live="polite">
@@ -281,17 +283,17 @@ function Round({ saved, making, test = false, onExit, onAgain, onEdit }: { saved
 }
 
 /** Every foe with what it takes to defeat it. */
-function Hunt({ foes, beaten, pack }: { foes: Foe[]; beaten: Foe[]; pack: Knight['pack'] }) {
+function Hunt({ weapons, foes, beaten, pack }: { weapons: Weapons; foes: Foe[]; beaten: Foe[]; pack: Knight['pack'] }) {
   return (
     <div class="deco hj-hunt" aria-live="polite">
       {foes.map((foe) => {
         const done = beaten.includes(foe);
-        const needs = WEAPONS[foe].map((w) => `${NAMES[w]}${pack[w] ? ' (found)' : ''}`).join(', ');
+        const needs = weapons[foe].map((w) => `${NAMES[w]}${pack[w] ? ' (found)' : ''}`).join(', ');
         return (
           <span key={foe} class={done ? 'done' : ''} role="img" aria-label={`${FOE_INFO[foe].name}: ${done ? 'defeated' : `needs ${needs}`}`}>
             <span class="hj-prey"><Picture tile={foe} monster="" /></span>
             <span class="hj-needs">
-              {done ? '✓' : WEAPONS[foe].map((w) => <span key={w} class={pack[w] ? 'has' : ''}><Picture tile={w} monster="" /></span>)}
+              {done ? '✓' : weapons[foe].map((w) => <span key={w} class={pack[w] ? 'has' : ''}><Picture tile={w} monster="" /></span>)}
             </span>
           </span>
         );
@@ -332,10 +334,11 @@ function GoHome({ left }: { left: number }) {
   );
 }
 
-function Status({ knight, garlic = false }: { knight: Knight; garlic?: boolean }) {
-  const { energy, pack } = knight;
+function Status({ knight }: { knight: Knight }) {
+  const { energy, pack, weapons } = knight;
   // Without energy there are holes, so only then does he need room for a shovel.
-  const items = ITEMS.filter((i) => (i !== 'shovel' || energy === null) && (i !== 'garlic' || garlic));
+  const useful: Item[] = [...(energy === null ? ['shovel' as const] : []), 'key', ...(weapons ? Object.values(weapons).flat() : ['sword' as const, 'shield' as const])];
+  const items = ITEMS.filter((i) => useful.includes(i));
   const slot = (item: Item): ComponentChildren => (
     <span key={item} class={`hj-slot${pack[item] ? ' has' : ''}`} role="img" aria-label={`${NAMES[item]}: ${pack[item] ? 'carried' : 'none'}`}>
       <Picture tile={item} monster="" />

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CELLS, FOES, LINES,
-  bare, countSolutions, enter, isDoorway, isFoe, keepsWeapons, legalPath, neighbors, newKnight, reachableKeys, tryStep, usesEnergy, walk,
+  CELLS, FOES, LINES, SHIELD_WEAPONS, WEAPONS,
+  bare, countSolutions, enter, isDoorway, isFoe, legalPath, neighbors, newKnight, reachableKeys, tryStep, usesEnergy, walk, weaponsOn,
   type Item, type Knight, type Tile,
 } from './journey';
 import maps from './journeyMaps.txt?raw';
@@ -39,8 +39,19 @@ describe('enter', () => {
     expect(enter(knight(5, 'shield'), 'monster')).toBe('noSword');
     expect(enter(knight(5, 'sword', 'shield'), 'monster')).toEqual(knight(4));
   });
-  it('keeps his weapons and fights in any order on boards with garlic', () => {
-    const keeper = (...items: Item[]): Knight => ({ ...knight(null, ...items), keeps: true });
+  it('keeps his weapons and fights in any order', () => {
+    const keeper = (...items: Item[]): Knight => ({ ...knight(null, ...items), weapons: WEAPONS });
+    expect(enter(keeper('sword'), 'zombie')).toEqual({ ...keeper('sword'), beaten: 1 });
+    expect(enter(keeper('candle', 'garlic'), 'zombie')).toBe('noSword');
+    expect(enter(keeper('candle'), 'ghost')).toEqual({ ...keeper('candle'), beaten: 1 });
+    expect(enter(keeper('sword', 'garlic'), 'ghost')).toBe('noCandle');
+    expect(enter(keeper('candle'), 'vampire')).toBe('unarmed');
+    expect(enter(keeper('garlic'), 'vampire')).toBe('noSword');
+    expect(enter(keeper('sword', 'candle'), 'vampire')).toBe('noGarlic');
+    expect(enter(keeper('sword', 'garlic'), 'vampire')).toEqual({ ...keeper('sword', 'garlic'), beaten: 1 });
+  });
+  it('needs the shield too on boards from 1.5 to 1.7', () => {
+    const keeper = (...items: Item[]): Knight => ({ ...knight(null, ...items), weapons: SHIELD_WEAPONS });
     expect(enter(keeper('sword'), 'zombie')).toEqual({ ...keeper('sword'), beaten: 1 });
     expect(enter(keeper('shield', 'garlic'), 'zombie')).toBe('noSword');
     expect(enter(keeper(), 'ghost')).toBe('unarmed');
@@ -74,7 +85,7 @@ function bruteForce(tiles: Tile[]): number {
     seen.delete(at);
     return found;
   };
-  return go(tiles.indexOf('start'), newKnight(usesEnergy(tiles), keepsWeapons(tiles)));
+  return go(tiles.indexOf('start'), newKnight(usesEnergy(tiles), weaponsOn(tiles)));
 }
 
 describe('a board with energy from before 1.6', () => {
@@ -85,6 +96,16 @@ describe('a board with energy from before 1.6', () => {
     expect(legalPath(tiles, solution)).toBe(true);
     expect(walk(tiles, solution)).toEqual(knight(0));
     expect(countSolutions(tiles)).toBe(1);
+  });
+});
+
+describe('a board with a shield from 1.7', () => {
+  const kinds: Record<string, Tile> = { '.': 'plain', '#': 'rock', S: 'start', C: 'castle', v: 'shovel', o: 'hole', k: 'key', l: 'lock', d: 'sword', p: 'shield', g: 'garlic', Z: 'zombie', G: 'ghost', V: 'vampire' };
+  const tiles = '##d...k.V..........oCS.#.g...#l#..##..vZ..l.kp...G##.k.##.l..vo#'.split('').map((c) => kinds[c]);
+  it('keeps its own rules, with one solution', () => {
+    expect(weaponsOn(tiles)).toBe(SHIELD_WEAPONS);
+    expect(countSolutions(tiles)).toBe(1);
+    expect(weaponsOn(tiles.map((t) => (t === 'shield' ? 'candle' : t)))).toBe(WEAPONS);
   });
 });
 
@@ -134,10 +155,11 @@ describe('countSolutions', () => {
     const seen = new Set<number>();
     for (let n = 0; n < 12; n++) {
       const tiles = [...boards[n].tiles];
-      // Swapping two tiles usually leaves no way home; clearing the holes and shovels can open up several.
+      // Without one of the keys there is no way home; clearing the holes and shovels can open up several.
       const spots = tiles.flatMap((t, i) => (t === 'rock' || t === 'start' || t === 'castle' ? [] : [i]));
       const a = spots[Math.floor(rand() * spots.length)], b = spots[Math.floor(rand() * spots.length)];
-      if (n % 2) [tiles[a], tiles[b]] = [tiles[b], tiles[a]];
+      if (n % 4 === 1) tiles[tiles.indexOf('key')] = 'plain';
+      else if (n % 4 === 3) [tiles[a], tiles[b]] = [tiles[b], tiles[a]];
       else spots.filter((i) => tiles[i] === 'hole' || tiles[i] === 'shovel').forEach((i) => { tiles[i] = 'plain'; });
       const count = bruteForce(tiles);
       seen.add(Math.min(count, 2));

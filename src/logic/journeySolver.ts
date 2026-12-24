@@ -4,12 +4,12 @@ import { CELLS, SIZE, neighbors, type Tile } from './journey';
 
 /** Tiles as numbers, which is a lot quicker. */
 export type Codes = Int8Array;
-export const TILES: Tile[] = ['plain', 'rock', 'start', 'castle', 'shovel', 'hole', 'key', 'lock', 'sword', 'shield', 'garlic', 'zombie', 'ghost', 'vampire'];
-export const PLAIN = 0, ROCK = 1, START = 2, CASTLE = 3, SHOVEL = 4, HOLE = 5, KEY = 6, LOCK = 7, SWORD = 8, SHIELD = 9, GARLIC = 10, ZOMBIE = 11, GHOST = 12, VAMPIRE = 13;
+export const TILES: Tile[] = ['plain', 'rock', 'start', 'castle', 'shovel', 'hole', 'key', 'lock', 'sword', 'candle', 'garlic', 'zombie', 'ghost', 'vampire'];
+export const PLAIN = 0, ROCK = 1, START = 2, CASTLE = 3, SHOVEL = 4, HOLE = 5, KEY = 6, LOCK = 7, SWORD = 8, CANDLE = 9, GARLIC = 10, ZOMBIE = 11, GHOST = 12, VAMPIRE = 13;
 export const toFoe = (code: number) => code >= ZOMBIE;
 
-/** What he carries is one bit each: shovel 1, key 2, sword 4, shield 8, garlic 16. By tile: what it takes, gives and uses up. */
-export const NEEDS = [0, 0, 0, 0, 0, 1, 0, 2, 0, 0, 0, 4, 12, 28];
+/** What he carries is one bit each: shovel 1, key 2, sword 4, candle 8, garlic 16. By tile: what it takes, gives and uses up. */
+export const NEEDS = [0, 0, 0, 0, 0, 1, 0, 2, 0, 0, 0, 4, 8, 20];
 export const GIVES = [0, 0, 0, 0, 1, 0, 2, 0, 4, 8, 16, 0, 0, 0];
 export const USES = [0, 0, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 0, 0];
 /** His pack after stepping onto a tile, or -1 if he can't. The same rules as `enter`. */
@@ -38,8 +38,8 @@ export function spread(lo: number, hi: number, from: number): [number, number] {
   }
 }
 
-/** False when some tile left to visit can no longer be passed through on the way to the castle. */
-function hopeful(lo: number, hi: number, at: number, castle: number): boolean {
+/** False when some tile left to visit can no longer be passed through on the way to the castle. The tiles left are bits, without the one he stands on. */
+export function hopeful(lo: number, hi: number, at: number, castle: number): boolean {
   // Ways into each tile from the west, east, north and south, counting the tile he stands on.
   const alo = lo | lowBit(at), ahi = hi | highBit(at);
   const wlo = (alo & ~EDGE) << 1, elo = (alo >>> 1) & ~EDGE, nlo = alo << SIZE, slo = (alo >>> SIZE) | (ahi << 24);
