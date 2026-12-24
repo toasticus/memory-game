@@ -112,6 +112,27 @@ export function crunch() {
   });
 }
 
+/** Two blows of an axe, and leaves coming down. */
+export function chop() {
+  const c = audio(); if (!c) return;
+  const t0 = c.currentTime + 0.005;
+  for (const [dt, freq] of [[0, 230], [0.13, 190]]) {
+    const t = t0 + dt;
+    const o = c.createOscillator();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(freq * 1.6, t); o.frequency.exponentialRampToValueAtTime(freq, t + 0.03);
+    const out = env(c, t, 0.7, 0.002, 0.08);
+    o.connect(out); o.start(t); o.stop(t + 0.1);
+    const lp = c.createBiquadFilter();
+    lp.type = 'lowpass'; lp.frequency.value = 1800;
+    noiseSource(c, t, 0.04).connect(lp); lp.connect(env(c, t, 0.5, 0.001, 0.03));
+  }
+  const t = t0 + 0.2, bp = c.createBiquadFilter();
+  bp.type = 'bandpass'; bp.Q.value = 0.7;
+  bp.frequency.setValueAtTime(3600, t); bp.frequency.linearRampToValueAtTime(1500, t + 0.4);
+  noiseSource(c, t, 0.45).connect(bp); bp.connect(env(c, t, 0.3, 0.09, 0.32));
+}
+
 /** A plant placed: a round little pop. */
 export function pop() {
   const c = audio(); if (!c) return;

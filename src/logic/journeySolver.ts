@@ -96,3 +96,26 @@ export function checkMap(tiles: Tile[], effort = 2_000_000): MapCheck {
   const { ways, sure } = waysHome(Int8Array.from(tiles, (t) => TILES.indexOf(t)), startOf(tiles), tiles.indexOf('castle'), 2, effort);
   return { ways, sure: sure || ways.length > 1 };
 }
+
+/** A board with one of its trees cut down. */
+export function cutDown(tiles: Codes, tree: number): Codes {
+  const out = tiles.slice();
+  out[tree] = PLAIN;
+  return out;
+}
+/**
+ * Up to two ways home on a map where he has to use his axe once. A tree he cuts is one more tile to walk through, so it
+ * comes down to trying the map without each of its trees. A round trip on a board like this always has an even number of
+ * steps, so on a map with an odd number of open tiles the axe is needed, and on all others it only does harm.
+ */
+export function axeWays(tiles: Codes, effort = 300_000): MapCheck {
+  const castle = tiles.indexOf(CASTLE), ways: number[][] = [];
+  let sure = true;
+  for (let tree = 0; tree < CELLS && ways.length < 2; tree++) {
+    if (tiles[tree] !== ROCK) continue;
+    const found = waysHome(cutDown(tiles, tree), castle, castle, 2 - ways.length, effort);
+    ways.push(...found.ways);
+    sure &&= found.sure;
+  }
+  return { ways, sure: sure || ways.length > 1 };
+}

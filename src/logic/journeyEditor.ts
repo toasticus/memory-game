@@ -42,6 +42,8 @@ export function line(from: number, to: number): number[] {
 const LETTERS: Partial<Record<Tile, string>> = {
   plain: '.', rock: '#', start: 'S', castle: 'C', shovel: 'v', hole: 'o', key: 'k', lock: 'l', sword: 'd', candle: 'c', garlic: 'g', zombie: 'Z', ghost: 'G', vampire: 'V',
 };
+/** Whether every tile has a letter, which those of older boards don't. */
+export const canWrite = (tiles: Tile[]) => tiles.every((t) => LETTERS[t]);
 /** The map as eight lines of letters, to paste into a message. */
 export const mapText = (tiles: Tile[]) =>
   Array.from({ length: SIZE }, (_, row) => tiles.slice(row * SIZE, (row + 1) * SIZE).map((t) => LETTERS[t]).join('')).join('\n');

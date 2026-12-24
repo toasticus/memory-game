@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   CELLS, FOES, LINES, SHIELD_WEAPONS, WEAPONS, bare, countSolutions, enter, isDoorway, isFoe, legalPath, neighbors, newKnight, reachableKeys, tryStep, usesEnergy, walk, weaponsOn, type Item, type Knight, type Tile, movesLeft, startOf,
 } from './journey';
+import { TILES, axeWays } from './journeySolver';
 import maps from './journeyMaps.txt?raw';
-import { pickMap, toJourney } from './journeyMaps';
+import { pickMap, toJourney , readMaps } from './journeyMaps';
 import { seeded } from './rng';
 
 const knight = (energy: number | null, ...items: Item[]): Knight => {
@@ -123,7 +124,7 @@ describe('isDoorway', () => {
   });
 });
 
-const boards = maps.trim().split('\n').slice(0, 12).map(toJourney);
+const boards = [...readMaps(maps).keys()].slice(0, 12).map((m) => toJourney(m));
 
 describe('pickMap', () => {
   it('gives every map once before any comes back', () => {
@@ -194,6 +195,20 @@ describe('tryStep', () => {
     expect(legalPath(board, [0, 1, 9, 8, 0])).toBe(true);
     expect(movesLeft(board, [0, 1, 9, 8, 0])).toBe(0);
     expect(legalPath(board, [1, 9])).toBe(false);
+  });
+  it('lets the axe through one blocked tile, and needs it to', () => {
+    // Three open tiles in a corner. With the tree at 9 cut down there is a way around, in either direction.
+    const board = Array<Tile>(CELLS).fill('rock');
+    Object.assign(board, { 0: 'castle', 1: 'plain', 8: 'plain' });
+    expect(tryStep(board, [0, 1], 9)).toBe('rock');
+    expect(tryStep(board, [0, 1], 9, true)).toBe('ok');
+    expect(walk(board, [0, 1], true).pack.axe).toBe(true);
+    expect(walk(board, [0, 1, 9], true).pack.axe).toBe(false);
+    expect(tryStep(board, [0, 1, 9], 10, true)).toBe('rock');
+    expect(tryStep(board, [0, 1, 9, 8], 0, true)).toBe('ok');
+    expect(legalPath(board, [0, 1, 9, 8, 0], true)).toBe(true);
+    expect(legalPath(board, [0, 1, 9, 8, 0])).toBe(false);
+    expect(axeWays(Int8Array.from(board, (t) => TILES.indexOf(t))).ways.sort()).toEqual([[0, 1, 9, 8, 0], [0, 8, 9, 1, 0]]);
   });
   it('has a line for every refusal', () => {
     for (const line of Object.values(LINES)) expect(line).toMatch(/^I.*[.!]$/);

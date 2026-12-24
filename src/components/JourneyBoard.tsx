@@ -1,20 +1,23 @@
-import { FOOD, SIZE, isFoe, isRoundTrip, type Journey, type Tile } from '../logic/journey';
+import { useMemo } from 'preact/hooks';
+import { FOOD, SIZE, isFoe, isRoundTrip, type Item, type Journey, type Tile } from '../logic/journey';
 import { Forest } from './Forest';
-import { KnightFigure, Shovel } from './Knight';
+import { Axe, KnightFigure, Shovel, Stump } from './Knight';
 
 const EMOJI: Partial<Record<Tile, string>> = {
   zombie: '🧟', ghost: '👻', vampire: '🧛', ham: '🍖', hole: '🕳️', key: '🗝️', lock: '🔒', sword: '🗡️', shield: '🛡️', candle: '🕯️', garlic: '🧄', castle: '🏰',
 };
-export const NAMES: Record<Tile, string> = {
-  plain: 'empty', rock: 'trees', start: 'start', castle: 'castle', ham: 'ham bone', shovel: 'shovel', hole: 'hole', key: 'key', lock: 'lock', sword: 'sword', shield: 'shield', candle: 'candle', garlic: 'garlic', monster: 'monster', zombie: 'zombie', ghost: 'ghost', vampire: 'vampire',
+export const NAMES: Record<Tile | Item, string> = {
+  axe: 'axe',
+    plain: 'empty', rock: 'trees', start: 'start', castle: 'castle', ham: 'ham bone', shovel: 'shovel', hole: 'hole', key: 'key', lock: 'lock', sword: 'sword', shield: 'shield', candle: 'candle', garlic: 'garlic', monster: 'monster', zombie: 'zombie', ghost: 'ghost', vampire: 'vampire',
 };
 
-export function Picture({ tile, monster }: { tile: Tile; monster?: string }) {
-  return <span class={`hj-pic${tile === 'candle' ? ' is-candle' : ''}`}>{tile === 'shovel' ? <Shovel /> : tile === 'monster' ? monster : EMOJI[tile]}</span>;
+export function Picture({ tile, monster }: { tile: Tile | Item; monster?: string }) {
+  return <span class={`hj-pic${tile === 'candle' ? ' is-candle' : ''}`}>{tile === 'shovel' ? <Shovel /> : tile === 'axe' ? <Axe /> : tile === 'monster' ? monster : EMOJI[tile]}</span>;
 }
 
-export function TileFace({ tile, monster }: { tile: Tile; monster?: string }) {
+export function TileFace({ tile, monster, cut }: { tile: Tile; monster?: string; cut?: boolean }) {
   if (tile === 'plain' || tile === 'start') return null;
+  if (cut) return <Stump />;
   if (tile === 'rock') return <span class="hj-tile is-rock" />;
   return (
     <span class={`hj-tile is-${isFoe(tile) ? 'monster' : tile}`}>
@@ -37,6 +40,9 @@ export function Board({ journey, path, shine, next, refused, cheer, onTap }: {
   const at: number | undefined = path[path.length - 1], round = isRoundTrip(tiles);
   // The castle stays as it is, since he comes back to it.
   const been = new Set(round ? path.slice(1).filter((i) => i !== path[0]) : path);
+  /** The tile whose trees he cut down, which the forest grows without. */
+  const cut = path.find((i) => tiles[i] === 'rock');
+  const wooded = useMemo(() => (cut === undefined ? tiles : tiles.map((t, i): Tile => (i === cut ? 'plain' : t))), [tiles, cut]);
   /** Where his trail begins: the start tile, or the edge of the castle that he left by. */
   const from = path.length < 2 || !round ? path[0] : null;
   const [x0, y0] = from !== null ? [x(from), y(from)] : [(x(path[0]) + x(path[1])) / 2, (y(path[0]) + y(path[1])) / 2];
@@ -48,13 +54,13 @@ export function Board({ journey, path, shine, next, refused, cheer, onTap }: {
           i !== at && been.has(i) ? ', visited, tap to go back here' : open ? ', can enter' : ''}`;
         return (
           <div key={i} style={tile === 'rock' ? { '--hj-down': `${Math.floor(i / SIZE) * 14}%` } : undefined} class={`hj-cell${been.has(i) ? ' been' : ''}${open ? ' open' : ''}${i === refused ? ' refused' : ''}`}>
-            <TileFace tile={tile} monster={monster} />
+            <TileFace tile={tile} monster={monster} cut={i === cut} />
             {shine && WEAPON_TILES.includes(tile) && !been.has(i) && <span class="hj-shine" style={{ '--hj-late': `${-(i % 7) * 0.45}s` }}><i /></span>}
             {onTap && <button type="button" data-cell={i} aria-label={label} onClick={() => onTap(i)} />}
           </div>
         );
       })}
-      <Forest tiles={tiles} />
+      <Forest tiles={wooded} />
       <svg class="hj-trail" viewBox={`0 0 ${SIZE * 100} ${SIZE * 100}`} aria-hidden="true">
         {at !== undefined && <circle cx={x0} cy={y0} r="13" />}
         <polyline points={[`${x0},${y0}`, ...path.slice(1).map((i) => `${x(i)},${y(i)}`)].join(' ')} />
