@@ -9,8 +9,9 @@ export const MAX_ENERGY = 8;
 /** What a ham bone gives. */
 export const FOOD = 6;
 
-export type Item = 'shovel' | 'key' | 'sword' | 'shield' | 'garlic';
-export const ITEMS: Item[] = ['shovel', 'key', 'sword', 'shield', 'garlic'];
+/** The shield is only on boards from before 1.8. */
+export type Item = 'shovel' | 'key' | 'sword' | 'shield' | 'candle' | 'garlic';
+export const ITEMS: Item[] = ['shovel', 'key', 'sword', 'shield', 'candle', 'garlic'];
 export type Tile = 'plain' | 'rock' | 'start' | 'castle' | 'ham' | 'hole' | 'lock' | 'monster' | Foe | Item;
 /** Without energy there is one of each instead of plain monsters. On boards from 1.4 he has to fight them in this order. */
 export type Foe = 'zombie' | 'ghost' | 'vampire';
@@ -18,12 +19,16 @@ export const FOES: Foe[] = ['zombie', 'ghost', 'vampire'];
 export const isFoe = (tile: Tile): tile is Foe => (FOES as Tile[]).includes(tile);
 
 /** What each of them takes on boards where he keeps his weapons. There he fights them in any order. */
-export const WEAPONS: Record<Foe, Item[]> = { zombie: ['sword'], ghost: ['sword', 'shield'], vampire: ['sword', 'shield', 'garlic'] };
+export type Weapons = Record<Foe, Item[]>;
+export const WEAPONS: Weapons = { zombie: ['sword'], ghost: ['candle'], vampire: ['sword', 'garlic'] };
+/** The same on boards from 1.5 to 1.7, which have a shield. */
+export const SHIELD_WEAPONS: Weapons = { zombie: ['sword'], ghost: ['sword', 'shield'], vampire: ['sword', 'shield', 'garlic'] };
 
 /** Boards with food are the ones where he needs energy. There are no new ones since 1.6, but an unfinished one can still be played. */
 export const usesEnergy = (tiles: Tile[]) => tiles.includes('ham');
-/** With one sword, or none on a map from the editor, he keeps his weapons and picks his own fights. Boards from before 1.5 have several. */
-export const keepsWeapons = (tiles: Tile[]) => !usesEnergy(tiles) && tiles.filter((t) => t === 'sword').length < 2;
+/** With one sword, or none on a map from the editor, he keeps his weapons and picks his own fights. Null on boards from before 1.5, which have several. */
+export const weaponsOn = (tiles: Tile[]): Weapons | null =>
+  (usesEnergy(tiles) || tiles.filter((t) => t === 'sword').length > 1 ? null : tiles.includes('shield') ? SHIELD_WEAPONS : WEAPONS);
 export interface Journey {
   tiles: Tile[];
   /** The only way home, from the start tile to the castle. */
@@ -32,12 +37,12 @@ export interface Journey {
   monster?: string;
 }
 
-/** Energy is null on boards without it. `keeps` is whether he keeps his weapons. `beaten` counts the zombie, the ghost and the vampire. */
-export interface Knight { energy: number | null; keeps: boolean; pack: Record<Item, boolean>; beaten: number }
+/** Energy is null on boards without it. `weapons` is what each foe takes, or null where a fight uses up his sword and shield. `beaten` counts the zombie, the ghost and the vampire. */
+export interface Knight { energy: number | null; weapons: Weapons | null; pack: Record<Item, boolean>; beaten: number }
 
 /** Why he can't enter a tile. */
 export type Refusal =
-  | 'rock' | 'castle' | 'tired' | 'full' | 'noShovel' | 'noKey' | 'noSword' | 'noShield' | 'noGarlic' | 'unarmed' | 'tooStrong'
+  | 'rock' | 'castle' | 'tired' | 'full' | 'noShovel' | 'noKey' | 'noSword' | 'noShield' | 'noCandle' | 'noGarlic' | 'unarmed' | 'tooStrong'
   | `has-${Item}`;
 
 export const LINES: Record<Refusal, string> = {
@@ -49,6 +54,7 @@ export const LINES: Record<Refusal, string> = {
   noKey: "It's locked. I need a key.",
   noSword: "I can't fight without a sword!",
   noShield: "I can't fight without a shield!",
+  noCandle: "I can't face a ghost without a candle!",
   noGarlic: "I can't fight a vampire without garlic!",
   unarmed: "I can't fight empty-handed!",
   tooStrong: "I'm not strong enough for that one yet.",
@@ -56,6 +62,7 @@ export const LINES: Record<Refusal, string> = {
   'has-key': 'I can only carry one key.',
   'has-sword': 'I can only carry one sword.',
   'has-shield': 'I can only carry one shield.',
+  'has-candle': 'I can only carry one candle.',
   'has-garlic': 'I can only carry one garlic.',
 };
 
@@ -69,9 +76,9 @@ const NEIGHBORS: number[][] = Array.from({ length: CELLS }, (_, i) => {
 });
 export const neighbors = (i: number): readonly number[] => NEIGHBORS[i];
 
-export const newKnight = (energy = true, keeps = false): Knight =>
-  ({ energy: energy ? START_ENERGY : null, keeps, pack: { shovel: false, key: false, sword: false, shield: false, garlic: false }, beaten: 0 });
-const newKnightFor = (tiles: Tile[]) => newKnight(usesEnergy(tiles), keepsWeapons(tiles));
+export const newKnight = (energy = true, weapons: Weapons | null = null): Knight =>
+  ({ energy: energy ? START_ENERGY : null, weapons, pack: { shovel: false, key: false, sword: false, shield: false, candle: false, garlic: false }, beaten: 0 });
+const newKnightFor = (tiles: Tile[]) => newKnight(usesEnergy(tiles), weaponsOn(tiles));
 
 /** The knight after stepping onto a tile, or why he can't. Doesn't know about the castle coming last. */
 export function enter(k: Knight, tile: Tile): Knight | Refusal {
@@ -83,14 +90,15 @@ export function enter(k: Knight, tile: Tile): Knight | Refusal {
     case 'ham':
       if (energy === null) return swap({});
       return energy + FOOD > MAX_ENERGY ? 'full' : { ...k, energy: energy + FOOD };
-    case 'shovel': case 'key': case 'sword': case 'shield': case 'garlic':
+    case 'shovel': case 'key': case 'sword': case 'shield': case 'candle': case 'garlic':
       return k.pack[tile] ? `has-${tile}` : swap({ [tile]: true });
     case 'hole': return k.pack.shovel ? swap({ shovel: false }) : 'noShovel';
     case 'lock': return k.pack.key ? swap({ key: false }) : 'noKey';
     case 'zombie': case 'ghost': case 'vampire': {
-      if (k.keeps) {
-        const missing = WEAPONS[tile].filter((w) => !k.pack[w]);
-        if (missing.length) return missing[0] === 'garlic' ? 'noGarlic' : missing[0] === 'shield' ? 'noShield' : tile === 'zombie' || k.pack.shield ? 'noSword' : 'unarmed';
+      if (k.weapons) {
+        const missing = k.weapons[tile].filter((w) => !k.pack[w]);
+        if (missing.length > 1 && missing.length === k.weapons[tile].length) return 'unarmed';
+        if (missing.length) return missing[0] === 'garlic' ? 'noGarlic' : missing[0] === 'candle' ? 'noCandle' : missing[0] === 'shield' ? 'noShield' : 'noSword';
         return { ...swap({}), beaten: k.beaten + 1 };
       }
       if (tile !== FOES[k.beaten]) return 'tooStrong';

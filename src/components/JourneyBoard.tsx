@@ -2,10 +2,10 @@ import { FOOD, SIZE, isFoe, type Journey, type Tile } from '../logic/journey';
 import { KnightFigure, Shovel } from './Knight';
 
 const EMOJI: Partial<Record<Tile, string>> = {
-  zombie: '🧟', ghost: '👻', vampire: '🧛', ham: '🍖', hole: '🕳️', key: '🗝️', lock: '🔒', sword: '🗡️', shield: '🛡️', garlic: '🧄', castle: '🏰',
+  zombie: '🧟', ghost: '👻', vampire: '🧛', ham: '🍖', hole: '🕳️', key: '🗝️', lock: '🔒', sword: '🗡️', shield: '🛡️', candle: '🕯️', garlic: '🧄', castle: '🏰',
 };
 export const NAMES: Record<Tile, string> = {
-  plain: 'empty', rock: 'rock', start: 'start', castle: 'castle', ham: 'ham bone', shovel: 'shovel', hole: 'hole', key: 'key', lock: 'lock', sword: 'sword', shield: 'shield', garlic: 'garlic', monster: 'monster', zombie: 'zombie', ghost: 'ghost', vampire: 'vampire',
+  plain: 'empty', rock: 'rock', start: 'start', castle: 'castle', ham: 'ham bone', shovel: 'shovel', hole: 'hole', key: 'key', lock: 'lock', sword: 'sword', shield: 'shield', candle: 'candle', garlic: 'garlic', monster: 'monster', zombie: 'zombie', ghost: 'ghost', vampire: 'vampire',
 };
 
 export function Picture({ tile, monster }: { tile: Tile; monster?: string }) {

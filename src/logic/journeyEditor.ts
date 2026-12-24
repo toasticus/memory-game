@@ -5,10 +5,10 @@ import { CELLS, SIZE, type Tile } from './journey';
 /** What can be painted, in the order of the palette. */
 export const PALETTE: Tile[] = [
   'plain', 'rock', 'key', 'lock', 'shovel', 'hole', 'start',
-  'sword', 'shield', 'garlic', 'zombie', 'ghost', 'vampire', 'castle',
+  'sword', 'candle', 'garlic', 'zombie', 'ghost', 'vampire', 'castle',
 ];
 /** A map has at most one of each of these. */
-const SINGLE: Tile[] = ['start', 'castle', 'sword', 'shield', 'garlic', 'zombie', 'ghost', 'vampire'];
+const SINGLE: Tile[] = ['start', 'castle', 'sword', 'candle', 'garlic', 'zombie', 'ghost', 'vampire'];
 export const isSingle = (tile: Tile) => SINGLE.includes(tile);
 
 /** An empty map with the hero beside his castle. */
@@ -18,6 +18,9 @@ export function blankMap(): Tile[] {
   tiles[CELLS - SIZE / 2] = 'start';
   return tiles;
 }
+
+/** A map from before 1.8 with the rules of today: the candle takes the place of the shield. */
+export const modern = (tiles: Tile[]): Tile[] => tiles.map((t) => (t === 'shield' ? 'candle' : t));
 
 /** Paints a tile. If there can only be one of it, it moves there. */
 export function paint(tiles: Tile[], i: number, tile: Tile): Tile[] {
@@ -35,7 +38,7 @@ export function line(from: number, to: number): number[] {
 }
 
 const LETTERS: Partial<Record<Tile, string>> = {
-  plain: '.', rock: '#', start: 'S', castle: 'C', shovel: 'v', hole: 'o', key: 'k', lock: 'l', sword: 'd', shield: 'p', garlic: 'g', zombie: 'Z', ghost: 'G', vampire: 'V',
+  plain: '.', rock: '#', start: 'S', castle: 'C', shovel: 'v', hole: 'o', key: 'k', lock: 'l', sword: 'd', candle: 'c', garlic: 'g', zombie: 'Z', ghost: 'G', vampire: 'V',
 };
 /** The map as eight lines of letters, to paste into a message. */
 export const mapText = (tiles: Tile[]) =>
@@ -66,8 +69,8 @@ export const undo = ({ tiles, past }: Draft): Draft => (past.length ? { tiles: p
 /** The last map edited, or a blank one. */
 export function savedDraft(): Draft {
   const read = (key: string): unknown => { try { return JSON.parse(localStorage.getItem(key) ?? 'null'); } catch { return null; } };
-  const tiles = read(MAP_KEY), past = read(PAST_KEY);
-  return { tiles: isMap(tiles) ? tiles : blankMap(), past: Array.isArray(past) ? past.filter(isMap) : [] };
+  const saved = [read(MAP_KEY)].concat(read(PAST_KEY) ?? []).map((map) => (Array.isArray(map) ? modern(map) : map));
+  return { tiles: isMap(saved[0]) ? saved[0] : blankMap(), past: saved.slice(1).filter(isMap) };
 }
 export function saveDraft({ tiles, past }: Draft) {
   try {

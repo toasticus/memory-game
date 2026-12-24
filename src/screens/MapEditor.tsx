@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { Board, NAMES, Picture } from '../components/JourneyBoard';
 import { KnightFigure } from '../components/Knight';
 import { SIZE, isFoe, type Journey, type Tile } from '../logic/journey';
-import { PALETTE, blankMap, change, isSingle, line, mapText, paint, saveDraft, savedDraft, undo, type Draft } from '../logic/journeyEditor';
+import { PALETTE, blankMap, change, isSingle, line, mapText, modern, paint, saveDraft, savedDraft, undo, type Draft } from '../logic/journeyEditor';
 import { checkMap, type MapCheck } from '../logic/journeySolver';
 import { prepareJourney, takeJourney } from '../logic/journeyMaps';
 import { ActivityHeader } from './Activity';
@@ -12,7 +12,7 @@ import { ActivityHeader } from './Activity';
  * The last map is kept on the device, and every change can be undone, even swapping it for another map.
  */
 export function MapEditor({ open, onExit, onTest }: { /** Starts from this board instead of the last map. */ open?: Tile[]; onExit: () => void; onTest: (journey: Journey) => void }) {
-  const [draft, setDraft] = useState(() => (open ? change(savedDraft(), open) : savedDraft()));
+  const [draft, setDraft] = useState(() => (open ? change(savedDraft(), modern(open)) : savedDraft()));
   const { tiles, past } = draft;
   const [brush, setBrush] = useState<Tile>('rock');
   /** What Solution found. Any change to the map makes it out of date. */

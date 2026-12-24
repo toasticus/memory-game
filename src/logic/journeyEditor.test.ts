@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { countSolutions, type Tile } from './journey';
-import { MOST_UNDO, PALETTE, blankMap, change, isSingle, line, mapText, paint, readMap, undo, type Draft } from './journeyEditor';
+import { MOST_UNDO, PALETTE, blankMap, change, isSingle, line, mapText, modern, paint, readMap, undo, type Draft } from './journeyEditor';
 import maps from './journeyMaps.txt?raw';
 import { checkMap } from './journeySolver';
 
@@ -73,6 +73,12 @@ describe('checkMap', () => {
     const none = paint(open, 0, 'start');
     expect(checkMap(open).ways).toHaveLength(2);
     expect(checkMap(paint(none, 2, 'castle'), 10_000)).toEqual({ ways: [], sure: false });
+  });
+});
+
+describe('modern', () => {
+  it('turns the shield into the candle', () => {
+    expect(modern(['shield', 'sword', 'plain'])).toEqual(['candle', 'sword', 'plain']);
   });
 });
 

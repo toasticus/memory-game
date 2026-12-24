@@ -4,13 +4,13 @@ import { readMap } from '../../src/logic/journeyEditor';
 import maps from '../../src/logic/journeyMaps.txt?raw';
 import { TILES, checkMap } from '../../src/logic/journeySolver';
 import { seeded } from '../../src/logic/rng';
-import { CONTENTS, DIVIDED, LATE_SWORD, NEAR_KEYS, emptyBlock, emptyTurns, fightOrder, goodMap } from './generate';
+import { CONTENTS, DIVIDED, LATE_WEAPON, NEAR_KEYS, emptyBlock, emptyTurns, fightOrder, gentle, goodMap } from './generate';
 import { wallSize } from './measure';
 
 const lines = maps.trim().split('\n');
 const boards = lines.map((line) => {
   const tiles = readMap(line), { ways, sure } = checkMap(tiles);
-  return { tiles, ways, sure, solution: ways[0], style: tiles.filter((t) => t === 'rock').length === DIVIDED.rocks ? DIVIDED : LATE_SWORD };
+  return { tiles, ways, sure, solution: ways[0], style: tiles.filter((t) => t === 'rock').length === DIVIDED.rocks ? DIVIDED : LATE_WEAPON };
 });
 const steps = (a: number, b: number) => Math.abs(Math.floor(a / SIZE) - Math.floor(b / SIZE)) + Math.abs((a % SIZE) - (b % SIZE));
 
@@ -62,20 +62,29 @@ describe('the maps that come with the game', () => {
       expect(Math.min(steps(x, y), steps(y, z), steps(x, z))).toBeGreaterThanOrEqual(style.foeSpace);
     }
   });
-  it('follow the rules for a good map', () => {
-    for (const { tiles, solution, style } of boards) expect(goodMap(style, Int8Array.from(tiles, (t) => TILES.indexOf(t)), solution)).toBe(true);
+  it('follow the rules for a good map, about a quarter of them for a gentler one', () => {
+    let easier = 0;
+    for (const { tiles, solution, style } of boards) {
+      const codes = Int8Array.from(tiles, (t) => TILES.indexOf(t));
+      if (goodMap(style, codes, solution)) continue;
+      expect(goodMap(gentle(style), codes, solution)).toBe(true);
+      easier++;
+    }
+    expect(easier / boards.length).toBeGreaterThan(0.2);
+    expect(easier / boards.length).toBeLessThan(0.3);
   });
 });
 
 describe('fightOrder', () => {
-  it('has the vampire last on 80% of boards, and the ghost second on 80% of those', () => {
+  it('lets anyone fall first, but more often one that takes a single weapon', () => {
     const rand = seeded('order'), many = 20_000;
     const orders = Array.from({ length: many }, () => fightOrder(rand));
     const [zombie, ghost, vampire] = [11, 12, 13];
-    const last = orders.filter((o) => o[2] === vampire);
     expect(orders.every((o) => [...o].sort().join() === [zombie, ghost, vampire].join())).toBe(true);
-    expect(last.length / many).toBeCloseTo(0.8, 1);
-    expect(last.filter((o) => o[1] === ghost).length / last.length).toBeCloseTo(0.8, 1);
+    const first = (foe: number) => orders.filter((o) => o[0] === foe).length / many;
+    expect(first(zombie)).toBeCloseTo(0.4, 1);
+    expect(first(ghost)).toBeCloseTo(0.36, 1);
+    expect(first(vampire)).toBeCloseTo(0.24, 1);
   });
 });
 

@@ -1,12 +1,15 @@
 import { CELLS } from '../../src/logic/journey';
 import {
-  CASTLE, GARLIC, GIVES, GHOST, HOLE, LOCK, NEIGHBORS, PLAIN, ROCK, SHIELD, SWORD, VAMPIRE, ZOMBIE, highBit, lowBit, spread, step, toFoe, type Codes,
+  CANDLE, CASTLE, GARLIC, GHOST, GIVES, HOLE, LOCK, NEIGHBORS, PLAIN, ROCK, SWORD, highBit, hopeful, lowBit, spread, step, toFoe, type Codes,
 } from '../../src/logic/journeySolver';
 
 /**
  * What a map is like for a careful player, one who never leaves a tile behind with a single open side. Only the castle may
  * have one, so such a move is plainly wrong and not a real choice.
  */
+
+/** The weapon he needs first: the candle if the ghost is the first to fall, or else the sword. */
+export const firstWeapon = (tiles: Codes, path: number[]) => (tiles[path.find((i) => toFoe(tiles[i]))!] === GHOST ? CANDLE : SWORD);
 
 /** Moves a careful player would consider. `left` marks the tiles still to visit, and `todo` counts them. */
 function realMoves(tiles: Codes, left: Uint8Array, todo: number, at: number, pack: number, castle: number): number[] {
@@ -67,21 +70,22 @@ export interface Measures {
   choices: number; firstChoice: number; itemsBefore: number;
   /** Tiles between the last fight and the castle. */
   afterFights: number;
-  /** The step where he gets the sword and the real choices up to there. */
-  swordStep: number; swordChoices: number;
-  /** Steps to walk to each weapon without crossing an obstacle, 40 if that's impossible. */
-  swordAway: number; shieldAway: number; garlicAway: number;
+  /** The step where he gets the first weapon he needs and the real choices up to there. */
+  weaponStep: number; weaponChoices: number;
+  /** Steps to walk to that weapon and to the nearest of the others without crossing an obstacle, 40 if that's impossible. */
+  weaponAway: number; othersAway: number;
 }
 
 export function measure(tiles: Codes, path: number[]): Measures {
   const left = toVisit(path), castle = path[path.length - 1];
-  const m: Measures = { choices: 0, firstChoice: path.length, itemsBefore: 0, afterFights: 0, swordStep: 0, swordChoices: 0, swordAway: 40, shieldAway: 40, garlicAway: 40 };
+  const m: Measures = { choices: 0, firstChoice: path.length, itemsBefore: 0, afterFights: 0, weaponStep: 0, weaponChoices: 0, weaponAway: 40, othersAway: 40 };
+  const weapon = firstWeapon(tiles, path);
   let pack = 0;
   for (let n = 1; n < path.length; n++) {
     const code = tiles[path[n]];
     if (realMoves(tiles, left, path.length - n, path[n - 1], pack, castle).length > 1 && ++m.choices === 1) m.firstChoice = n;
     if (!m.choices && code > CASTLE) m.itemsBefore++;
-    if (code === SWORD) { m.swordStep = n; m.swordChoices = m.choices; }
+    if (code === weapon) { m.weaponStep = n; m.weaponChoices = m.choices; }
     if (toFoe(code)) m.afterFights = path.length - 2 - n;
     left[path[n]] = 0;
     pack = step(pack, code);
@@ -94,12 +98,42 @@ export function measure(tiles: Codes, path: number[]): Measures {
       if (away[to] >= 0 || code === ROCK || code === CASTLE || code === HOLE || code === LOCK || toFoe(code)) continue;
       away[to] = away[at] + 1;
       reached.push(to);
-      if (code === SWORD) m.swordAway = away[to];
-      if (code === SHIELD) m.shieldAway = away[to];
-      if (code === GARLIC) m.garlicAway = away[to];
+      if (code === weapon) m.weaponAway = away[to];
+      else if (code === SWORD || code === CANDLE || code === GARLIC) m.othersAway = Math.min(m.othersAway, away[to]);
     }
   }
   return m;
+}
+
+/**
+ * The wrong ways he could take without seeing right away that they fail: nothing left behind is cut off or a dead end.
+ * `toWeapon` counts those that still reach the first weapon he needs, which is what makes a map hard to see through.
+ * `later` is how many steps the longest one runs that parts from the right way after that weapon.
+ */
+export function wrongWays(tiles: Codes, path: number[], effort = 40_000): { toWeapon: number; later: number } {
+  const castle = path[path.length - 1], weapon = firstWeapon(tiles, path);
+  let toWeapon = 0, later = 0, armed = false, lo = 0, hi = 0, pack = 0;
+  path.slice(1).forEach((i) => { lo |= lowBit(i); hi |= highBit(i); });
+  /** Follows every way on from a tile but the one to `right`. `run` counts the steps off the right way. */
+  const go = (lo: number, hi: number, at: number, pack: number, run: number, right = -1) => {
+    if (--effort < 0) return;
+    if (armed) later = Math.max(later, run);
+    else if (run && tiles[at] === weapon) toWeapon++;
+    for (const to of NEIGHBORS[at]) {
+      if (to === right || to === castle || !((lo & lowBit(to)) | (hi & highBit(to)))) continue;
+      const after = step(pack, tiles[to]), restLo = lo & ~lowBit(to), restHi = hi & ~highBit(to);
+      if (after >= 0 && hopeful(restLo, restHi, to, castle)) go(restLo, restHi, to, after, run + 1);
+    }
+  };
+  for (let n = 1; n < path.length; n++) {
+    const to = path[n];
+    go(lo, hi, path[n - 1], pack, 0, to);
+    lo &= ~lowBit(to);
+    hi &= ~highBit(to);
+    pack = step(pack, tiles[to]);
+    if (tiles[to] === weapon) armed = true;
+  }
+  return { toWeapon, later };
 }
 
 /** How many ways home a careful player finds, up to 2, starting out with some weapons. 2 if there is too much to try. */
@@ -127,7 +161,7 @@ function hangsTogether(left: Uint8Array, count: number, from: number): boolean {
 
 /** How many of the weapons matter: if he had one from the start, there would be more than one solution. */
 export const usefulWeapons = (tiles: Codes, path: number[]) =>
-  [SWORD, SHIELD, GARLIC].filter((weapon) => carefulWays(tiles.map((code) => (code === weapon ? PLAIN : code)), path, GIVES[weapon]) !== 1).length;
+  [SWORD, CANDLE, GARLIC].filter((weapon) => carefulWays(tiles.map((code) => (code === weapon ? PLAIN : code)), path, GIVES[weapon]) !== 1).length;
 
 const bits = (x: number) => { let n = 0; for (; x; x &= x - 1) n++; return n; };
 const size = ([lo, hi]: [number, number]) => bits(lo) + bits(hi);
