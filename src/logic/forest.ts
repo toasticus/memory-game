@@ -30,9 +30,12 @@ export function fits({ x, y, width, height }: Tree, blocked: (i: number) => bool
 
 /** Where the trees of a single tile stand, across and down. Fewer of them stand further apart. */
 const CLUMPS: [number, number][][] = [
-  [[50, 55], [28, 95], [72, 92]],
-  [[30, 58], [71, 54], [28, 95], [70, 93]],
-  [[28, 53], [73, 56], [50, 74], [27, 95], [74, 94]],
+  [[50, 50], [26, 76], [73, 96]],
+  [[53, 48], [75, 73], [28, 97]],
+  [[28, 48], [73, 60], [40, 79], [74, 97]],
+  [[69, 47], [29, 63], [66, 80], [27, 97]],
+  [[29, 52], [71, 45], [52, 67], [25, 84], [75, 97]],
+  [[72, 54], [31, 46], [50, 72], [76, 85], [27, 97]],
 ];
 
 export function growForest(tiles: Tile[]): Tree[] {
@@ -43,21 +46,21 @@ export function growForest(tiles: Tile[]): Tree[] {
     /** Plants a tree near a spot, moving and shrinking it until it fits. */
     const plant = (x: number, y: number) => {
       const leafy = rand() < Math.min(1, Math.max(0, (y / (SIZE * TILE) - 0.2) / 0.6)), tone = rand();
-      const size = 58 + rand() * 13, dx = (rand() - 0.5) * 12, dy = (rand() - 0.5) * 6;
+      const size = 58 + rand() * 13, dx = (rand() - 0.5) * 12, dy = (rand() - 0.5) * 12;
       for (let n = 0; n < 24; n++) {
         const height = size * (1 - (n % 6) * 0.05), near = 1 - Math.floor(n / 6) / 3;
         // Nudged into the tile first, as far as its size asks for.
         const width = height * (leafy ? 0.8 : 0.66), reach = width / 2 + MARGIN;
         const inX = near === 1 ? x + dx : Math.min(left + TILE - reach, Math.max(left + reach, x + dx * near));
-        const inY = near === 1 ? y + dy : Math.min(top + TILE - MARGIN, Math.max(top + height - MOST_OVER + 1, y + dy * near));
+        const inY = near === 1 ? Math.min(y + dy, y < top + TILE ? top + TILE - MARGIN : Infinity) : Math.min(top + TILE - MARGIN, Math.max(top + height - MOST_OVER + 1, y + dy * near));
         const tree = { x: inX, y: top === 0 ? Math.max(inY, height + MARGIN) : inY, width, height, leafy, tone };
         if (fits(tree, blocked)) { trees.push(tree); return; }
       }
     };
     for (const [x, y] of CLUMPS[Math.floor(rand() * CLUMPS.length)]) plant(left + x, top + y);
     // Over the edges shared with a blocked tile to the right and below.
-    if (neighbors(i).includes(i + 1) && blocked(i + 1)) { plant(left + TILE, top + 62); plant(left + TILE, top + 94); }
-    if (i + SIZE < CELLS && blocked(i + SIZE)) { plant(left + 32, top + TILE + 24); plant(left + 68, top + TILE + 20); }
+    if (neighbors(i).includes(i + 1) && blocked(i + 1)) { plant(left + TILE, top + 48 + rand() * 20); plant(left + TILE, top + 78 + rand() * 18); }
+    if (i + SIZE < CELLS && blocked(i + SIZE)) { plant(left + 32, top + TILE + 8 + rand() * 24); plant(left + 68, top + TILE + 8 + rand() * 24); }
   });
   // Trees further down stand in front.
   return trees.sort((a, b) => a.y - b.y);

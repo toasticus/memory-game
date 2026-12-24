@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Board, NAMES, Picture, TileFace } from '../components/JourneyBoard';
-import { KnightFigure } from '../components/Knight';
+import { Gravestone, KnightFigure } from '../components/Knight';
 import {
   FOES, ITEMS, LINES, MAX_ENERGY,
   isFoe, openCount, neighbors, saveJourney, saveJourneyRun, savedJourney, tryStep, usesEnergy, walk, weaponsOn,
@@ -291,7 +291,7 @@ function Round({ saved, making, test = false, onExit, onAgain, onEdit }: { saved
           : knight.beaten === foes.length ? <GoHome left={left} />
           : weapons ? <Hunt weapons={weapons} foes={foes} beaten={path.map((i) => tiles[i]).filter(isFoe)} pack={knight.pack} />
           : <Target beaten={knight.beaten} />}
-        <Board journey={journey} path={path} next={next} refused={said?.at} cheer={cheer} onTap={tap} />
+        <Board journey={journey} path={path} shine next={next} refused={said?.at} cheer={cheer} onTap={tap} />
         {hunting && <Status knight={knight} flight={flight} />}
         {flight && !flight.landed && <Flight key={flight.id} item={flight.item} at={flight.at} onLand={() => setFlight((f) => f && { ...f, landed: true })} />}
         {/* While he hunts he doesn't speak. His lines may come back as captions over the board. */}
@@ -323,7 +323,7 @@ function Hunt({ weapons, foes, beaten, pack }: { weapons: Weapons; foes: Foe[]; 
         const needs = weapons[foe].map((w) => `${NAMES[w]}${pack[w] ? ' (found)' : ''}`).join(', ');
         return (
           <span key={foe} class={done ? 'done' : ''} role="img" aria-label={`${FOE_INFO[foe].name}: ${done ? 'defeated' : `needs ${needs}`}`}>
-            <span class="hj-prey"><Picture tile={foe} monster="" /></span>
+            <span class="hj-prey">{done ? <Gravestone /> : <Picture tile={foe} monster="" />}</span>
             <span class="hj-needs">
               {done ? '✓' : weapons[foe].map((w) => <span key={w} class={pack[w] ? 'has' : ''}><Picture tile={w} monster="" /></span>)}
             </span>

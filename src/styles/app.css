@@ -675,11 +675,23 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .hj-forest path { stroke-width: 1px; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .hj-cell.been { background: color-mix(in srgb, var(--hj-trail) 13%, var(--card)); }
 .hj-cell.been .hj-tile { border-color: transparent; background: none; opacity: .27; }
-.hj-cell.open { z-index: 2; background: color-mix(in srgb, var(--hj-open) 20%, var(--card)); box-shadow: inset 0 0 0 3px var(--hj-open); }
+.hj-cell.open { background: color-mix(in srgb, var(--hj-open) 20%, var(--card)); box-shadow: inset 0 0 0 3px var(--hj-open); }
 .hj-cell.open .hj-tile { inset: 9%; border-color: transparent; }
 .hj-cell.refused .hj-tile { outline: 2.5px solid var(--hj-refused); }
 .hj-cell.refused .hj-tile.is-rock { outline: none; }
 .hj-cell.refused:has(.is-rock)::after { content: ''; position: absolute; inset: 0; z-index: 3; border: 2.5px solid var(--hj-refused); }
+/* Six rays under a weapon, reaching a little into the tiles around it. They lie over all tiles but under everything on them. */
+.hj-board .hj-pic { position: relative; z-index: 2; }
+.hj-shine { position: absolute; inset: -30%; z-index: 1; pointer-events: none; animation: hj-rock 4s ease-in-out var(--hj-late, 0s) infinite; }
+.hj-shine i {
+  position: absolute; inset: 0;
+  background: radial-gradient(closest-side, rgba(255, 214, 92, .95) 20%, transparent 62%), repeating-conic-gradient(#FFB81F 0deg 9deg, transparent 23deg 37deg, #FFB81F 51deg 60deg);
+  -webkit-mask-image: radial-gradient(closest-side, #000 45%, transparent); mask-image: radial-gradient(closest-side, #000 45%, transparent);
+  animation: hj-pulse 1.5s ease-in-out var(--hj-late, 0s) infinite;
+}
+@keyframes hj-rock { 0%, 100% { transform: rotate(-7deg); } 50% { transform: rotate(7deg); } }
+@keyframes hj-pulse { 0%, 100% { transform: scale(.86); opacity: .6; } 50% { transform: scale(1.04); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .hj-shine, .hj-shine i { animation: none; } }
 .hj-trail { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; }
 .hj-trail circle { fill: var(--hj-trail); }
 .hj-trail polyline { fill: none; stroke: var(--hj-trail); stroke-width: 9; stroke-linejoin: round; stroke-linecap: round; }
@@ -717,7 +729,7 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .hj-hunt > span { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--gold); }
 .hj-hunt > .done { border-color: var(--hj-trail); background: var(--hj-green); }
 .hj-prey { font-size: 31px; line-height: 1; }
-.hj-hunt > .done .hj-prey { opacity: .3; }
+.hj-grave { display: block; width: 1.15em; height: 1.15em; }
 .hj-needs { height: 19px; display: flex; align-items: center; gap: 4px; font: 700 21px/1 var(--body); color: var(--hj-trail); }
 .hj-needs > span { font-size: 18px; line-height: 1; }
 .hj-needs > span:not(.has) .hj-pic { opacity: .22; filter: grayscale(1); }

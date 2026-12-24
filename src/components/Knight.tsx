@@ -42,6 +42,22 @@ export function KnightFigure() {
   );
 }
 
+/** What is left of a defeated foe. */
+export function Gravestone() {
+  return (
+    <svg class="hj-grave" viewBox="0 0 40 40" aria-hidden="true">
+      <g stroke={INK} stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">
+        <path d="M8 36V16C8 7 13 3 20 3S32 7 32 16V36Z" fill="#A9B4C0" />
+        <path d="M28 36V16C28 9 25 5 20 3.2C27 3 32 7 32 16V36Z" fill="#8494A3" stroke="none" />
+        <path d="M8 36V16C8 7 13 3 20 3S32 7 32 16V36Z" fill="none" />
+        <path d="M19 10V24M14 15H24" stroke-width="2.6" />
+        <path d="M26 27L23 30L25 33" fill="none" stroke-width="1.2" />
+        <path d="M3 37C4 32 7 32 9 34C11 30 15 31 16 34C19 31 23 31 25 34C27 30 31 31 32 34C34 32 37 33 37 37Z" fill="#6F9A45" />
+      </g>
+    </svg>
+  );
+}
+
 /** Drawn, because few phones have a shovel emoji yet. */
 export function Shovel() {
   return (

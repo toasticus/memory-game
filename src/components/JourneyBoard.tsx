@@ -24,12 +24,14 @@ export function TileFace({ tile, monster }: { tile: Tile; monster?: string }) {
   );
 }
 
+const WEAPON_TILES: Tile[] = ['sword', 'shield', 'candle', 'garlic'];
+
 const x = (i: number) => (i % SIZE) * 100 + 50;
 const y = (i: number) => Math.floor(i / SIZE) * 100 + 50;
 
 /** The board with his path so far. He stands at the end of it. */
-export function Board({ journey, path, next, refused, cheer, onTap }: {
-  journey: Pick<Journey, 'tiles' | 'monster'>; path: number[]; next?: Set<number>; refused?: number; cheer?: { id: number; at: number; text: string } | null; onTap?: (i: number) => void;
+export function Board({ journey, path, shine, next, refused, cheer, onTap }: {
+  journey: Pick<Journey, 'tiles' | 'monster'>; path: number[]; /** Rays under the weapons he hasn't picked up yet. */ shine?: boolean; next?: Set<number>; refused?: number; cheer?: { id: number; at: number; text: string } | null; onTap?: (i: number) => void;
 }) {
   const { tiles, monster } = journey;
   const been = new Set(path), at: number | undefined = path[path.length - 1];
@@ -42,6 +44,7 @@ export function Board({ journey, path, next, refused, cheer, onTap }: {
         return (
           <div key={i} style={tile === 'rock' ? { '--hj-down': `${Math.floor(i / SIZE) * 14}%` } : undefined} class={`hj-cell${been.has(i) ? ' been' : ''}${open ? ' open' : ''}${i === refused ? ' refused' : ''}`}>
             <TileFace tile={tile} monster={monster} />
+            {shine && WEAPON_TILES.includes(tile) && !been.has(i) && <span class="hj-shine" style={{ '--hj-late': `${-(i % 7) * 0.45}s` }}><i /></span>}
             {onTap && <button type="button" data-cell={i} aria-label={label} onClick={() => onTap(i)} />}
           </div>
         );
