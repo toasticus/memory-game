@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   CELLS, FOES, LINES, SHIELD_WEAPONS, WEAPONS, bare, countSolutions, enter, isDoorway, isFoe, legalPath, neighbors, newKnight, reachableKeys, tryStep, usesEnergy, walk, weaponsOn, type Item, type Knight, type Tile, movesLeft, startOf,
 } from './journey';
+import { fenceText, readFence, sidesOf } from './journeyFences';
 import { TILES, axeWays } from './journeySolver';
-import maps from './journeyMaps.txt?raw';
+import maps from './journeyHardMaps.txt?raw';
 import { pickMap, toJourney , readMaps } from './journeyMaps';
 import { seeded } from './rng';
 
@@ -132,6 +133,31 @@ describe('pickMap', () => {
     let seen: string[] = [];
     const got = Array.from({ length: 12 }, () => { const next = pickMap(all, seen, rand); seen = next.seen; return next.map; });
     for (let n = 0; n < 12; n += 4) expect(got.slice(n, n + 4).sort()).toEqual(all);
+  });
+});
+
+describe('fences', () => {
+  const ring = Array<Tile>(CELLS).fill('rock');
+  [0, 1, 2, 8, 9, 10].forEach((i) => { ring[i] = 'plain'; });
+  ring[0] = 'castle';
+  it("can't be crossed from either side", () => {
+    const fences = [readFence('B1d')];
+    expect(tryStep(ring, [0, 1], 9)).toBe('ok');
+    expect(tryStep(ring, [0, 1], 9, false, fences)).toBe('fence');
+    expect(tryStep(ring, [0, 8, 9], 1, false, fences)).toBe('fence');
+    expect(tryStep(ring, [0, 1], 2, false, fences)).toBe('ok');
+    expect(legalPath(ring, [0, 1, 9], false, fences)).toBe(false);
+    expect(legalPath(ring, [0, 1, 2, 10, 9, 8, 0], false, fences)).toBe(true);
+  });
+  it('are written as the side of a tile', () => {
+    for (const text of ['A1r', 'A1d', 'D2r', 'H7d', 'G8r']) expect(fenceText(readFence(text))).toBe(text);
+    expect(sidesOf(readFence('D2r'))).toEqual([11, 12]);
+    expect(sidesOf(readFence('D2d'))).toEqual([11, 19]);
+  });
+  it('are read from a line with a map', () => {
+    const line = [...readMaps(maps).keys()][0];
+    expect(readMaps(`= 2.0\n${line} D2d A4r`).get(line)).toEqual({ made: '2.0', fences: [readFence('D2d'), readFence('A4r')] });
+    expect(readMaps(`= 2.0\n${line}`).get(line)).toEqual({ made: '2.0' });
   });
 });
 

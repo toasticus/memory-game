@@ -3,25 +3,32 @@ import { CELLS, FOES, SIZE, bare, countSolutions, isDoorway, isFoe, legalPath, m
 import { readMap } from '../../src/logic/journeyEditor';
 import { readMaps, toJourney } from '../../src/logic/journeyMaps';
 import axeMaps from '../../src/logic/journeyAxeMaps.txt?raw';
-import maps from '../../src/logic/journeyMaps.txt?raw';
+import easyMaps from '../../src/logic/journeyEasyMaps.txt?raw';
+import hardMaps from '../../src/logic/journeyHardMaps.txt?raw';
+import mediumMaps from '../../src/logic/journeyMediumMaps.txt?raw';
+import { mapName } from '../../src/logic/journeyNames';
 import { TILES, axeWays, checkMap } from '../../src/logic/journeySolver';
 import { seeded } from '../../src/logic/rng';
 import { DIVIDED, FAR, LATE_WEAPON, NEAR_KEYS, WRONG_TREES, baited, closedLine, contents, easy, emptyBlock, emptyTurns, fightOrder, gentle, goodMap, looksWhole, simpler, teased } from './generate';
+import { isEasy } from './easyMap';
+import { LONGEST_RUN, OPENINGS, SAFE_MOVES, falseWays, mediumKeeps, openings, placesFor, runOf, whole } from './fences';
 import { wallSize, wrongTrees } from './measure';
 
 // Every shipped map is checked, which takes several seconds on a slow machine.
 vi.setConfig({ testTimeout: 60_000 });
 
-const made = readMaps(maps), lines = [...made.keys()];
+const hard = readMaps(hardMaps), medium = readMaps(mediumMaps), lines = [...hard.keys(), ...medium.keys()];
 const boards = lines.map((line) => {
   const tiles = readMap(line), { ways, sure } = checkMap(tiles), count = (tile: Tile) => tiles.filter((t) => t === tile).length;
   const style = simpler(count('rock') === DIVIDED.rocks ? DIVIDED : LATE_WEAPON, count('lock'), count('hole'));
-  return { tiles, ways, sure, solution: ways[0], style, full: made.get(line) === '2.0' };
+  return { tiles, ways, sure, solution: ways[0], style, full: hard.has(line), fences: (hard.get(line) ?? medium.get(line))!.fences ?? [] };
 });
 const full = boards.filter((b) => b.full), simple = boards.filter((b) => !b.full);
 const steps = (a: number, b: number) => Math.abs(Math.floor(a / SIZE) - Math.floor(b / SIZE)) + Math.abs((a % SIZE) - (b % SIZE));
 
-describe('the maps that come with the game', () => {
+const codesOf = (tiles: Tile[]) => Int8Array.from(tiles, (t) => TILES.indexOf(t));
+
+describe('the hard and the medium maps', () => {
   it('are all different, with everything on them', () => {
     expect(new Set(lines).size).toBe(lines.length);
     for (const { tiles, style } of boards) {
@@ -104,6 +111,79 @@ describe('the maps that come with the game', () => {
       expect(share).toBeGreaterThan(0.2);
       expect(share).toBeLessThan(0.3);
     }
+  });
+});
+
+describe('the easy maps', () => {
+  const easies = [...readMaps(easyMaps)].map(([line, { fences = [] }]) => {
+    const tiles = readMap(line), { ways, sure } = checkMap(tiles);
+    return { tiles, fences, ways, sure, solution: ways[0], count: (tile: Tile) => tiles.filter((t) => t === tile).length };
+  });
+  it('have no holes, one or two locks and many blocked tiles', () => {
+    expect(easies.length).toBe(200);
+    for (const { tiles, count } of easies) {
+      expect(tiles).toHaveLength(CELLS);
+      expect([count('hole'), count('shovel')]).toEqual([0, 0]);
+      expect([1, 2]).toContain(count('lock'));
+      expect(count('key')).toBe(count('lock'));
+      expect([18, 20]).toContain(count('rock'));
+      for (const tile of ['castle', 'sword', 'candle', 'garlic', ...FOES] as Tile[]) expect(count(tile)).toBe(1);
+    }
+  });
+  it('have exactly one solution, which the rocks alone do not give away', () => {
+    for (const { tiles, ways, sure, solution, fences } of easies) {
+      expect(sure && ways.length).toBe(1);
+      expect(legalPath(tiles, solution, false, fences)).toBe(true);
+      expect(checkMap(bare(tiles)).ways.length).toBeGreaterThan(1);
+    }
+  });
+  it('are easy, with safe first moves and more than one way to begin', () => {
+    for (const { tiles, solution, fences } of easies) {
+      const codes = codesOf(tiles);
+      expect(isEasy(codes, solution, fences)).toBe(true);
+      expect(openings(codes, solution[0], fences, SAFE_MOVES)).toMatchObject({ dead: 0 });
+      expect(openings(codes, solution[0], fences, SAFE_MOVES).fine).toBeGreaterThanOrEqual(OPENINGS);
+    }
+  });
+  it('have fences only where one can stand, at most three in a row', () => {
+    for (const { tiles, solution, fences } of [...easies, ...boards]) {
+      const places = placesFor(codesOf(tiles), solution);
+      expect(new Set(fences).size).toBe(fences.length);
+      for (const fence of fences) {
+        expect(places).toContain(fence);
+        expect(runOf(fences, fence)).toBeLessThanOrEqual(LONGEST_RUN);
+      }
+    }
+  });
+});
+
+describe('the fences', () => {
+  const fenced = boards.filter((b) => b.fences.length);
+  it('on hard maps leave every wrong order as long as it was', () => {
+    for (const { tiles, solution, fences } of fenced.filter((b) => b.full).filter((_, n) => n % 10 === 0)) {
+      const codes = codesOf(tiles), before = falseWays(codes, solution, [], true).orders, after = falseWays(codes, solution, fences, true).orders;
+      for (const order of whole(before)) expect(after.get(order)).toBe(before.get(order));
+      expect(falseWays(codes, solution, fences).dull).toBeLessThan(falseWays(codes, solution).dull);
+    }
+  });
+  it('on medium maps leave enough of the wrong orders', () => {
+    for (const { tiles, solution, fences } of fenced.filter((b) => !b.full).filter((_, n) => n % 5 === 0)) {
+      const codes = codesOf(tiles), wrong = whole(falseWays(codes, solution, [], true).orders), after = falseWays(codes, solution, fences, true).orders;
+      expect(wrong.filter((o) => after.has(o)).length).toBeGreaterThanOrEqual(mediumKeeps(wrong.length));
+    }
+  });
+  it('stand on more of the medium maps than of the hard ones, and never on those for the axe', () => {
+    const mean = (list: typeof boards) => list.reduce((sum, b) => sum + b.fences.length, 0) / list.length;
+    expect(mean(simple)).toBeGreaterThan(2 * mean(full));
+    expect([...readMaps(axeMaps).values()].every((m) => !m.fences)).toBe(true);
+  });
+});
+
+describe('the names', () => {
+  it('are different for all maps', () => {
+    const all = [easyMaps, mediumMaps, hardMaps, axeMaps].flatMap((text) => [...readMaps(text).keys()]);
+    expect(new Set(all).size).toBe(all.length);
+    expect(new Set(all.map(mapName)).size).toBe(all.length);
   });
 });
 

@@ -24,7 +24,7 @@ export function MapEditor({ open, onExit, onTest }: { /** Starts from this board
 
   const complete = tiles.includes('castle');
 
-  useEffect(prepareJourney, []);
+  useEffect(() => prepareJourney('hard'), []);
   useEffect(() => {
     saveDraft(draft);
     setCheck(null);
@@ -69,7 +69,7 @@ export function MapEditor({ open, onExit, onTest }: { /** Starts from this board
 
   const generate = async () => {
     setMaking(true);
-    const journey = await takeJourney();
+    const journey = await takeJourney('hard');
     setDraft((d) => change(d, journey.tiles));
     setMaking(false);
   };

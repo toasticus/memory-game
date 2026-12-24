@@ -1,5 +1,7 @@
-import { CELLS, SIZE, type Journey, type SavedJourney } from './journey';
+import { CELLS, SIZE, type Journey, type Level, type SavedJourney } from './journey';
 import { canWrite, mapText } from './journeyEditor';
+import { fenceText } from './journeyFences';
+import { mapName } from './journeyNames';
 
 /**
  * What happened on every map he played in Hero's Journey, to find out what makes one easy or hard. It stays on the device
@@ -55,7 +57,7 @@ export interface PlayRecord extends Omit<Track, 'movedAt'> {
   endedAt: number;
   /** Version of the app, and the one the map came with. */
   app: string; made: string;
-  map: string; axe?: boolean;
+  map: string; axe?: boolean; fences?: number[]; level?: Level;
   /** He came home, asked for the solution, or left for another board. */
   end: 'home' | 'solution' | 'left';
   ms: number;
@@ -78,11 +80,11 @@ function saveRecords(records: PlayRecord[]) {
 }
 
 /** Keeps a finished game. Boards from old versions, with tiles the map text has no letters for, are left out. */
-export function record({ tiles, made, axe }: Pick<Journey, 'tiles' | 'made' | 'axe'>, app: string, end: PlayRecord['end'], track: Track, path: number[], ms: number, endedAt = Date.now()): void {
+export function record({ tiles, made, axe, fences, level }: Pick<Journey, 'tiles' | 'made' | 'axe' | 'fences' | 'level'>, app: string, end: PlayRecord['end'], track: Track, path: number[], ms: number, endedAt = Date.now()): void {
   if (!canWrite(tiles)) return;
   // A stay that ended with giving up counts, and coming home ended none.
   const { movedAt, ...rest } = end === 'home' ? track : stayed(track, path, ms);
-  saveRecords([...savedRecords(), { ...rest, endedAt, app, made: made ?? 'before 2.1', map: mapText(tiles).replaceAll('\n', ''), ...(axe ? { axe } : {}), end, ms, path }]);
+  saveRecords([...savedRecords(), { ...rest, endedAt, app, made: made ?? 'before 2.1', map: mapText(tiles).replaceAll('\n', ''), ...(axe ? { axe } : {}), ...(fences ? { fences } : {}), ...(level ? { level } : {}), end, ms, path }]);
 }
 /** Changes the rating of a finished game. */
 export function rate(endedAt: number, rating: Rating | undefined) {
@@ -116,7 +118,7 @@ export function recordsText(records: PlayRecord[]): string {
     const d = new Date(r.endedAt);
     return [
       `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`,
-      `app ${r.app}`, `${r.axe ? 'axe ' : ''}map ${r.made}`, r.map, r.end, seconds(r.ms), `first look ${seconds(r.opening ?? r.ms)}`,
+      `app ${r.app}`, `${r.level ? `${r.level} ` : r.axe ? 'axe ' : ''}map ${r.made} ${mapName(r.map)}`, [r.map, ...(r.fences ?? []).map(fenceText)].join(' '), r.end, seconds(r.ms), `first look ${seconds(r.opening ?? r.ms)}`,
       ...r.waits.map((w) => `wait ${seconds(w.ms)} at ${pathText(w.path)}`),
       `steps ${r.steps}`, `back ${r.backs}`, `start over ${r.startOvers}`, `reset ${r.resets}`,
       ...(r.end === 'home' ? [] : [`ended at ${pathText(r.path)}`]),

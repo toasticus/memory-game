@@ -1,11 +1,15 @@
 import { mapText } from '../../src/logic/journeyEditor';
 import { TILES } from '../../src/logic/journeySolver';
+import { fenceText } from '../../src/logic/journeyFences';
+import { makeEasyMap } from './easyMap';
 import { DIVIDED, LATE_WEAPON, baited, easy, gentle, makeAxeMap, makeMap, simpler, teased } from './generate';
 
 /**
  * Makes maps and prints them one per line, in the letters of the map editor: npm run maps -- <count> <seed> [divided|late-weapon] [gentle|easy] [teased|baited] [2-locks] [1-hole] [axe]
+ * Maps for the easy level, with their fences: npm run maps -- <count> <seed> level-1
  * A map takes a few seconds, so run a few at once with different seeds and put the results together in
- * src/logic/journeyMaps.txt, or journeyAxeMaps.txt for those with `axe`, where he has to cut down a tree.
+ * the journey...Maps.txt of their level in src/logic, journeyAxeMaps.txt for those with `axe`, where he has to cut down a tree.
+ * Then `npm run fences` puts fences on medium and hard ones.
  */
 /** Random numbers that don't repeat. The app's own ones start over after 4 billion, which a few hundred maps use up. */
 function randomFrom(text: string): () => number {
@@ -31,4 +35,11 @@ if (has('easy')) style = easy(style);
 style = simpler(style, has('2-locks') ? 2 : style.locks, has('1-hole') ? 1 : style.holes);
 if (has('teased')) style = teased(style);
 if (has('baited')) style = baited(style);
-for (let n = 0; n < count; n++) console.log(mapText(Array.from((has('axe') ? makeAxeMap : makeMap)(style, rand).tiles, (code) => TILES[code])).replaceAll('\n', ''));
+const text = (tiles: Int8Array) => mapText(Array.from(tiles, (code) => TILES[code])).replaceAll('\n', '');
+for (let n = 0; n < count; n++) {
+  if (has('level-1')) {
+    // 18 or 20 rocks and 1 or 2 locks, in turn.
+    const { tiles, fences } = makeEasyMap(n % 2 ? 20 : 18, n % 4 < 2 ? 1 : 2, rand);
+    console.log([text(tiles), ...fences.map(fenceText)].join(' '));
+  } else console.log(text((has('axe') ? makeAxeMap : makeMap)(style, rand).tiles));
+}
