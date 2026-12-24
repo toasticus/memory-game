@@ -171,10 +171,12 @@ export const mediumKeeps = (count: number) => Math.min(count, Math.max(2, Math.c
 /** Fences that take away all false ways they can, as long as enough of the wrong orders stay. */
 export function mediumFences(tiles: Codes, solution: number[]): number[] {
   const wrong = whole(falseWays(tiles, solution, [], true).orders), keep = mediumKeeps(wrong.length), places = placesFor(tiles, solution);
+  /** Some maps have a single way to begin even without fences. */
+  const ways = Math.min(OPENINGS, openings(tiles, solution[0], [], SAFE_MOVES).fine);
   /** Lower is better. */
   const score = (fences: number[]) => {
     const { positions, dull } = falseWays(tiles, solution, fences), { fine, dead } = openings(tiles, solution[0], fences, SAFE_MOVES);
-    return positions + 2 * dull + 30 * Math.min(dead, 6) + (fine < OPENINGS && fences.length ? Infinity : 0);
+    return positions + 2 * dull + 30 * Math.min(dead, 6) + (fine < ways ? Infinity : 0);
   };
   const fences: number[] = [], first = score([]);
   for (let now = first; fences.length < MOST_MEDIUM;) {
