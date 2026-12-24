@@ -1,0 +1,76 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { readMap } from './journeyEditor';
+import { markCopied, moved, newRecords, newTrack, pathText, rate, readPath, record, recordsText, savedRecords, trackOf } from './journeyRecords';
+
+const map = '#.l.k...d.#....C.#G..kv....#l##l..#.o....c.Z#..ok....#..gV##.v.#';
+const tiles = readMap(map);
+
+beforeEach(() => {
+  const kept = new Map<string, string>();
+  vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => kept.set(k, v) });
+});
+
+describe('moved', () => {
+  it('keeps the first look apart and the two longest stays after it', () => {
+    let t = moved(newTrack(), [15], [15, 14], 9000);
+    t = moved(t, [15, 14], [15, 14, 13], 10_000);
+    t = moved(t, [15, 14, 13], [15, 14, 13, 12], 14_000);
+    t = moved(t, [15, 14, 13, 12], [15, 14, 13], 16_000);
+    expect(t.opening).toBe(9000);
+    expect(t.waits).toEqual([{ ms: 4000, path: [15, 14, 13] }, { ms: 2000, path: [15, 14, 13, 12] }]);
+    expect([t.steps, t.backs, t.startOvers]).toEqual([3, 1, 0]);
+  });
+  it('counts the same point once, with its longest stay', () => {
+    let t = moved(newTrack(), [15], [15, 14], 0);
+    t = moved(t, [15, 14], [15, 14, 13], 5000);
+    t = moved(t, [15, 14, 13], [15, 14], 6000);
+    t = moved(t, [15, 14], [15], 8000);
+    expect(t.waits).toEqual([{ ms: 5000, path: [15, 14] }, { ms: 1000, path: [15, 14, 13] }]);
+    expect(t.startOvers).toBe(1);
+  });
+});
+
+describe('trackOf', () => {
+  it('marks a board begun before there was tracking', () => {
+    const journey = { tiles, solution: [] };
+    expect(trackOf({ journey, path: [15], elapsedMs: 0 })).toEqual(newTrack());
+    expect(trackOf({ journey, path: [15, 14], elapsedMs: 7000 })).toMatchObject({ partial: true, movedAt: 7000 });
+  });
+});
+
+describe('pathText', () => {
+  it('can be read back', () => {
+    const path = [15, 14, 13, 5, 6, 7];
+    expect(pathText(path)).toBe('LLURR');
+    expect(readPath('LLURR', 15)).toEqual(path);
+    expect(readPath(pathText([15]), 15)).toEqual([15]);
+  });
+});
+
+describe('records', () => {
+  const track = moved(newTrack(), [15], [15, 14], 3000);
+  it('are copied once, and can be rated afterwards', () => {
+    record({ tiles, made: '2.0' }, '2.1', 'home', track, [15, 14, 15], 60_000, 1000);
+    record({ tiles, made: '2.0' }, '2.1', 'solution', track, [15, 14], 33_000, 2000);
+    rate(1000, 'Good map');
+    const first = newRecords();
+    expect(first).toHaveLength(2);
+    expect(first[1].waits).toEqual([{ ms: 30_000, path: [15, 14] }]);
+    markCopied(first);
+    expect(newRecords()).toEqual([]);
+    record({ tiles, made: '2.0' }, '2.1', 'left', track, [15, 14], 9000, 3000);
+    expect(newRecords().map((r) => r.endedAt)).toEqual([3000]);
+    expect(savedRecords()).toHaveLength(3);
+  });
+  it('take one line each', () => {
+    record({ tiles, made: '2.0' }, '2.1', 'solution', { ...track, rating: 'Frustrating map' }, [15, 14], 33_000, 2000);
+    const [head, line, ...rest] = recordsText(savedRecords()).split('\n');
+    expect(head).toBe("Hero's Journey play records: 1");
+    expect(line).toContain(` | app 2.1 | map 2.0 | ${map} | solution | 33s | first look 3s | wait 30s at L | steps 1 | back 0 | start over 0 | reset 0 | ended at L | Frustrating map`);
+    expect(rest).toEqual([]);
+  });
+  it('leave out boards with tiles from old versions', () => {
+    record({ tiles: tiles.map((t) => (t === 'candle' ? 'shield' : t)) }, '2.1', 'home', track, [15], 1);
+    expect(savedRecords()).toEqual([]);
+  });
+});

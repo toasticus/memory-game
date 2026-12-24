@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { countSolutions, type Tile } from './journey';
 import { MOST_UNDO, PALETTE, blankMap, change, isSingle, line, mapText, modern, paint, readMap, undo, type Draft } from './journeyEditor';
+import { readMaps } from './journeyMaps';
 import maps from './journeyMaps.txt?raw';
 import { checkMap } from './journeySolver';
 
@@ -51,7 +52,7 @@ describe('line', () => {
 
 describe('checkMap', () => {
   it('agrees with the plain solver on changed boards', () => {
-    const boards = maps.trim().split('\n').slice(0, 20).map(readMap);
+    const boards = [...readMaps(maps).keys()].slice(0, 20).map(readMap);
     const seen = new Set<number>();
     for (let n = 0; n < boards.length; n++) {
       let tiles: Tile[] = boards[n];

@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { MOST_OVER, TILE, fits, growForest } from './forest';
 import { CELLS, SIZE, type Tile } from './journey';
 import { readMap } from './journeyEditor';
+import { readMaps } from './journeyMaps';
 import maps from './journeyMaps.txt?raw';
 
-const boards = maps.trim().split('\n').filter((_, n) => n % 8 === 0).map(readMap);
+const boards = [...readMaps(maps).keys()].filter((_, n) => n % 8 === 0).map(readMap);
 const tileOf = (x: number, y: number) => Math.floor(y / TILE) * SIZE + Math.floor(x / TILE);
 
 describe('growForest', () => {

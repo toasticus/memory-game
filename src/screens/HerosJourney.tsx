@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { Clump } from '../components/Forest';
 import { Board, NAMES, Picture, TileFace } from '../components/JourneyBoard';
 import { Gravestone, KnightFigure } from '../components/Knight';
 import {
@@ -8,6 +9,9 @@ import {
   type Foe, type Item, type Journey, type Knight, type SavedJourney, type Tile, type Weapons,
 } from '../logic/journey';
 import { prepareJourney, takeJourney } from '../logic/journeyMaps';
+import {
+  RATINGS, markCopied, moved, newRecords, newTrack, rate, record, recordsText, trackOf, type PlayRecord, type Rating,
+} from '../logic/journeyRecords';
 import * as sfx from '../logic/sfx';
 import { ACTIVITIES, useApp } from '../store/app';
 import { ActivityHeader } from './Activity';
@@ -15,7 +19,10 @@ import { CheckRow } from './HiddenPipes';
 import { MapEditor } from './MapEditor';
 
 /**
- * Hero's Journey 2.0: he sets out from the castle itself and his last move takes him back onto it. New maps, each with a line
+ * Hero's Journey 2.1: every game is recorded with its map, the time and his longest stops, to find out what makes a map hard.
+ * On axe maps, a set of their own, he has to cut down the trees of one blocked tile to get home.
+ * He can rate a map, start its record afresh, and copy the records. 400 simpler maps with a lock or a hole fewer join the others.
+ * 2.0: he sets out from the castle itself and his last move takes him back onto it. New maps, each with a line
  * of trees and locks across it, some with a monster or a hole that he could deal with early but has to leave for later.
  * 1.9: forests on the blocked tiles, a knight and a path in blue, rays under the weapons, items that fly into
  * the pack, and a sound and a gravestone for each defeated monster.
@@ -56,8 +63,9 @@ export function HerosJourney({ onExit }: { onExit: () => void }) {
   const start = async () => {
     if (making) return;
     sfx.unlockAudio(); // has to happen during the tap, before any wait
+    leaveUnfinished();
     setMaking(true);
-    const journey = await takeJourney();
+    const journey = await takeJourney(savedOptions().axe);
     setMaking(false);
     open({ journey, path: [journey.solution[0]], elapsedMs: 0 });
   };
@@ -67,19 +75,31 @@ export function HerosJourney({ onExit }: { onExit: () => void }) {
   }
   if (editing) return <MapEditor open={editing === 'last' ? undefined : editing} onExit={() => setEditing(null)} onTest={tryOut} />;
   if (!game) return <Intro onExit={onExit} making={making} onStart={start} onContinue={open} onEdit={() => edit('last')} />;
-  return <Round key={game.id} saved={game} making={making} onExit={onExit} onAgain={start} onEdit={() => edit(game.journey.tiles)} />;
+  return <Round key={game.id} saved={game} making={making} onExit={onExit} onAgain={start} onEdit={game.journey.axe ? undefined : () => edit(game.journey.tiles)} />;
+}
+
+/** Keeps the record of an unfinished board that is about to make way for a new one. */
+function leaveUnfinished() {
+  const left = savedJourney();
+  if (!left) return;
+  if (left.track?.steps) record(left.journey, info.version!, 'left', left.track, left.path, left.elapsedMs);
+  saveJourney(null);
 }
 
 /** Shown on the button in the rare case that the maps aren't loaded yet. */
 const MAKING = 'Drawing the map…';
 
 const OPTIONS_KEY = 'herosJourney.options';
-/** Whether the map editor is ticked. */
-function savedEditor(): boolean {
-  try { return JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? '{}').editor === true; } catch { return false; }
+/** What is ticked on the intro screen: the map editor, or maps where he needs his axe. */
+interface Options { editor: boolean; axe: boolean }
+function savedOptions(): Options {
+  try {
+    const { editor, axe } = JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? '{}');
+    return { editor: editor === true, axe: axe === true };
+  } catch { return { editor: false, axe: false }; }
 }
-function saveEditor(editor: boolean) {
-  try { localStorage.setItem(OPTIONS_KEY, JSON.stringify({ editor })); } catch { /* private mode */ }
+function saveOptions(options: Options) {
+  try { localStorage.setItem(OPTIONS_KEY, JSON.stringify(options)); } catch { /* private mode */ }
 }
 
 const FOE_INFO: Record<Foe, { name: string; rank: string }> = {
@@ -92,12 +112,14 @@ function Intro({ making, onStart, onContinue, onEdit, onExit }: {
   making: boolean;
   onStart: () => void; onContinue: (saved: SavedJourney) => void; onEdit: () => void; onExit: () => void;
 }) {
-  const [editor, setEditor] = useState(savedEditor);
+  const [options, setOptions] = useState(savedOptions);
+  const { editor, axe } = options;
+  const set = (part: Partial<Options>) => { const o = { ...options, ...part }; setOptions(o); saveOptions(o); };
   const [unfinished] = useState(savedJourney);
-  useEffect(() => { if (!editor) prepareJourney(); }, [editor]);
-  const row = (tiles: Tile[], text: string) => (
+  useEffect(() => { if (!editor) prepareJourney(axe); }, [editor, axe]);
+  const row = (tiles: (Tile | Item)[], text: string) => (
     <>
-      <span class="hj-row">{tiles.map((t) => <TileFace key={t} tile={t} />)}</span>
+      <span class="hj-row">{tiles.map((t) => (t === 'axe' ? <span key={t} class="hj-tile is-axe"><Picture tile={t} /></span> : t === 'rock' ? <span key={t} class="hj-tile is-rock"><Clump /></span> : <TileFace key={t} tile={t} />))}</span>
       <span>{text}</span>
     </>
   );
@@ -114,11 +136,14 @@ function Intro({ making, onStart, onContinue, onEdit, onExit }: {
             {row(['sword', 'zombie'], 'He needs the sword to defeat the zombie.')}
             {row(['candle', 'ghost'], 'With the candle, he casts a spell on the ghost.')}
             {row(['garlic', 'vampire'], 'The vampire takes the sword and the garlic.')}
+            {axe && row(['axe', 'rock'], 'He sets out with an axe. It cuts a way through one blocked tile, and he will need it.')}
           </div>
           <p>He keeps the sword, the candle and the garlic, but can carry only one shovel and one key at a time. Tiles he can enter next are outlined in blue. Tap anywhere on his path to go back there, or tap the castle to start over.</p>
         </div>
         <span class="fc-note center">Every board has exactly one solution. Leave any time and your path is saved.</span>
-        <CheckRow label="Map editor" on={editor} onChange={(on) => { setEditor(on); saveEditor(on); }} />
+        <CopyRecords />
+        <CheckRow label="Axe maps (very hard)" on={axe} onChange={(on) => set({ axe: on })} />
+        <CheckRow label="Map editor" on={editor} onChange={(on) => set({ editor: on })} />
         {editor ? <button type="button" class="btn-ink btn-wide fc-start" onClick={onEdit}>Open the editor</button> : unfinished ? (
           <div class="result-actions fc-start">
             <button type="button" class="btn-ink btn-wide" onClick={() => onContinue(unfinished)}>Continue journey</button>
@@ -130,10 +155,50 @@ function Intro({ making, onStart, onContinue, onEdit, onExit }: {
   );
 }
 
+/** Copies the games played since the last time, to send them on. A second tap copies the same ones again. */
+function CopyRecords() {
+  const [records] = useState(newRecords);
+  const [copied, setCopied] = useState<'copied' | 'failed' | null>(null);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(recordsText(records));
+      markCopied(records);
+      setCopied('copied');
+    } catch { setCopied('failed'); }
+  };
+  const games = `${records.length} ${records.length === 1 ? 'game' : 'games'}`;
+  return (
+    <button type="button" class="btn-line hj-copy" disabled={!records.length} onClick={copy}>
+      {copied === 'failed' ? "Can't copy" : copied ? `Copied ${games}` : records.length ? `Copy play records (${games})` : 'No new play records'}
+    </button>
+  );
+}
+
+/** What he thinks of a map, picked from a list that opens over the screen. */
+function Rate({ rating, onRate }: { rating?: Rating; onRate: (rating?: Rating) => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const close = () => dialog.current!.close();
+  return (
+    <>
+      <button type="button" class="btn-line" onClick={() => dialog.current!.showModal()}>{rating ?? 'Rate this map'}</button>
+      <dialog ref={dialog} class="hj-rate" aria-label="Rate this map" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
+        <div class="deco">
+          <h2>Rate this map</h2>
+          {RATINGS.map((r) => (
+            <button key={r} type="button" class="btn-line" aria-pressed={r === rating} onClick={() => { onRate(r === rating ? undefined : r); close(); }}>{r}</button>
+          ))}
+          <button type="button" class="hj-cancel" onClick={close}>Cancel</button>
+        </div>
+      </dialog>
+    </>
+  );
+}
+
 /** The sound of stepping onto a tile. */
 function stepSound(tile: Tile) {
   if (tile === 'ham') sfx.crunch();
   else if (isFoe(tile)) sfx.defeat(tile);
+  else if (tile === 'rock') sfx.chop();
   else if (tile === 'monster') sfx.growl();
   else if (tile === 'lock') sfx.clink('corner');
   else if (tile !== 'plain') sfx.pop();
@@ -141,7 +206,7 @@ function stepSound(tile: Tile) {
 
 /** How long an item takes to fly to the pack. */
 const FLIGHT_MS = 200;
-const isItem = (tile: Tile): tile is Item => (ITEMS as Tile[]).includes(tile);
+const isItem = (tile: Tile): tile is Exclude<Item, 'axe'> => (ITEMS as string[]).includes(tile);
 
 /** A copy of an item on its way from the board to its slot in the pack. */
 function Flight({ item, at, onLand }: { item: Item; at: number; onLand: () => void }) {
@@ -171,9 +236,9 @@ type Phase = 'play' | 'home' | 'shown';
 function Round({ saved, making, test = false, onExit, onAgain, onEdit }: { saved: SavedJourney; making: boolean; test?: boolean; onExit: () => void; onAgain: () => void; onEdit?: () => void }) {
   const { day, openDailyStats } = useApp();
   const { journey } = saved;
-  const { tiles, solution } = journey;
+  const { tiles, solution, axe } = journey;
   const [path, setPath] = useState(saved.path);
-  useEffect(() => { if (!test) prepareJourney(); }, []);
+  useEffect(() => { if (!test) prepareJourney(savedOptions().axe); }, []);
   const [phase, setPhase] = useState<Phase>('play');
   /** What he says about the tile just tapped. */
   const [said, setSaid] = useState<{ at: number; text: string } | null>(null);
@@ -181,13 +246,17 @@ function Round({ saved, making, test = false, onExit, onAgain, onEdit }: { saved
   const [giveUp, setGiveUp] = useState(false);
   const [startedAt, setStartedAt] = useState(() => Date.now() - saved.elapsedMs);
   const [endedAt, setEndedAt] = useState<number>();
+  const track = useRef(trackOf(saved));
+  const [rating, setRating] = useState(track.current.rating);
+  /** Wiping the record takes a second tap too. */
+  const [wipe, setWipe] = useState(false);
 
   // The clock stops while the board is left or the app is in the background.
   const live = useRef({ path, startedAt, playing: true });
   live.current = { path, startedAt, playing: phase === 'play' };
   const save = () => {
     const l = live.current;
-    if (l.playing && !test) saveJourney({ journey, path: l.path, elapsedMs: Date.now() - l.startedAt });
+    if (l.playing && !test) saveJourney({ journey, path: l.path, elapsedMs: Date.now() - l.startedAt, track: track.current });
   };
   useEffect(save, [path]);
   useEffect(() => {
@@ -204,10 +273,10 @@ function Round({ saved, making, test = false, onExit, onAgain, onEdit }: { saved
     return () => { document.removeEventListener('visibilitychange', onVisibility); if (!document.hidden) save(); };
   }, []);
 
-  const knight = useMemo(() => walk(tiles, path), [path]);
+  const knight = useMemo(() => walk(tiles, path, axe), [path]);
   const at = path[path.length - 1];
-  const next = useMemo(() => new Set(neighbors(at).filter((i) => tryStep(tiles, path, i, knight) === 'ok')), [path]);
-  const left = movesLeft(tiles, path);
+  const next = useMemo(() => new Set(neighbors(at).filter((i) => tryStep(tiles, path, i, axe, knight) === 'ok')), [path]);
+  const left = movesLeft(tiles, path, axe);
   /** With lasting weapons he picks his own fights. An unfinished board from 1.4 has a fixed order instead. */
   const weapons = weaponsOn(tiles), free = weapons !== null;
   /** Whether he hunts the zombie, the ghost and the vampire. An unfinished board from before 1.4 has plain monsters. */
@@ -224,9 +293,11 @@ function Round({ saved, making, test = false, onExit, onAgain, onEdit }: { saved
   const go = (p: number[]) => {
     setFlight(null);
     if (p.length < path.length) setCheer(null);
+    track.current = moved(track.current, path, p, Date.now() - startedAt);
     setPath(p);
     setSaid(null);
     setGiveUp(false);
+    setWipe(false);
   };
 
   const tap = (i: number) => {
@@ -238,7 +309,7 @@ function Round({ saved, making, test = false, onExit, onAgain, onEdit }: { saved
       if (visited < path.length - 1) go(path.slice(0, visited + 1));
       return;
     }
-    const step = tryStep(tiles, path, i, knight);
+    const step = tryStep(tiles, path, i, axe, knight);
     if (step === null) return;
     if (step !== 'ok') { setSaid({ at: i, text: LINES[step] }); return; }
     go([...path, i]);
@@ -251,18 +322,42 @@ function Round({ saved, making, test = false, onExit, onAgain, onEdit }: { saved
     setEndedAt(now);
     setPhase('home');
     if (!test) saveJourneyRun({ day, endedAt: now, durationMs: now - startedAt, energy: usesEnergy(tiles) });
-    end();
+    end('home', now, [...path, i]);
   };
 
-  const end = () => {
+  const end = (how: PlayRecord['end'], now: number, last: number[]) => {
     live.current.playing = false;
-    if (!test) saveJourney(null);
+    if (test) return;
+    record(journey, info.version!, how, track.current, last, now - startedAt, now);
+    saveJourney(null);
+  };
+
+  const pickRating = (r?: Rating) => {
+    setRating(r);
+    track.current = { ...track.current, rating: r };
+    if (endedAt) rate(endedAt, r); else save();
+  };
+
+  /** For when real life got in the way: back on the castle with nothing recorded for this map yet. */
+  const reset = () => {
+    if (!wipe) { setWipe(true); setGiveUp(false); return; }
+    const now = Date.now();
+    track.current = { ...newTrack(track.current.resets + 1), rating };
+    live.current.startedAt = now;
+    setStartedAt(now);
+    setFlight(null);
+    setCheer(null);
+    setSaid(null);
+    setWipe(false);
+    setPath(path.slice(0, 1));
+    if (!test) saveJourney({ journey, path: path.slice(0, 1), elapsedMs: 0, track: track.current });
   };
 
   const showSolution = () => {
-    if (!giveUp) { setGiveUp(true); return; }
-    end();
-    setEndedAt(Date.now());
+    if (!giveUp) { setGiveUp(true); setWipe(false); return; }
+    const now = Date.now();
+    end('solution', now, path);
+    setEndedAt(now);
     setSaid(null);
     setPhase('shown');
   };
@@ -279,6 +374,7 @@ function Round({ saved, making, test = false, onExit, onAgain, onEdit }: { saved
           <span class="muted" style={{ fontSize: '17px' }}>{test ? 'A test of your map' : home ? 'No points yet: this game is still being tested' : 'This was the only path to the castle'}</span>
           <Board journey={journey} path={home ? path : solution} />
           <div class="result-actions">
+            {!test && <Rate rating={rating} onRate={pickRating} />}
             <button type="button" class="btn-ink btn-wide" onClick={onExit}>{test ? 'Back to the editor' : 'Back to menu'}</button>
             <div class="result-pair hj-tools">
               <button type="button" class="btn-line" disabled={making} onClick={onAgain}>{making ? MAKING : test ? 'Test again' : 'Play again'}</button>
@@ -296,12 +392,12 @@ function Round({ saved, making, test = false, onExit, onAgain, onEdit }: { saved
     <div class="screen activity heros-journey">
       <ActivityHeader title={info.title} onExit={() => { save(); onExit(); }} startedAt={startedAt} />
       <div class="fc-body">
-        {!hunting ? <Status knight={knight} flight={flight} />
+        {!hunting ? <Status knight={knight} flight={flight} axe={axe} />
           : knight.beaten === foes.length ? <GoHome left={isRoundTrip(tiles) ? left - 1 : left} />
           : weapons ? <Hunt weapons={weapons} foes={foes} beaten={path.map((i) => tiles[i]).filter(isFoe)} pack={knight.pack} />
           : <Target beaten={knight.beaten} />}
         <Board journey={journey} path={path} shine next={next} refused={said?.at} cheer={cheer} onTap={tap} />
-        {hunting && <Status knight={knight} flight={flight} />}
+        {hunting && <Status knight={knight} flight={flight} axe={axe} />}
         {flight && !flight.landed && <Flight key={flight.id} item={flight.item} at={flight.at} onLand={() => setFlight((f) => f && { ...f, landed: true })} />}
         {/* While he hunts he doesn't speak. His lines may come back as captions over the board. */}
         {!hunting && (
@@ -318,6 +414,12 @@ function Round({ saved, making, test = false, onExit, onAgain, onEdit }: { saved
           {test ? <button type="button" class="btn-line" onClick={onExit}>End test</button>
             : <button type="button" class="btn-line" onClick={showSolution}>{giveUp ? 'Tap again' : 'Show solution'}</button>}
         </div>
+        {!test && (
+          <div class="result-pair hj-tools">
+            <button type="button" class="btn-line" onClick={reset}>{wipe ? 'Tap again' : 'Reset data'}</button>
+            <Rate rating={rating} onRate={pickRating} />
+          </div>
+        )}
       </div>
     </div>
   );
@@ -375,10 +477,10 @@ function GoHome({ left }: { left: number }) {
   );
 }
 
-function Status({ knight, flight }: { knight: Knight; flight: { item: Item; landed: boolean } | null }) {
+function Status({ knight, flight, axe }: { axe?: boolean; knight: Knight; flight: { item: Item; landed: boolean } | null }) {
   const { energy, pack, weapons } = knight;
   // Without energy there are holes, so only then does he need room for a shovel.
-  const useful: Item[] = [...(energy === null ? ['shovel' as const] : []), 'key', ...(weapons ? Object.values(weapons).flat() : ['sword' as const, 'shield' as const])];
+  const useful: Item[] = [...(axe ? ['axe' as const] : []), ...(energy === null ? ['shovel' as const] : []), 'key', ...(weapons ? Object.values(weapons).flat() : ['sword' as const, 'shield' as const])];
   const items = ITEMS.filter((i) => useful.includes(i));
   const slot = (item: Item): ComponentChildren => (
     <span key={item} data-slot={item} class={`hj-slot${flight?.item !== item ? (pack[item] ? ' has' : '') : flight.landed ? ' has landed' : ''}`} role="img" aria-label={`${NAMES[item]}: ${pack[item] ? 'carried' : 'none'}`}>

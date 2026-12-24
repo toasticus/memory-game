@@ -1,3 +1,4 @@
+import type { Track } from './journeyRecords';
 /**
  * Hero's Journey: a knight sets out from his castle, walks through every open tile of the board once and comes back to it.
  * Keys, holes and fights limit where he can go, so that each board has exactly one way home.
@@ -10,9 +11,9 @@ export const MAX_ENERGY = 8;
 export const FOOD = 6;
 
 /** The shield is only on boards from before 1.8. */
-export type Item = 'shovel' | 'key' | 'sword' | 'shield' | 'candle' | 'garlic';
-export const ITEMS: Item[] = ['shovel', 'key', 'sword', 'shield', 'candle', 'garlic'];
-export type Tile = 'plain' | 'rock' | 'start' | 'castle' | 'ham' | 'hole' | 'lock' | 'monster' | Foe | Item;
+export type Item = 'axe' | 'shovel' | 'key' | 'sword' | 'shield' | 'candle' | 'garlic';
+export const ITEMS: Item[] = ['axe', 'shovel', 'key', 'sword', 'shield', 'candle', 'garlic'];
+export type Tile = 'plain' | 'rock' | 'start' | 'castle' | 'ham' | 'hole' | 'lock' | 'monster' | Foe | Exclude<Item, 'axe'>;
 /** Without energy there is one of each instead of plain monsters. On boards from 1.4 he has to fight them in this order. */
 export type Foe = 'zombie' | 'ghost' | 'vampire';
 export const FOES: Foe[] = ['zombie', 'ghost', 'vampire'];
@@ -33,6 +34,10 @@ export interface Journey {
   tiles: Tile[];
   /** The only way home. It begins and ends at the castle. */
   solution: number[];
+  /** The version the map came with. */
+  made?: string;
+  /** He sets out with an axe and has to cut down the trees of one blocked tile to get home. */
+  axe?: boolean;
   /** What the plain monsters look like, on boards from before 1.4. */
   monster?: string;
 }
@@ -43,7 +48,7 @@ export interface Knight { energy: number | null; weapons: Weapons | null; pack: 
 /** Why he can't enter a tile. */
 export type Refusal =
   | 'rock' | 'castle' | 'tired' | 'full' | 'noShovel' | 'noKey' | 'noSword' | 'noShield' | 'noCandle' | 'noGarlic' | 'unarmed' | 'tooStrong'
-  | `has-${Item}`;
+  | `has-${Exclude<Item, 'axe'>}`;
 
 export const LINES: Record<Refusal, string> = {
   rock: "I can't get through those trees.",
@@ -76,13 +81,13 @@ const NEIGHBORS: number[][] = Array.from({ length: CELLS }, (_, i) => {
 });
 export const neighbors = (i: number): readonly number[] => NEIGHBORS[i];
 
-export const newKnight = (energy = true, weapons: Weapons | null = null): Knight =>
-  ({ energy: energy ? START_ENERGY : null, weapons, pack: { shovel: false, key: false, sword: false, shield: false, candle: false, garlic: false }, beaten: 0 });
-const newKnightFor = (tiles: Tile[]) => newKnight(usesEnergy(tiles), weaponsOn(tiles));
+export const newKnight = (energy = true, weapons: Weapons | null = null, axe = false): Knight =>
+  ({ energy: energy ? START_ENERGY : null, weapons, pack: { axe, shovel: false, key: false, sword: false, shield: false, candle: false, garlic: false }, beaten: 0 });
+const newKnightFor = (tiles: Tile[], axe = false) => newKnight(usesEnergy(tiles), weaponsOn(tiles), axe);
 
 /** The knight after stepping onto a tile, or why he can't. Doesn't know about the castle coming last. */
 export function enter(k: Knight, tile: Tile): Knight | Refusal {
-  if (tile === 'rock') return 'rock';
+  if (tile === 'rock') return k.pack.axe ? { ...k, pack: { ...k.pack, axe: false } } : 'rock';
   if (k.energy !== null && k.energy < 1) return 'tired';
   const energy = k.energy === null ? null : k.energy - 1;
   const swap = (part: Partial<Knight['pack']>): Knight => ({ ...k, energy, pack: { ...k.pack, ...part } });
@@ -115,12 +120,12 @@ export function enter(k: Knight, tile: Tile): Knight | Refusal {
 /** Where he sets out: the castle, or on boards from before 2.0 a start tile beside it. */
 export const startOf = (tiles: Tile[]) => (tiles.includes('start') ? tiles.indexOf('start') : tiles.indexOf('castle'));
 export const isRoundTrip = (tiles: Tile[]) => !tiles.includes('start');
-/** Moves left until he is home. */
-export const movesLeft = (tiles: Tile[], path: number[]) => tiles.filter((t) => t !== 'rock').length + (isRoundTrip(tiles) ? 1 : 0) - path.length;
+/** Moves left until he is home. With an axe there is one more tile to walk through, the one he cuts down. */
+export const movesLeft = (tiles: Tile[], path: number[], axe = false) => tiles.filter((t) => t !== 'rock').length + (isRoundTrip(tiles) ? 1 : 0) + (axe ? 1 : 0) - path.length;
 
 /** The knight after walking a path, which must be a legal one. */
-export function walk(tiles: Tile[], path: number[]): Knight {
-  let k = newKnightFor(tiles);
+export function walk(tiles: Tile[], path: number[], axe = false): Knight {
+  let k = newKnightFor(tiles, axe);
   for (const i of path.slice(1)) {
     const next = enter(k, tiles[i]);
     if (typeof next === 'string') throw new Error(`Illegal step onto ${i}: ${next}`);
@@ -130,18 +135,18 @@ export function walk(tiles: Tile[], path: number[]): Knight {
 }
 
 /** Whether he can step to a tile: null when it isn't an unvisited tile beside him. */
-export function tryStep(tiles: Tile[], path: number[], to: number, knight = walk(tiles, path)): 'ok' | Refusal | null {
+export function tryStep(tiles: Tile[], path: number[], to: number, axe = false, knight = walk(tiles, path, axe)): 'ok' | Refusal | null {
   const visited = tiles[to] === 'castle' ? path.length > 1 && path[path.length - 1] === to : path.includes(to);
   if (visited || !neighbors(path[path.length - 1]).includes(to)) return null;
-  if (tiles[to] === 'castle' && movesLeft(tiles, path) > 1) return 'castle';
+  if (tiles[to] === 'castle' && movesLeft(tiles, path, axe) > 1) return 'castle';
   const next = enter(knight, tiles[to]);
   return typeof next === 'string' ? next : 'ok';
 }
 
 /** A path saved on the device, checked before it is used again. */
-export function legalPath(tiles: Tile[], path: number[]): boolean {
+export function legalPath(tiles: Tile[], path: number[], axe = false): boolean {
   if (!path.length || path[0] !== startOf(tiles)) return false;
-  return path.every((to, n) => n === 0 || tryStep(tiles, path.slice(0, n), to) === 'ok');
+  return path.every((to, n) => n === 0 || tryStep(tiles, path.slice(0, n), to, axe) === 'ok');
 }
 
 /** Whether the tiles still to visit all hang together, reached from a tile. */
@@ -220,13 +225,13 @@ export function isDoorway(i: number, isRock: (i: number) => boolean): boolean {
 export const bare = (tiles: Tile[]): Tile[] => tiles.map((t) => (t === 'rock' || t === 'start' || t === 'castle' ? t : 'plain'));
 
 /** The board being played, kept on the device so he can leave and come back. */
-export interface SavedJourney { journey: Journey; path: number[]; elapsedMs: number }
+export interface SavedJourney { journey: Journey; path: number[]; elapsedMs: number; /** Missing on boards from before 2.1. */ track?: Track }
 const CURRENT_KEY = 'herosJourney.current';
 
 export function savedJourney(): SavedJourney | null {
   try {
     const s = JSON.parse(localStorage.getItem(CURRENT_KEY) ?? 'null') as SavedJourney | null;
-    if (!s || s.journey.tiles.length !== CELLS || !legalPath(s.journey.tiles, s.path)) return null;
+    if (!s || s.journey.tiles.length !== CELLS || !legalPath(s.journey.tiles, s.path, s.journey.axe)) return null;
     return { ...s, elapsedMs: Number(s.elapsedMs) || 0 };
   } catch { return null; }
 }

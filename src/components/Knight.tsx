@@ -58,6 +58,34 @@ export function Gravestone() {
   );
 }
 
+/** Drawn, because older phones have no axe emoji. */
+export function Axe() {
+  return (
+    <svg class="hj-shovel" viewBox="0 0 40 40" aria-hidden="true">
+      <g transform="rotate(38 20 20)" stroke={INK} stroke-width="1.5" stroke-linejoin="round">
+        <rect x="18" y="-1" width="4.4" height="42" rx="2" fill="#B5793F" />
+        <path d="M16.5 3H24V15H16.5C12 15 8 17.5 4.5 21C2.5 13 2.5 5 4.5 -3C8 0.5 12 3 16.5 3Z" fill="#A9B4C0" />
+        <path d="M4.5 21C2.5 13 2.5 5 4.5 -3C5.6 -1.9 6.7 -0.9 7.8 0C6.6 6 6.6 12 7.8 18C6.7 18.9 5.6 19.9 4.5 21Z" fill="#E6ECF1" />
+      </g>
+    </svg>
+  );
+}
+
+/** What is left of the trees he cut down. */
+export function Stump() {
+  return (
+    <svg class="hj-stump" viewBox="0 0 100 100" aria-hidden="true">
+      {[[33, 46, 1], [70, 58, 0.85], [42, 80, 0.95]].map(([x, y, s]) => (
+        <g key={x} transform={`translate(${x} ${y}) scale(${s})`} stroke="#4B3826" stroke-width="2.4">
+          <path d="M-13 -8V8C-17 10 -18 12 -19 14C-9 11 9 11 19 14C18 12 17 10 13 8V-8Z" fill="#7A5A3C" />
+          <ellipse cy="-8" rx="13" ry="6.5" fill="#D9B884" />
+          <ellipse cy="-8" rx="6" ry="3" fill="none" stroke-width="1.6" />
+        </g>
+      ))}
+    </svg>
+  );
+}
+
 /** Drawn, because few phones have a shovel emoji yet. */
 export function Shovel() {
   return (

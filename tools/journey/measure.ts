@@ -1,6 +1,6 @@
 import { CELLS } from '../../src/logic/journey';
 import {
-  CANDLE, CASTLE, GARLIC, GHOST, GIVES, HOLE, LOCK, NEIGHBORS, PLAIN, ROCK, SWORD, highBit, hopeful, lowBit, spread, step, toFoe, type Codes,
+  CANDLE, CASTLE, GARLIC, GHOST, GIVES, HOLE, LOCK, NEIGHBORS, PLAIN, ROCK, SWORD, cutDown, highBit, hopeful, lowBit, spread, step, toFoe, type Codes,
 } from '../../src/logic/journeySolver';
 
 /**
@@ -186,3 +186,24 @@ export function wallSize(open: ArrayLike<number>, locks: number[], start: number
   }
   return best;
 }
+
+/** The most steps a player gets who sees dead ends and areas he cut off, but nothing else. */
+export function deepest(tiles: Codes, castle: number, effort = 50_000): number {
+  let most = 0, lo = 0, hi = 0;
+  tiles.forEach((code, i) => { if (code !== ROCK) { lo |= lowBit(i); hi |= highBit(i); } });
+  const go = (lo: number, hi: number, at: number, pack: number, steps: number) => {
+    most = Math.max(most, steps);
+    if (--effort < 0) return;
+    for (const to of NEIGHBORS[at]) {
+      if (to === castle || !((lo & lowBit(to)) | (hi & highBit(to)))) continue;
+      const after = step(pack, tiles[to]), restLo = lo & ~lowBit(to), restHi = hi & ~highBit(to);
+      if (after >= 0 && hopeful(restLo, restHi, to, castle)) go(restLo, restHi, to, after, steps + 1);
+    }
+  };
+  go(lo, hi, castle, 0, 0);
+  return most;
+}
+
+/** Trees he could cut by mistake and still get far, `far` steps or more. */
+export const wrongTrees = (tiles: Codes, path: number[], far: number) =>
+  Array.from(tiles.keys()).filter((i) => tiles[i] === ROCK && !path.includes(i) && deepest(cutDown(tiles, i), path[0]) >= far).length;
