@@ -628,7 +628,7 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 @media (prefers-reduced-motion: reduce) { .ak-lion { transition: none; } .ak-tile.pop, .ak-tile.turned { animation: none; } }
 
 /* Hero's Journey */
-.heros-journey { --hj-hole: #EBA55C; --hj-lock: #F3D65B; --hj-monster: #D98C86; --hj-trail: #2F6B4F; --hj-open: #1F8A57; --hj-green: #CFE3D6; --hj-refused: #B4532A; }
+.heros-journey { --hj-hole: #EBA55C; --hj-lock: #F3D65B; --hj-monster: #D98C86; --hj-trail: #2A55A5; --hj-open: #2F74DE; --hj-here: #D2DFF5; --hj-won: #2F6B4F; --hj-won-bg: #CFE3D6; --hj-refused: #B4532A; }
 .heros-journey .fc-body { gap: 14px; }
 .heros-journey .fc-intro { gap: 13px; }
 .heros-journey .fc-rules p { margin: 5px 0; }
@@ -680,25 +680,26 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .hj-cell.refused .hj-tile { outline: 2.5px solid var(--hj-refused); }
 .hj-cell.refused .hj-tile.is-rock { outline: none; }
 .hj-cell.refused:has(.is-rock)::after { content: ''; position: absolute; inset: 0; z-index: 3; border: 2.5px solid var(--hj-refused); }
-/* Six rays under a weapon, reaching a little into the tiles around it. They lie over all tiles but under everything on them. */
+/* Seven rays under a weapon, reaching a little into the tiles around it. They lie over all tiles but under everything on them. */
 .hj-board .hj-pic { position: relative; z-index: 2; }
 .hj-shine { position: absolute; inset: -30%; z-index: 1; pointer-events: none; animation: hj-rock 4s ease-in-out var(--hj-late, 0s) infinite; }
 .hj-shine i {
   position: absolute; inset: 0;
-  background: radial-gradient(closest-side, rgba(255, 214, 92, .95) 20%, transparent 62%), repeating-conic-gradient(#FFB81F 0deg 9deg, transparent 23deg 37deg, #FFB81F 51deg 60deg);
+  /* As pale as still shows on ivory. */
+  background: radial-gradient(closest-side, #FFFEF6 22%, transparent 55%), repeating-conic-gradient(#FFEFB8 0deg 8deg, transparent 17deg calc(360deg / 7 - 17deg), #FFEFB8 calc(360deg / 7 - 8deg) calc(360deg / 7));
   -webkit-mask-image: radial-gradient(closest-side, #000 45%, transparent); mask-image: radial-gradient(closest-side, #000 45%, transparent);
   animation: hj-pulse 1.5s ease-in-out var(--hj-late, 0s) infinite;
 }
 @keyframes hj-rock { 0%, 100% { transform: rotate(-7deg); } 50% { transform: rotate(7deg); } }
-@keyframes hj-pulse { 0%, 100% { transform: scale(.86); opacity: .6; } 50% { transform: scale(1.04); opacity: 1; } }
+@keyframes hj-pulse { 0%, 100% { transform: scale(.86); opacity: .7; } 50% { transform: scale(1.04); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .hj-shine, .hj-shine i { animation: none; } }
 .hj-trail { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; }
 .hj-trail circle { fill: var(--hj-trail); }
 .hj-trail polyline { fill: none; stroke: var(--hj-trail); stroke-width: 9; stroke-linejoin: round; stroke-linecap: round; }
-.hj-knight { position: absolute; z-index: 4; width: calc(100% / 8); height: calc(100% / 8); pointer-events: none; background: var(--hj-green); border: 2px solid var(--hj-trail); box-shadow: 0 3px 8px rgba(27, 35, 51, .35); transition: left .14s ease-out, top .14s ease-out; }
+.hj-knight { position: absolute; z-index: 4; width: calc(100% / 8); height: calc(100% / 8); pointer-events: none; background: var(--hj-here); border: 2px solid var(--hj-trail); box-shadow: 0 3px 8px rgba(27, 35, 51, .35); transition: left .14s ease-out, top .14s ease-out; }
 .hj-knight svg, .hj-portrait svg { display: block; width: 100%; height: 100%; }
 .hj-talk { display: flex; align-items: center; gap: 16px; min-height: 66px; }
-.hj-portrait { width: 62px; height: 62px; flex: none; border: 1px solid var(--gold); background: var(--hj-green); }
+.hj-portrait { width: 62px; height: 62px; flex: none; border: 1px solid var(--gold); background: var(--hj-here); }
 .hj-say { position: relative; padding: 10px 16px; font: 600 21px/1.15 var(--display); background: var(--card); border: 1.5px solid var(--ink); border-radius: 12px; }
 .hj-say::before { content: ''; position: absolute; left: -8px; top: 50%; width: 13px; height: 13px; margin-top: -7px; transform: rotate(45deg); background: var(--card); border: solid var(--ink); border-width: 0 0 1.5px 1.5px; }
 .heros-journey .result { gap: 7px; padding-top: 8px; }
@@ -713,7 +714,7 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .hj-foe.is-home { border: 2.5px solid var(--ink); background: var(--card); }
 .hj-edit { touch-action: none; user-select: none; }
 .hj-edit .hj-cell > button { touch-action: none; cursor: crosshair; }
-.hj-verdict.good { color: var(--hj-trail); }
+.hj-verdict.good { color: var(--hj-won); }
 .hj-palette { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
 .hj-palette > button { height: 42px; min-width: 0; padding: 0; display: flex; align-items: center; justify-content: center; font-size: 24px; line-height: 1; border: 1px solid var(--gold); background: var(--card); }
 .hj-palette > button[aria-checked='true'] { outline: 3px solid var(--ink); outline-offset: 0; }
@@ -723,14 +724,14 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .hj-palette > .is-hole { background: var(--hj-hole); }
 .hj-palette > .is-lock { background: var(--hj-lock); }
 .hj-palette > .is-monster { background: var(--hj-monster); }
-.hj-palette > .is-start { background: var(--hj-green); }
+.hj-palette > .is-start { background: var(--hj-here); }
 .hj-tools .btn-line { padding: 0 6px; }
 .hj-hunt { padding: 9px 11px; display: flex; gap: 9px; height: 90px; box-sizing: border-box; }
 .hj-hunt > span { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--gold); }
-.hj-hunt > .done { border-color: var(--hj-trail); background: var(--hj-green); }
+.hj-hunt > .done { border-color: var(--hj-won); background: var(--hj-won-bg); }
 .hj-prey { font-size: 31px; line-height: 1; }
 .hj-grave { display: block; width: 1.15em; height: 1.15em; }
-.hj-needs { height: 19px; display: flex; align-items: center; gap: 4px; font: 700 21px/1 var(--body); color: var(--hj-trail); }
+.hj-needs { height: 19px; display: flex; align-items: center; gap: 4px; font: 700 21px/1 var(--body); color: var(--hj-won); }
 .hj-needs > span { font-size: 18px; line-height: 1; }
 .hj-needs > span:not(.has) .hj-pic { opacity: .22; filter: grayscale(1); }
 .hj-aim { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
@@ -739,9 +740,9 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .hj-ranks { display: flex; gap: 5px; }
 .hj-ranks > span { position: relative; width: 31px; height: 31px; display: flex; align-items: center; justify-content: center; font-size: 19px; line-height: 1; border: 1px dashed var(--future); }
 .hj-ranks > .now { border: 1.5px solid var(--ink); }
-.hj-ranks > .done { border: 1px solid var(--hj-trail); background: var(--hj-green); }
+.hj-ranks > .done { border: 1px solid var(--hj-won); background: var(--hj-won-bg); }
 .hj-ranks > .done .hj-pic { opacity: .3; }
-.hj-ranks > .done::after { content: '✓'; position: absolute; font: 700 22px/1 var(--body); color: var(--hj-trail); }
+.hj-ranks > .done::after { content: '✓'; position: absolute; font: 700 22px/1 var(--body); color: var(--hj-won); }
 .hj-cheer { position: absolute; z-index: 6; pointer-events: none; white-space: nowrap; font: 700 clamp(22px, 6.7vw, 30px)/1 var(--display); letter-spacing: .05em; text-transform: uppercase; color: #FFD23F; -webkit-text-stroke: 1.8px #6E4A1C; paint-order: stroke fill; filter: drop-shadow(0 2px 3px rgba(27, 35, 51, .4)); transform: translate(-50%, -100%); animation: hj-cheer 2s ease-out both; }
 @keyframes hj-cheer { 0% { opacity: 0; transform: translate(-50%, 10%) scale(.7); } 18% { opacity: 1; transform: translate(-50%, -40%) scale(1.06); } 70% { opacity: 1; transform: translate(-50%, -115%); } 100% { opacity: 0; transform: translate(-50%, -160%); } }
 @media (prefers-reduced-motion: reduce) { .hj-cheer { animation: hj-cheer-still 2s both; } @keyframes hj-cheer-still { 0%, 80% { opacity: 1; } 100% { opacity: 0; } } }

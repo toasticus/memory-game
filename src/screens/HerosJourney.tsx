@@ -15,7 +15,9 @@ import { CheckRow } from './HiddenPipes';
 import { MapEditor } from './MapEditor';
 
 /**
- * Hero's Journey 1.8: the ghost takes a candle and nothing else, the vampire no longer takes a shield, and any of the three
+ * Hero's Journey 1.9: forests on the blocked tiles, a knight and a path in blue, rays under the weapons, items that fly into
+ * the pack, and a sound and a gravestone for each defeated monster.
+ * 1.8: the ghost takes a candle and nothing else, the vampire no longer takes a shield, and any of the three
  * can be the first to fall. New maps, most of them with wrong ways that still reach the weapon he needs first.
  * 1.7: boards come from a set made ahead of time, with real choices, locks that divide the board, and swords
  * that are never a gift.
