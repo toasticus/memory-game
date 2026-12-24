@@ -46,7 +46,7 @@ export type Refusal =
   | `has-${Item}`;
 
 export const LINES: Record<Refusal, string> = {
-  rock: "I can't go through that rock.",
+  rock: "I can't get through those trees.",
   castle: "I can't go home yet! There's more to explore.",
   tired: "I'm too tired to go on.",
   full: "I'm not hungry.",

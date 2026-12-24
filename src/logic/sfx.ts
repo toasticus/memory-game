@@ -5,6 +5,8 @@
  */
 
 import { CHOSEN, renderCall } from './animalSounds';
+import { renderDefeat } from './foeSounds';
+import type { Foe } from './journey';
 import type { Animal } from './kingdom';
 
 let ctx: AudioContext | null = null;
@@ -304,6 +306,33 @@ export function clink(kind: 'straight' | 'corner' | 'tee' | 'plus') {
   const c = audio(); if (!c) return;
   const s = c.createBufferSource();
   s.buffer = clinkBuffer(c, kind === 'straight' || kind === 'corner' ? kind : 'junction');
+  s.connect(master!);
+  s.start();
+}
+
+const defeatBufs = new Map<Foe, AudioBuffer>();
+function defeatBuffer(c: AudioContext, foe: Foe): AudioBuffer {
+  let buf = defeatBufs.get(foe);
+  if (!buf) {
+    const d = renderDefeat(foe, c.sampleRate);
+    buf = c.createBuffer(1, d.length, c.sampleRate);
+    buf.getChannelData(0).set(d);
+    defeatBufs.set(foe, buf);
+  }
+  return buf;
+}
+
+/** Works out these sounds ahead of time, so that they play right with the blow. */
+export function prepareDefeats(foes: Foe[]) {
+  const c = audio(); if (!c) return;
+  foes.forEach((foe) => defeatBuffer(c, foe));
+}
+
+/** A foe is defeated (Hero's Journey). */
+export function defeat(foe: Foe) {
+  const c = audio(); if (!c) return;
+  const s = c.createBufferSource();
+  s.buffer = defeatBuffer(c, foe);
   s.connect(master!);
   s.start();
 }

@@ -1,15 +1,16 @@
 import { FOOD, SIZE, isFoe, type Journey, type Tile } from '../logic/journey';
+import { Forest } from './Forest';
 import { KnightFigure, Shovel } from './Knight';
 
 const EMOJI: Partial<Record<Tile, string>> = {
   zombie: '🧟', ghost: '👻', vampire: '🧛', ham: '🍖', hole: '🕳️', key: '🗝️', lock: '🔒', sword: '🗡️', shield: '🛡️', candle: '🕯️', garlic: '🧄', castle: '🏰',
 };
 export const NAMES: Record<Tile, string> = {
-  plain: 'empty', rock: 'rock', start: 'start', castle: 'castle', ham: 'ham bone', shovel: 'shovel', hole: 'hole', key: 'key', lock: 'lock', sword: 'sword', shield: 'shield', candle: 'candle', garlic: 'garlic', monster: 'monster', zombie: 'zombie', ghost: 'ghost', vampire: 'vampire',
+  plain: 'empty', rock: 'trees', start: 'start', castle: 'castle', ham: 'ham bone', shovel: 'shovel', hole: 'hole', key: 'key', lock: 'lock', sword: 'sword', shield: 'shield', candle: 'candle', garlic: 'garlic', monster: 'monster', zombie: 'zombie', ghost: 'ghost', vampire: 'vampire',
 };
 
 export function Picture({ tile, monster }: { tile: Tile; monster?: string }) {
-  return <span class="hj-pic">{tile === 'shovel' ? <Shovel /> : tile === 'monster' ? monster : EMOJI[tile]}</span>;
+  return <span class={`hj-pic${tile === 'candle' ? ' is-candle' : ''}`}>{tile === 'shovel' ? <Shovel /> : tile === 'monster' ? monster : EMOJI[tile]}</span>;
 }
 
 export function TileFace({ tile, monster }: { tile: Tile; monster?: string }) {
@@ -23,12 +24,14 @@ export function TileFace({ tile, monster }: { tile: Tile; monster?: string }) {
   );
 }
 
+const WEAPON_TILES: Tile[] = ['sword', 'shield', 'candle', 'garlic'];
+
 const x = (i: number) => (i % SIZE) * 100 + 50;
 const y = (i: number) => Math.floor(i / SIZE) * 100 + 50;
 
 /** The board with his path so far. He stands at the end of it. */
-export function Board({ journey, path, next, refused, cheer, onTap }: {
-  journey: Pick<Journey, 'tiles' | 'monster'>; path: number[]; next?: Set<number>; refused?: number; cheer?: { id: number; at: number; text: string } | null; onTap?: (i: number) => void;
+export function Board({ journey, path, shine, next, refused, cheer, onTap }: {
+  journey: Pick<Journey, 'tiles' | 'monster'>; path: number[]; /** Rays under the weapons he hasn't picked up yet. */ shine?: boolean; next?: Set<number>; refused?: number; cheer?: { id: number; at: number; text: string } | null; onTap?: (i: number) => void;
 }) {
   const { tiles, monster } = journey;
   const been = new Set(path), at: number | undefined = path[path.length - 1];
@@ -39,12 +42,14 @@ export function Board({ journey, path, next, refused, cheer, onTap }: {
         const label = `Row ${Math.floor(i / SIZE) + 1}, column ${(i % SIZE) + 1}: ${i === at ? 'the knight' : NAMES[tile]}${
           i !== at && been.has(i) ? ', visited, tap to go back here' : open ? ', can enter' : ''}`;
         return (
-          <div key={i} class={`hj-cell${been.has(i) ? ' been' : ''}${open ? ' open' : ''}${i === refused ? ' refused' : ''}`}>
+          <div key={i} style={tile === 'rock' ? { '--hj-down': `${Math.floor(i / SIZE) * 14}%` } : undefined} class={`hj-cell${been.has(i) ? ' been' : ''}${open ? ' open' : ''}${i === refused ? ' refused' : ''}`}>
             <TileFace tile={tile} monster={monster} />
+            {shine && WEAPON_TILES.includes(tile) && !been.has(i) && <span class="hj-shine" style={{ '--hj-late': `${-(i % 7) * 0.45}s` }}><i /></span>}
             {onTap && <button type="button" data-cell={i} aria-label={label} onClick={() => onTap(i)} />}
           </div>
         );
       })}
+      <Forest tiles={tiles} />
       <svg class="hj-trail" viewBox={`0 0 ${SIZE * 100} ${SIZE * 100}`} aria-hidden="true">
         {at !== undefined && <circle cx={x(path[0])} cy={y(path[0])} r="13" />}
         <polyline points={path.map((i) => `${x(i)},${y(i)}`).join(' ')} />
