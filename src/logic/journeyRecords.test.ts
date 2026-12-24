@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readMap } from './journeyEditor';
+import { readFence } from './journeyFences';
+import { mapName } from './journeyNames';
 import { markCopied, moved, newRecords, newTrack, pathText, rate, readPath, record, recordsText, savedRecords, trackOf } from './journeyRecords';
 
 const map = '#.l.k...d.#....C.#G..kv....#l##l..#.o....c.Z#..ok....#..gV##.v.#';
@@ -66,8 +68,12 @@ describe('records', () => {
     record({ tiles, made: '2.0' }, '2.1', 'solution', { ...track, rating: 'Frustrating map' }, [15, 14], 33_000, 2000);
     const [head, line, ...rest] = recordsText(savedRecords()).split('\n');
     expect(head).toBe("Hero's Journey play records: 1");
-    expect(line).toContain(` | app 2.1 | map 2.0 | ${map} | solution | 33s | first look 3s | wait 30s at L | steps 1 | back 0 | start over 0 | reset 0 | ended at L | Frustrating map`);
+    expect(line).toContain(` | app 2.1 | map 2.0 ${mapName(map)} | ${map} | solution | 33s | first look 3s | wait 30s at L | steps 1 | back 0 | start over 0 | reset 0 | ended at L | Frustrating map`);
     expect(rest).toEqual([]);
+  });
+  it('name the level and the fences', () => {
+    record({ tiles, made: '2.0', level: 'hard', fences: [readFence('A4r'), readFence('D2d')] }, '2.2', 'home', track, [15], 9000, 2000);
+    expect(recordsText(savedRecords())).toContain(`| hard map 2.0 ${mapName(map)} | ${map} A4r D2d | home |`);
   });
   it('leave out boards with tiles from old versions', () => {
     record({ tiles: tiles.map((t) => (t === 'candle' ? 'shield' : t)) }, '2.1', 'home', track, [15], 1);

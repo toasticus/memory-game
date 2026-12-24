@@ -1,3 +1,4 @@
+import { edge } from './journeyFences';
 import type { Track } from './journeyRecords';
 /**
  * Hero's Journey: a knight sets out from his castle, walks through every open tile of the board once and comes back to it.
@@ -30,10 +31,16 @@ export const usesEnergy = (tiles: Tile[]) => tiles.includes('ham');
 /** With one sword, or none on a map from the editor, he keeps his weapons and picks his own fights. Null on boards from before 1.5, which have several. */
 export const weaponsOn = (tiles: Tile[]): Weapons | null =>
   (usesEnergy(tiles) || tiles.filter((t) => t === 'sword').length > 1 ? null : tiles.includes('shield') ? SHIELD_WEAPONS : WEAPONS);
+/** How hard a board is. On the last one he needs his axe. */
+export type Level = 'easy' | 'medium' | 'hard' | 'very-hard';
 export interface Journey {
   tiles: Tile[];
   /** The only way home. It begins and ends at the castle. */
   solution: number[];
+  /** The edges between tiles that he can't cross, as numbers from journeyFences. */
+  fences?: number[];
+  /** Missing on boards from before 2.2 and from the editor. */
+  level?: Level;
   /** The version the map came with. */
   made?: string;
   /** He sets out with an axe and has to cut down the trees of one blocked tile to get home. */
@@ -47,10 +54,11 @@ export interface Knight { energy: number | null; weapons: Weapons | null; pack: 
 
 /** Why he can't enter a tile. */
 export type Refusal =
-  | 'rock' | 'castle' | 'tired' | 'full' | 'noShovel' | 'noKey' | 'noSword' | 'noShield' | 'noCandle' | 'noGarlic' | 'unarmed' | 'tooStrong'
+  | 'fence' | 'rock' | 'castle' | 'tired' | 'full' | 'noShovel' | 'noKey' | 'noSword' | 'noShield' | 'noCandle' | 'noGarlic' | 'unarmed' | 'tooStrong'
   | `has-${Exclude<Item, 'axe'>}`;
 
 export const LINES: Record<Refusal, string> = {
+  fence: "I can't climb over that fence.",
   rock: "I can't get through those trees.",
   castle: "I can't go home yet! There's more to explore.",
   tired: "I'm too tired to go on.",
@@ -135,18 +143,19 @@ export function walk(tiles: Tile[], path: number[], axe = false): Knight {
 }
 
 /** Whether he can step to a tile: null when it isn't an unvisited tile beside him. */
-export function tryStep(tiles: Tile[], path: number[], to: number, axe = false, knight = walk(tiles, path, axe)): 'ok' | Refusal | null {
+export function tryStep(tiles: Tile[], path: number[], to: number, axe = false, fences: number[] = [], knight = walk(tiles, path, axe)): 'ok' | Refusal | null {
   const visited = tiles[to] === 'castle' ? path.length > 1 && path[path.length - 1] === to : path.includes(to);
   if (visited || !neighbors(path[path.length - 1]).includes(to)) return null;
+  if (fences.includes(edge(path[path.length - 1], to))) return 'fence';
   if (tiles[to] === 'castle' && movesLeft(tiles, path, axe) > 1) return 'castle';
   const next = enter(knight, tiles[to]);
   return typeof next === 'string' ? next : 'ok';
 }
 
 /** A path saved on the device, checked before it is used again. */
-export function legalPath(tiles: Tile[], path: number[], axe = false): boolean {
+export function legalPath(tiles: Tile[], path: number[], axe = false, fences: number[] = []): boolean {
   if (!path.length || path[0] !== startOf(tiles)) return false;
-  return path.every((to, n) => n === 0 || tryStep(tiles, path.slice(0, n), to, axe) === 'ok');
+  return path.every((to, n) => n === 0 || tryStep(tiles, path.slice(0, n), to, axe, fences) === 'ok');
 }
 
 /** Whether the tiles still to visit all hang together, reached from a tile. */
@@ -231,7 +240,7 @@ const CURRENT_KEY = 'herosJourney.current';
 export function savedJourney(): SavedJourney | null {
   try {
     const s = JSON.parse(localStorage.getItem(CURRENT_KEY) ?? 'null') as SavedJourney | null;
-    if (!s || s.journey.tiles.length !== CELLS || !legalPath(s.journey.tiles, s.path, s.journey.axe)) return null;
+    if (!s || s.journey.tiles.length !== CELLS || !legalPath(s.journey.tiles, s.path, s.journey.axe, s.journey.fences)) return null;
     return { ...s, elapsedMs: Number(s.elapsedMs) || 0 };
   } catch { return null; }
 }

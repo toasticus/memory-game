@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { countSolutions, type Tile } from './journey';
 import { MOST_UNDO, PALETTE, blankMap, change, isSingle, line, mapText, modern, paint, readMap, undo, type Draft } from './journeyEditor';
 import { readMaps } from './journeyMaps';
-import maps from './journeyMaps.txt?raw';
+import maps from './journeyHardMaps.txt?raw';
 import { checkMap } from './journeySolver';
 
 describe('paint', () => {

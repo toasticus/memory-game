@@ -92,7 +92,7 @@ const distance = (a: number, b: number) => Math.abs(Math.floor(a / SIZE) - Math.
 const MIXING = 3000;
 
 /** A random round trip of `size` tiles, grown from a square by pushing edges outward, pulling bumps back in and flipping corners. */
-function growLoop(size: number, rand: Rand): number[] {
+export function growLoop(size: number, rand: Rand): number[] {
   const next = new Int8Array(CELLS).fill(-1), prev = new Int8Array(CELLS).fill(-1);
   const link = (...cells: number[]) => cells.slice(1).forEach((b, n) => { next[cells[n]] = b; prev[b] = cells[n]; });
   const drop = (i: number) => { next[i] = prev[i] = -1; };
@@ -186,7 +186,7 @@ function deep(style: Style, tiles: Codes, path: number[], rand: Rand): boolean {
 }
 
 /** Tiles where it would be too obvious which lock a key is for: beside a lock, or in a small room closed off by locks. */
-function noKeys(open: Uint8Array, doors: Set<number>): Uint8Array {
+export function noKeys(open: Uint8Array, doors: Set<number>): Uint8Array {
   const bad = new Uint8Array(CELLS), seen = new Uint8Array(CELLS);
   for (let i = 0; i < CELLS; i++) {
     if (!open[i] || doors.has(i)) continue;

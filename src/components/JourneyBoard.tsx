@@ -1,5 +1,6 @@
 import { useMemo } from 'preact/hooks';
 import { FOOD, SIZE, isFoe, isRoundTrip, type Item, type Journey, type Tile } from '../logic/journey';
+import { Fences } from './Fences';
 import { Forest } from './Forest';
 import { Axe, KnightFigure, Shovel, Stump } from './Knight';
 
@@ -34,9 +35,9 @@ const y = (i: number) => Math.floor(i / SIZE) * 100 + 50;
 
 /** The board with his path so far. He stands at the end of it. */
 export function Board({ journey, path, shine, next, refused, cheer, onTap }: {
-  journey: Pick<Journey, 'tiles' | 'monster'>; path: number[]; /** Rays under the weapons he hasn't picked up yet. */ shine?: boolean; next?: Set<number>; refused?: number; cheer?: { id: number; at: number; text: string } | null; onTap?: (i: number) => void;
+  journey: Pick<Journey, 'tiles' | 'monster' | 'fences'>; path: number[]; /** Rays under the weapons he hasn't picked up yet. */ shine?: boolean; next?: Set<number>; refused?: number; cheer?: { id: number; at: number; text: string } | null; onTap?: (i: number) => void;
 }) {
-  const { tiles, monster } = journey;
+  const { tiles, monster, fences } = journey;
   const at: number | undefined = path[path.length - 1], round = isRoundTrip(tiles);
   // The castle stays as it is, since he comes back to it.
   const been = new Set(round ? path.slice(1).filter((i) => i !== path[0]) : path);
@@ -61,9 +62,10 @@ export function Board({ journey, path, shine, next, refused, cheer, onTap }: {
         );
       })}
       <Forest tiles={wooded} />
+      {fences && <Fences fences={fences} />}
       <svg class="hj-trail" viewBox={`0 0 ${SIZE * 100} ${SIZE * 100}`} aria-hidden="true">
         {at !== undefined && <circle cx={x0} cy={y0} r="13" />}
-        <polyline points={[`${x0},${y0}`, ...path.slice(1).map((i) => `${x(i)},${y(i)}`)].join(' ')} />
+        {at !== undefined && <polyline points={[`${x0},${y0}`, ...path.slice(1).map((i) => `${x(i)},${y(i)}`)].join(' ')} />}
       </svg>
       {at !== undefined && (
         <div class="hj-knight" style={{ left: `${((at % SIZE) * 100) / SIZE}%`, top: `${(Math.floor(at / SIZE) * 100) / SIZE}%` }}>
