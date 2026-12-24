@@ -1,9 +1,9 @@
 import { mapText } from '../../src/logic/journeyEditor';
 import { TILES } from '../../src/logic/journeySolver';
-import { DIVIDED, LATE_WEAPON, gentle, makeMap } from './generate';
+import { DIVIDED, LATE_WEAPON, baited, gentle, makeMap, teased } from './generate';
 
 /**
- * Makes maps and prints them one per line, in the letters of the map editor: npm run maps -- <count> <seed> [divided|late-weapon] [gentle]
+ * Makes maps and prints them one per line, in the letters of the map editor: npm run maps -- <count> <seed> [divided|late-weapon] [gentle] [teased|baited]
  * A map takes a few seconds, so run a few at once with different seeds and put the results together in
  * src/logic/journeyMaps.txt.
  */
@@ -24,5 +24,9 @@ function randomFrom(text: string): () => number {
 }
 
 const [count, seed] = [Number(process.argv[2] ?? 10), process.argv[3] ?? 'maps'];
-const kind = process.argv[4] === 'late-weapon' ? LATE_WEAPON : DIVIDED, style = process.argv[5] === 'gentle' ? gentle(kind) : kind, rand = randomFrom(seed);
+const has = (word: string) => process.argv.slice(4).includes(word), rand = randomFrom(seed);
+let style = has('late-weapon') ? LATE_WEAPON : DIVIDED;
+if (has('gentle')) style = gentle(style);
+if (has('teased')) style = teased(style);
+if (has('baited')) style = baited(style);
 for (let n = 0; n < count; n++) console.log(mapText(Array.from(makeMap(style, rand).tiles, (code) => TILES[code])).replaceAll('\n', ''));

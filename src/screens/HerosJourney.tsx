@@ -4,7 +4,7 @@ import { Board, NAMES, Picture, TileFace } from '../components/JourneyBoard';
 import { Gravestone, KnightFigure } from '../components/Knight';
 import {
   FOES, ITEMS, LINES, MAX_ENERGY,
-  isFoe, openCount, neighbors, saveJourney, saveJourneyRun, savedJourney, tryStep, usesEnergy, walk, weaponsOn,
+  isFoe, isRoundTrip, movesLeft, neighbors, saveJourney, saveJourneyRun, savedJourney, startOf, tryStep, usesEnergy, walk, weaponsOn,
   type Foe, type Item, type Journey, type Knight, type SavedJourney, type Tile, type Weapons,
 } from '../logic/journey';
 import { prepareJourney, takeJourney } from '../logic/journeyMaps';
@@ -15,7 +15,9 @@ import { CheckRow } from './HiddenPipes';
 import { MapEditor } from './MapEditor';
 
 /**
- * Hero's Journey 1.9: forests on the blocked tiles, a knight and a path in blue, rays under the weapons, items that fly into
+ * Hero's Journey 2.0: he sets out from the castle itself and his last move takes him back onto it. New maps, each with a line
+ * of trees and locks across it, some with a monster or a hole that he could deal with early but has to leave for later.
+ * 1.9: forests on the blocked tiles, a knight and a path in blue, rays under the weapons, items that fly into
  * the pack, and a sound and a gravestone for each defeated monster.
  * 1.8: the ghost takes a candle and nothing else, the vampire no longer takes a shield, and any of the three
  * can be the first to fall. New maps, most of them with wrong ways that still reach the weapon he needs first.
@@ -61,7 +63,7 @@ export function HerosJourney({ onExit }: { onExit: () => void }) {
   };
   if (test) {
     const back = () => { setTest(null); window.scrollTo(0, 0); };
-    return <Round key={test.id} test saved={{ journey: test.journey, path: [test.journey.tiles.indexOf('start')], elapsedMs: 0 }} making={false} onExit={back} onAgain={() => tryOut(test.journey)} />;
+    return <Round key={test.id} test saved={{ journey: test.journey, path: [startOf(test.journey.tiles)], elapsedMs: 0 }} making={false} onExit={back} onAgain={() => tryOut(test.journey)} />;
   }
   if (editing) return <MapEditor open={editing === 'last' ? undefined : editing} onExit={() => setEditing(null)} onTest={tryOut} />;
   if (!game) return <Intro onExit={onExit} making={making} onStart={start} onContinue={open} onEdit={() => edit('last')} />;
@@ -105,7 +107,7 @@ function Intro({ making, onStart, onContinue, onEdit, onExit }: {
       <div class="fc-intro fade-in-late">
         <div class="deco fc-rules">
           <h2>How to play</h2>
-          <p>Lead the knight through every tile once, and finish at his castle.</p>
+          <p>The knight sets out from his castle. Lead him through every tile once, and back home at the end.</p>
           <div class="hj-legend">
             {row(['shovel', 'hole'], 'A shovel gets him across one hole.')}
             {row(['key', 'lock'], 'A key opens one lock.')}
@@ -113,7 +115,7 @@ function Intro({ making, onStart, onContinue, onEdit, onExit }: {
             {row(['candle', 'ghost'], 'With the candle, he casts a spell on the ghost.')}
             {row(['garlic', 'vampire'], 'The vampire takes the sword and the garlic.')}
           </div>
-          <p>He keeps the sword, the candle and the garlic, but can carry only one shovel and one key at a time. Tiles he can enter next are outlined in green. Tap anywhere on his path to go back there.</p>
+          <p>He keeps the sword, the candle and the garlic, but can carry only one shovel and one key at a time. Tiles he can enter next are outlined in blue. Tap anywhere on his path to go back there, or tap the castle to start over.</p>
         </div>
         <span class="fc-note center">Every board has exactly one solution. Leave any time and your path is saved.</span>
         <CheckRow label="Map editor" on={editor} onChange={(on) => { setEditor(on); saveEditor(on); }} />
@@ -160,6 +162,9 @@ function Flight({ item, at, onLand }: { item: Item; at: number; onLand: () => vo
   return <span ref={ref} class="hj-flight" aria-hidden="true"><Picture tile={item} monster="" /></span>;
 }
 
+/** So many moves from home, tapping the castle no longer takes him back to the start. */
+const HOME_STRETCH = 5;
+
 type Phase = 'play' | 'home' | 'shown';
 
 /** One board. A `test` of a map from the editor isn't saved or counted, and exits to the editor. */
@@ -202,7 +207,7 @@ function Round({ saved, making, test = false, onExit, onAgain, onEdit }: { saved
   const knight = useMemo(() => walk(tiles, path), [path]);
   const at = path[path.length - 1];
   const next = useMemo(() => new Set(neighbors(at).filter((i) => tryStep(tiles, path, i, knight) === 'ok')), [path]);
-  const left = openCount(tiles) - path.length;
+  const left = movesLeft(tiles, path);
   /** With lasting weapons he picks his own fights. An unfinished board from 1.4 has a fixed order instead. */
   const weapons = weaponsOn(tiles), free = weapons !== null;
   /** Whether he hunts the zombie, the ghost and the vampire. An unfinished board from before 1.4 has plain monsters. */
@@ -226,7 +231,9 @@ function Round({ saved, making, test = false, onExit, onAgain, onEdit }: { saved
 
   const tap = (i: number) => {
     if (phase !== 'play') return;
-    const visited = path.indexOf(i);
+    // The castle takes him back to the start, but near the end it only waits for his last move.
+    const castle = isRoundTrip(tiles) && tiles[i] === 'castle';
+    const visited = castle && left <= HOME_STRETCH ? -1 : path.indexOf(i);
     if (visited >= 0) {
       if (visited < path.length - 1) go(path.slice(0, visited + 1));
       return;
@@ -290,7 +297,7 @@ function Round({ saved, making, test = false, onExit, onAgain, onEdit }: { saved
       <ActivityHeader title={info.title} onExit={() => { save(); onExit(); }} startedAt={startedAt} />
       <div class="fc-body">
         {!hunting ? <Status knight={knight} flight={flight} />
-          : knight.beaten === foes.length ? <GoHome left={left} />
+          : knight.beaten === foes.length ? <GoHome left={isRoundTrip(tiles) ? left - 1 : left} />
           : weapons ? <Hunt weapons={weapons} foes={foes} beaten={path.map((i) => tiles[i]).filter(isFoe)} pack={knight.pack} />
           : <Target beaten={knight.beaten} />}
         <Board journey={journey} path={path} shine next={next} refused={said?.at} cheer={cheer} onTap={tap} />
@@ -362,7 +369,7 @@ function GoHome({ left }: { left: number }) {
       <span class="hj-aim">
         <span class="sc muted fc-small">evil vanquished</span>
         <b>Time to go home</b>
-        <span class="fc-note">{left} {left === 1 ? 'tile' : 'tiles'} left to explore</span>
+        <span class="fc-note">{left ? `${left} ${left === 1 ? 'tile' : 'tiles'} left to explore` : 'One last step'}</span>
       </span>
     </div>
   );

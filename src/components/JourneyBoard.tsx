@@ -1,4 +1,4 @@
-import { FOOD, SIZE, isFoe, type Journey, type Tile } from '../logic/journey';
+import { FOOD, SIZE, isFoe, isRoundTrip, type Journey, type Tile } from '../logic/journey';
 import { Forest } from './Forest';
 import { KnightFigure, Shovel } from './Knight';
 
@@ -34,7 +34,12 @@ export function Board({ journey, path, shine, next, refused, cheer, onTap }: {
   journey: Pick<Journey, 'tiles' | 'monster'>; path: number[]; /** Rays under the weapons he hasn't picked up yet. */ shine?: boolean; next?: Set<number>; refused?: number; cheer?: { id: number; at: number; text: string } | null; onTap?: (i: number) => void;
 }) {
   const { tiles, monster } = journey;
-  const been = new Set(path), at: number | undefined = path[path.length - 1];
+  const at: number | undefined = path[path.length - 1], round = isRoundTrip(tiles);
+  // The castle stays as it is, since he comes back to it.
+  const been = new Set(round ? path.slice(1).filter((i) => i !== path[0]) : path);
+  /** Where his trail begins: the start tile, or the edge of the castle that he left by. */
+  const from = path.length < 2 || !round ? path[0] : null;
+  const [x0, y0] = from !== null ? [x(from), y(from)] : [(x(path[0]) + x(path[1])) / 2, (y(path[0]) + y(path[1])) / 2];
   return (
     <div class="hj-board">
       {tiles.map((tile, i) => {
@@ -51,8 +56,8 @@ export function Board({ journey, path, shine, next, refused, cheer, onTap }: {
       })}
       <Forest tiles={tiles} />
       <svg class="hj-trail" viewBox={`0 0 ${SIZE * 100} ${SIZE * 100}`} aria-hidden="true">
-        {at !== undefined && <circle cx={x(path[0])} cy={y(path[0])} r="13" />}
-        <polyline points={path.map((i) => `${x(i)},${y(i)}`).join(' ')} />
+        {at !== undefined && <circle cx={x0} cy={y0} r="13" />}
+        <polyline points={[`${x0},${y0}`, ...path.slice(1).map((i) => `${x(i)},${y(i)}`)].join(' ')} />
       </svg>
       {at !== undefined && (
         <div class="hj-knight" style={{ left: `${((at % SIZE) * 100) / SIZE}%`, top: `${(Math.floor(at / SIZE) * 100) / SIZE}%` }}>

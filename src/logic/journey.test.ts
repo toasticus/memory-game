@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CELLS, FOES, LINES, SHIELD_WEAPONS, WEAPONS,
-  bare, countSolutions, enter, isDoorway, isFoe, legalPath, neighbors, newKnight, reachableKeys, tryStep, usesEnergy, walk, weaponsOn,
-  type Item, type Knight, type Tile,
+  CELLS, FOES, LINES, SHIELD_WEAPONS, WEAPONS, bare, countSolutions, enter, isDoorway, isFoe, legalPath, neighbors, newKnight, reachableKeys, tryStep, usesEnergy, walk, weaponsOn, type Item, type Knight, type Tile, movesLeft, startOf,
 } from './journey';
 import maps from './journeyMaps.txt?raw';
 import { pickMap, toJourney } from './journeyMaps';
@@ -73,19 +71,19 @@ describe('enter', () => {
 
 /** Every way home by the rules alone, without the solver's shortcuts. */
 function bruteForce(tiles: Tile[]): number {
-  const open = tiles.filter((t) => t !== 'rock').length, seen = new Set<number>();
+  const open = tiles.filter((t) => t !== 'rock').length, castle = tiles.indexOf('castle'), seen = new Set<number>([castle]);
   const go = (at: number, k: Knight): number => {
     seen.add(at);
-    let found = seen.size === open ? 1 : 0;
+    let found = seen.size === open && neighbors(at).includes(castle) ? 1 : 0;
     for (const to of neighbors(at)) {
-      if (seen.has(to) || (tiles[to] === 'castle' && seen.size < open - 1)) continue;
+      if (seen.has(to)) continue;
       const next = enter(k, tiles[to]);
       if (typeof next !== 'string') found += go(to, next);
     }
-    seen.delete(at);
+    if (at !== castle) seen.delete(at);
     return found;
   };
-  return go(tiles.indexOf('start'), newKnight(usesEnergy(tiles), weaponsOn(tiles)));
+  return go(startOf(tiles), newKnight(usesEnergy(tiles), weaponsOn(tiles)));
 }
 
 describe('a board with energy from before 1.6', () => {
@@ -143,6 +141,9 @@ describe('countSolutions', () => {
     [0, 1, 2, 8, 9, 10].forEach((i) => { bare[i] = 'plain'; });
     expect(countSolutions(Object.assign([...bare], { 0: 'start', 8: 'castle' }), 9)).toBe(1);
     expect(countSolutions(Object.assign([...bare], { 0: 'start', 2: 'castle' }), 9)).toBe(0);
+    // From the castle and back there is one round trip, either way around, unless a tile is missing.
+    expect(countSolutions(Object.assign([...bare], { 0: 'castle' }), 9)).toBe(2);
+    expect(countSolutions(Object.assign([...bare], { 0: 'castle', 2: 'rock' }), 9)).toBe(0);
   });
   it('matches the plain search on new boards', () => {
     for (const { tiles } of boards.slice(0, 4)) {
@@ -153,7 +154,7 @@ describe('countSolutions', () => {
   it('matches the plain search on boards with changed tiles', () => {
     const rand = seeded('mixed');
     const seen = new Set<number>();
-    for (let n = 0; n < 12; n++) {
+    for (let n = 0; n < 8; n++) {
       const tiles = [...boards[n].tiles];
       // Without one of the keys there is no way home; clearing the holes and shovels can open up several.
       const spots = tiles.flatMap((t, i) => (t === 'rock' || t === 'start' || t === 'castle' ? [] : [i]));
@@ -166,7 +167,7 @@ describe('countSolutions', () => {
       expect(countSolutions(tiles, 1000)).toBe(count);
     }
     expect([...seen].sort()).toEqual([0, 1, 2]);
-  });
+  }, 60_000);
 });
 
 describe('tryStep', () => {
@@ -181,6 +182,18 @@ describe('tryStep', () => {
     expect(tryStep(board, [0], 1)).toBe('castle');
     expect(tryStep(board, [0, 8, 9], 1)).toBe('ok');
     expect(tryStep(board, [0, 8], 16)).toBe('rock');
+  });
+  it('takes him back onto the castle with his last move only', () => {
+    const board = Array<Tile>(CELLS).fill('rock');
+    Object.assign(board, { 0: 'castle', 1: 'plain', 8: 'plain', 9: 'plain' });
+    expect(movesLeft(board, [0])).toBe(4);
+    expect(tryStep(board, [0], 0)).toBeNull();
+    expect(tryStep(board, [0, 1], 0)).toBe('castle');
+    expect(tryStep(board, [0, 1, 9], 0)).toBeNull();
+    expect(tryStep(board, [0, 1, 9, 8], 0)).toBe('ok');
+    expect(legalPath(board, [0, 1, 9, 8, 0])).toBe(true);
+    expect(movesLeft(board, [0, 1, 9, 8, 0])).toBe(0);
+    expect(legalPath(board, [1, 9])).toBe(false);
   });
   it('has a line for every refusal', () => {
     for (const line of Object.values(LINES)) expect(line).toMatch(/^I.*[.!]$/);

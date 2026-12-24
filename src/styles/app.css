@@ -715,7 +715,10 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .hj-edit { touch-action: none; user-select: none; }
 .hj-edit .hj-cell > button { touch-action: none; cursor: crosshair; }
 .hj-verdict.good { color: var(--hj-won); }
-.hj-palette { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.hj-palette { display: grid; grid-template-columns: repeat(42, 1fr); gap: 6px 0; margin: 0 -3px; }
+/* Seven above and six below. */
+.hj-palette > button { grid-column: span 6; margin: 0 3px; }
+.hj-palette > button:nth-child(n + 8) { grid-column: span 7; }
 .hj-palette > button { height: 42px; min-width: 0; padding: 0; display: flex; align-items: center; justify-content: center; font-size: 24px; line-height: 1; border: 1px solid var(--gold); background: var(--card); }
 .hj-palette > button[aria-checked='true'] { outline: 3px solid var(--ink); outline-offset: 0; }
 .hj-palette > button svg { height: 34px; width: auto; }
@@ -724,7 +727,7 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .hj-palette > .is-hole { background: var(--hj-hole); }
 .hj-palette > .is-lock { background: var(--hj-lock); }
 .hj-palette > .is-monster { background: var(--hj-monster); }
-.hj-palette > .is-start { background: var(--hj-here); }
+.hj-palette > .is-castle { box-shadow: inset 0 0 0 2px var(--ink); }
 .hj-tools .btn-line { padding: 0 6px; }
 .hj-hunt { padding: 9px 11px; display: flex; gap: 9px; height: 90px; box-sizing: border-box; }
 .hj-hunt > span { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--gold); }

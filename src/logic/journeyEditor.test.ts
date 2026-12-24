@@ -69,10 +69,9 @@ describe('checkMap', () => {
   });
   it('gives up on a map that is too open', () => {
     const open = blankMap();
-    // Both ends on the same color of a checkerboard: no way home, but far too much to try.
-    const none = paint(open, 0, 'start');
     expect(checkMap(open).ways).toHaveLength(2);
-    expect(checkMap(paint(none, 2, 'castle'), 10_000)).toEqual({ ways: [], sure: false });
+    // An odd number of tiles: no round trip, but far too much to try.
+    expect(checkMap(paint(open, 27, 'rock'), 10_000)).toEqual({ ways: [], sure: false });
   });
 });
 
@@ -80,11 +79,15 @@ describe('modern', () => {
   it('turns the shield into the candle', () => {
     expect(modern(['shield', 'sword', 'plain'])).toEqual(['candle', 'sword', 'plain']);
   });
+  it('lets him set out from the castle', () => {
+    expect(modern(['start', 'castle', 'plain'])).toEqual(['plain', 'castle', 'plain']);
+    expect(modern(['start', 'rock', 'plain'])).toEqual(['castle', 'rock', 'plain']);
+  });
 });
 
 describe('mapText', () => {
   it('writes eight lines', () => {
-    expect(mapText(paint(blankMap(), 0, 'garlic')).split('\n')).toEqual(['g.......', ...Array(6).fill('........'), '...CS...']);
+    expect(mapText(paint(blankMap(), 0, 'garlic')).split('\n')).toEqual(['g.......', ...Array(6).fill('........'), '...C....']);
     expect(readMap(mapText(blankMap()))).toEqual(blankMap());
   });
 });

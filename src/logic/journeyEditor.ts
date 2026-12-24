@@ -4,23 +4,25 @@ import { CELLS, SIZE, type Tile } from './journey';
 
 /** What can be painted, in the order of the palette. */
 export const PALETTE: Tile[] = [
-  'plain', 'rock', 'key', 'lock', 'shovel', 'hole', 'start',
-  'sword', 'candle', 'garlic', 'zombie', 'ghost', 'vampire', 'castle',
+  'plain', 'rock', 'key', 'lock', 'shovel', 'hole', 'castle',
+  'sword', 'candle', 'garlic', 'zombie', 'ghost', 'vampire',
 ];
 /** A map has at most one of each of these. */
-const SINGLE: Tile[] = ['start', 'castle', 'sword', 'candle', 'garlic', 'zombie', 'ghost', 'vampire'];
+const SINGLE: Tile[] = ['castle', 'sword', 'candle', 'garlic', 'zombie', 'ghost', 'vampire'];
 export const isSingle = (tile: Tile) => SINGLE.includes(tile);
 
-/** An empty map with the hero beside his castle. */
+/** An empty map with only the castle. */
 export function blankMap(): Tile[] {
   const tiles = Array<Tile>(CELLS).fill('plain');
   tiles[CELLS - SIZE / 2 - 1] = 'castle';
-  tiles[CELLS - SIZE / 2] = 'start';
   return tiles;
 }
 
-/** A map from before 1.8 with the rules of today: the candle takes the place of the shield. */
-export const modern = (tiles: Tile[]): Tile[] => tiles.map((t) => (t === 'shield' ? 'candle' : t));
+/** An older map with the rules of today: the candle takes the place of the shield, and he sets out from the castle. */
+export const modern = (tiles: Tile[]): Tile[] => {
+  const start: Tile = tiles.includes('castle') ? 'plain' : 'castle';
+  return tiles.map((t) => (t === 'shield' ? 'candle' : t === 'start' ? start : t));
+};
 
 /** Paints a tile. If there can only be one of it, it moves there. */
 export function paint(tiles: Tile[], i: number, tile: Tile): Tile[] {
