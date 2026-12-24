@@ -9,12 +9,14 @@ import { mapName } from './journeyNames';
  */
 
 export const RATINGS = [
-  'Boring map', 'Easy but I liked it', 'OK map', 'Good map', 'I like how this map looks', 'This map had very fun moments', 'Awesome map', 'Frustrating map',
+  'Bland map', 'OK map', 'Good map', 'Great map', 'Awesome map', 'Noteworthy map', 'Map looks bad', 'Map looks good',
 ] as const;
 export type Rating = (typeof RATINGS)[number];
 
 /** A stay on one tile, with the path up to there. */
 export interface Wait { ms: number; path: number[] }
+/** A moment he marked himself: his path has failed, or something about the map delighted him. */
+export interface Mark { kind: 'stuck' | 'wow'; ms: number; path: number[] }
 /** How many of the longest stays to keep. The first one, on the castle, is kept apart because he looks over the whole map then. */
 export const LONGEST = 2;
 
@@ -27,6 +29,9 @@ export interface Track {
   movedAt: number;
   steps: number; backs: number; startOvers: number; resets: number;
   rating?: Rating;
+  marks?: Mark[];
+  /** What he wrote about the map. */
+  note?: string;
   /** He was already on his way when the tracking began. */
   partial?: boolean;
 }
@@ -86,9 +91,11 @@ export function record({ tiles, made, axe, fences, level }: Pick<Journey, 'tiles
   const { movedAt, ...rest } = end === 'home' ? track : stayed(track, path, ms);
   saveRecords([...savedRecords(), { ...rest, endedAt, app, made: made ?? 'before 2.1', map: mapText(tiles).replaceAll('\n', ''), ...(axe ? { axe } : {}), ...(fences ? { fences } : {}), ...(level ? { level } : {}), end, ms, path }]);
 }
-/** Changes the rating of a finished game. */
-export function rate(endedAt: number, rating: Rating | undefined) {
-  saveRecords(savedRecords().map((r) => (r.endedAt === endedAt ? { ...r, rating } : r)));
+/** What he thinks of a map. */
+export type Feedback = Pick<Track, 'rating' | 'marks' | 'note'>;
+/** Changes the feedback on a finished game. */
+export function amend(endedAt: number, feedback: Feedback) {
+  saveRecords(savedRecords().map((r) => (r.endedAt === endedAt ? { ...r, ...feedback } : r)));
 }
 
 const copiedUntil = () => { try { return Number(localStorage.getItem(COPIED_KEY)) || 0; } catch { return 0; } };
@@ -120,10 +127,13 @@ export function recordsText(records: PlayRecord[]): string {
       `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`,
       `app ${r.app}`, `${r.level ? `${r.level} ` : r.axe ? 'axe ' : ''}map ${r.made} ${mapName(r.map)}`, [r.map, ...(r.fences ?? []).map(fenceText)].join(' '), r.end, seconds(r.ms), `first look ${seconds(r.opening ?? r.ms)}`,
       ...r.waits.map((w) => `wait ${seconds(w.ms)} at ${pathText(w.path)}`),
+      ...(r.marks ?? []).map((m) => `${m.kind} after ${seconds(m.ms)} at ${pathText(m.path)}`),
       `steps ${r.steps}`, `back ${r.backs}`, `start over ${r.startOvers}`, `reset ${r.resets}`,
       ...(r.end === 'home' ? [] : [`ended at ${pathText(r.path)}`]),
       ...(r.partial ? ['tracked in part'] : []),
       r.rating ?? 'not rated',
+      // On one line and without the sign between the parts.
+      ...(r.note?.trim() ? [`note: ${r.note.trim().replace(/\s+/g, ' ').replaceAll('|', '/')}`] : []),
     ].join(' | ');
   });
   return [`Hero's Journey play records: ${records.length}`, ...lines].join('\n');

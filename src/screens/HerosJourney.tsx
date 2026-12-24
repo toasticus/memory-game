@@ -12,7 +12,7 @@ import {
 import { LEVELS, prepareJourney, takeJourney } from '../logic/journeyMaps';
 import { boardName } from '../logic/journeyNames';
 import {
-  RATINGS, markCopied, moved, newRecords, newTrack, rate, record, recordsText, trackOf, type PlayRecord, type Rating,
+  RATINGS, amend, markCopied, moved, newRecords, newTrack, record, recordsText, trackOf, type Feedback, type Mark, type PlayRecord,
 } from '../logic/journeyRecords';
 import * as sfx from '../logic/sfx';
 import { ACTIVITIES, useApp } from '../store/app';
@@ -21,7 +21,10 @@ import { CheckRow } from './HiddenPipes';
 import { MapEditor } from './MapEditor';
 
 /**
- * Hero's Journey 2.2: four levels. Easy ones are new maps with no holes and many trees, and very hard ones need the axe.
+ * Hero's Journey 2.3: churches, which he can walk over twice, and fences in the map editor. While playing, one button opens
+ * everything he can tell about a map: that he is stuck, a wow, a rating and a note, all kept with the record of the game.
+ * After a test of a map, his path stays drawn over it in the editor.
+ * 2.2: four levels. Easy ones are new maps with no holes and many trees, and very hard ones need the axe.
  * Fences between tiles keep players from wasting time on dull mistakes, fewer of them the harder the level.
  * Every map has a name of five letters.
  * 2.1: every game is recorded with its map, the time and his longest stops, to find out what makes a map hard.
@@ -60,10 +63,12 @@ export function HerosJourney({ onExit }: { onExit: () => void }) {
   };
   const [making, setMaking] = useState(false);
   /** The board to open in the editor, or the last map edited. */
-  const [editing, setEditing] = useState<Tile[] | 'last' | null>(null);
-  const edit = (what: Tile[] | 'last') => { setGame(null); setEditing(what); window.scrollTo(0, 0); };
+  const [editing, setEditing] = useState<Journey | 'last' | null>(null);
+  const edit = (what: Journey | 'last') => { setGame(null); setTrail(undefined); setEditing(what); window.scrollTo(0, 0); };
   /** A map from the editor being tried out. */
   const [test, setTest] = useState<{ id: number; journey: Journey } | null>(null);
+  /** His path in the last test. */
+  const [trail, setTrail] = useState<number[]>();
   const tryOut = (journey: Journey) => { sfx.unlockAudio(); setTest({ id: Date.now(), journey }); setEditing('last'); window.scrollTo(0, 0); };
   const start = async () => {
     if (making) return;
@@ -75,12 +80,12 @@ export function HerosJourney({ onExit }: { onExit: () => void }) {
     open({ journey, path: [journey.solution[0]], elapsedMs: 0 });
   };
   if (test) {
-    const back = () => { setTest(null); window.scrollTo(0, 0); };
+    const back = (path: number[]) => { setTest(null); setTrail(path); window.scrollTo(0, 0); };
     return <Round key={test.id} test saved={{ journey: test.journey, path: [startOf(test.journey.tiles)], elapsedMs: 0 }} making={false} onExit={back} onAgain={() => tryOut(test.journey)} />;
   }
-  if (editing) return <MapEditor open={editing === 'last' ? undefined : editing} onExit={() => setEditing(null)} onTest={tryOut} />;
+  if (editing) return <MapEditor open={editing === 'last' ? undefined : editing} trail={trail} onExit={() => setEditing(null)} onTest={tryOut} />;
   if (!game) return <Intro onExit={onExit} making={making} onStart={start} onContinue={open} onEdit={() => edit('last')} />;
-  return <Round key={game.id} saved={game} making={making} onExit={onExit} onAgain={start} onEdit={game.journey.axe ? undefined : () => edit(game.journey.tiles)} />;
+  return <Round key={game.id} saved={game} making={making} onExit={onExit} onAgain={start} onEdit={game.journey.axe ? undefined : () => edit(game.journey)} />;
 }
 
 /** Keeps the record of an unfinished board that is about to make way for a new one. */
@@ -187,20 +192,44 @@ function CopyRecords() {
   );
 }
 
-/** What he thinks of a map, picked from a list that opens over the screen. */
-function Rate({ rating, onRate }: { rating?: Rating; onRate: (rating?: Rating) => void }) {
+/** How long the button says that a mark was noted. */
+const NOTED_MS = 1500;
+
+/** Everything he can tell about a map, in a window over the screen. None of it changes the game. */
+function FeedbackButton({ feedback: { rating, note }, over, onTell, onMark, onOpen, onClose }: {
+  feedback: Feedback; /** The game has ended, so he can't be stuck. */ over?: boolean;
+  onTell: (part: Feedback) => void; onMark: (kind: Mark['kind']) => void; onOpen?: () => void; onClose?: () => void;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const close = () => dialog.current!.close();
+  const [noted, setNoted] = useState(0);
+  useEffect(() => {
+    if (!noted) return;
+    const later = setTimeout(() => setNoted(0), NOTED_MS);
+    return () => clearTimeout(later);
+  }, [noted]);
+  const mark = (kind: Mark['kind']) => { onMark(kind); setNoted(Date.now()); close(); };
   return (
     <>
-      <button type="button" class="btn-line" onClick={() => dialog.current!.showModal()}>{rating ?? 'Rate this map'}</button>
-      <dialog ref={dialog} class="hj-rate" aria-label="Rate this map" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
+      <button type="button" class="btn-line" onClick={() => { onOpen?.(); dialog.current!.showModal(); }}>{noted ? 'Noted' : 'Feedback'}</button>
+      <dialog ref={dialog} class="hj-feedback" aria-label="Feedback" onClose={onClose} onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
         <div class="deco">
-          <h2>Rate this map</h2>
-          {RATINGS.map((r) => (
-            <button key={r} type="button" class="btn-line" aria-pressed={r === rating} onClick={() => { onRate(r === rating ? undefined : r); close(); }}>{r}</button>
-          ))}
-          <button type="button" class="hj-cancel" onClick={close}>Cancel</button>
+          <h2>Feedback</h2>
+          <div class="hj-pair">
+            {!over && <button type="button" class="btn-ink" onClick={() => mark('stuck')}>I'm stuck</button>}
+            <button type="button" class="btn-ink" onClick={() => mark('wow')}>Wow!</button>
+          </div>
+          <span class="sc muted fc-small">rating</span>
+          <div class="hj-pair">
+            {RATINGS.map((r) => (
+              <button key={r} type="button" class="btn-line" aria-pressed={r === rating} onClick={() => onTell({ rating: r === rating ? undefined : r })}>{r}</button>
+            ))}
+          </div>
+          <label>
+            <span class="sc muted fc-small">notes on this map</span>
+            <textarea rows={3} value={note ?? ''} onInput={(e) => onTell({ note: e.currentTarget.value || undefined })} />
+          </label>
+          <button type="button" class="btn-line" onClick={close}>Done</button>
         </div>
       </dialog>
     </>
@@ -246,7 +275,7 @@ const HOME_STRETCH = 5;
 type Phase = 'play' | 'home' | 'shown';
 
 /** One board. A `test` of a map from the editor isn't saved or counted, and exits to the editor. */
-function Round({ saved, making, test = false, onExit, onAgain, onEdit }: { saved: SavedJourney; making: boolean; test?: boolean; onExit: () => void; onAgain: () => void; onEdit?: () => void }) {
+function Round({ saved, making, test = false, onExit: exit, onAgain, onEdit }: { saved: SavedJourney; making: boolean; test?: boolean; /** Gets the path he took. */ onExit: (path: number[]) => void; onAgain: () => void; onEdit?: () => void }) {
   const { day, openDailyStats } = useApp();
   const { journey } = saved;
   const { tiles, solution, axe, fences } = journey;
@@ -262,7 +291,18 @@ function Round({ saved, making, test = false, onExit, onAgain, onEdit }: { saved
   const [startedAt, setStartedAt] = useState(() => Date.now() - saved.elapsedMs);
   const [endedAt, setEndedAt] = useState<number>();
   const track = useRef(trackOf(saved));
-  const [rating, setRating] = useState(track.current.rating);
+  const [feedback, setFeedback] = useState<Feedback>({ rating: track.current.rating, marks: track.current.marks, note: track.current.note });
+  /** When the feedback window was opened. The clock waits until it is closed. */
+  const [pausedAt, setPausedAt] = useState<number>();
+  const paused = useRef<number | undefined>(undefined);
+  const pause = () => { if (phase === 'play' && paused.current === undefined) setPausedAt((paused.current = Date.now())); };
+  const resume = () => {
+    if (paused.current === undefined) return;
+    const gone = Date.now() - paused.current;
+    paused.current = undefined;
+    setPausedAt(undefined);
+    setStartedAt((t) => t + gone);
+  };
   /** Wiping the record takes a second tap too. */
   const [wipe, setWipe] = useState(false);
 
@@ -271,7 +311,7 @@ function Round({ saved, making, test = false, onExit, onAgain, onEdit }: { saved
   live.current = { path, startedAt, playing: phase === 'play' };
   const save = () => {
     const l = live.current;
-    if (l.playing && !test) saveJourney({ journey, path: l.path, elapsedMs: Date.now() - l.startedAt, track: track.current });
+    if (l.playing && !test) saveJourney({ journey, path: l.path, elapsedMs: (paused.current ?? Date.now()) - l.startedAt, track: track.current });
   };
   useEffect(save, [path]);
   useEffect(() => {
@@ -281,12 +321,14 @@ function Round({ saved, making, test = false, onExit, onAgain, onEdit }: { saved
       else if (away !== null) {
         const gone = Date.now() - away;
         away = null;
-        setStartedAt((t) => t + gone);
+        if (paused.current === undefined) setStartedAt((t) => t + gone);
       }
     };
     document.addEventListener('visibilitychange', onVisibility);
     return () => { document.removeEventListener('visibilitychange', onVisibility); if (!document.hidden) save(); };
   }, []);
+
+  const onExit = () => exit(live.current.path);
 
   const knight = useMemo(() => walk(tiles, path, axe), [path]);
   const at = path[path.length - 1];
@@ -319,7 +361,8 @@ function Round({ saved, making, test = false, onExit, onAgain, onEdit }: { saved
     if (phase !== 'play') return;
     // The castle takes him back to the start, but near the end it only waits for his last move.
     const castle = isRoundTrip(tiles) && tiles[i] === 'castle';
-    const visited = castle && left <= HOME_STRETCH ? -1 : path.indexOf(i);
+    // A church he can walk over again takes him there, and otherwise back to when he last stood on it.
+    const visited = (castle && left <= HOME_STRETCH) || (tiles[i] === 'church' && next.has(i)) ? -1 : castle ? path.indexOf(i) : path.lastIndexOf(i);
     if (visited >= 0) {
       if (visited < path.length - 1) go(path.slice(0, visited + 1));
       return;
@@ -347,17 +390,22 @@ function Round({ saved, making, test = false, onExit, onAgain, onEdit }: { saved
     saveJourney(null);
   };
 
-  const pickRating = (r?: Rating) => {
-    setRating(r);
-    track.current = { ...track.current, rating: r };
-    if (endedAt) rate(endedAt, r); else save();
+  const tell = (part: Feedback) => {
+    const all = { ...feedback, ...part };
+    setFeedback(all);
+    track.current = { ...track.current, ...all };
+    if (endedAt) amend(endedAt, all); else save();
   };
+  const mark = (kind: Mark['kind']) =>
+    tell({ marks: [...(feedback.marks ?? []), { kind, ms: (endedAt ?? paused.current ?? Date.now()) - startedAt, path }] });
 
   /** For when real life got in the way: back on the castle with nothing recorded for this map yet. */
   const reset = () => {
     if (!wipe) { setWipe(true); setGiveUp(false); return; }
     const now = Date.now();
-    track.current = { ...newTrack(track.current.resets + 1), rating };
+    const { rating, note } = feedback;
+    track.current = { ...newTrack(track.current.resets + 1), rating, note };
+    setFeedback({ rating, note });
     live.current.startedAt = now;
     setStartedAt(now);
     setFlight(null);
@@ -390,7 +438,7 @@ function Round({ saved, making, test = false, onExit, onAgain, onEdit }: { saved
           <Board journey={journey} path={home ? path : solution} />
           {!test && <MapName name={name} level={journey.level} />}
           <div class="result-actions">
-            {!test && <Rate rating={rating} onRate={pickRating} />}
+            {!test && <FeedbackButton feedback={feedback} over onTell={tell} onMark={mark} />}
             <button type="button" class="btn-ink btn-wide" onClick={onExit}>{test ? 'Back to the editor' : 'Back to menu'}</button>
             <div class="result-pair hj-tools">
               <button type="button" class="btn-line" disabled={making} onClick={onAgain}>{making ? MAKING : test ? 'Test again' : 'Play again'}</button>
@@ -406,7 +454,7 @@ function Round({ saved, making, test = false, onExit, onAgain, onEdit }: { saved
   const line = said?.text ?? (next.size === 0 ? "I'm stuck! Let's go back a little." : null);
   return (
     <div class="screen activity heros-journey">
-      <ActivityHeader title={info.title} onExit={() => { save(); onExit(); }} startedAt={startedAt} />
+      <ActivityHeader title={info.title} onExit={() => { save(); onExit(); }} startedAt={startedAt} stopped={pausedAt} />
       <div class="fc-body">
         {!hunting ? <Status knight={knight} flight={flight} axe={axe} digs={digs} />
           : knight.beaten === foes.length ? <GoHome left={isRoundTrip(tiles) ? left - 1 : left} />
@@ -434,7 +482,7 @@ function Round({ saved, making, test = false, onExit, onAgain, onEdit }: { saved
         {!test && (
           <div class="result-pair hj-tools">
             <button type="button" class="btn-line" onClick={reset}>{wipe ? 'Tap again' : 'Reset data'}</button>
-            <Rate rating={rating} onRate={pickRating} />
+            <FeedbackButton feedback={feedback} onTell={tell} onMark={mark} onOpen={pause} onClose={resume} />
           </div>
         )}
       </div>

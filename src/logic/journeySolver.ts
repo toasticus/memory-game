@@ -1,17 +1,18 @@
 import { CELLS, SIZE, neighbors, startOf, type Tile } from './journey';
+import { edge } from './journeyFences';
 
 /** A quick solver for boards without energy, for the map editor and for making maps (tools/journey). */
 
 /** Tiles as numbers, which is a lot quicker. */
 export type Codes = Int8Array;
-export const TILES: Tile[] = ['plain', 'rock', 'start', 'castle', 'shovel', 'hole', 'key', 'lock', 'sword', 'candle', 'garlic', 'zombie', 'ghost', 'vampire'];
-export const PLAIN = 0, ROCK = 1, START = 2, CASTLE = 3, SHOVEL = 4, HOLE = 5, KEY = 6, LOCK = 7, SWORD = 8, CANDLE = 9, GARLIC = 10, ZOMBIE = 11, GHOST = 12, VAMPIRE = 13;
-export const toFoe = (code: number) => code >= ZOMBIE;
+export const TILES: Tile[] = ['plain', 'rock', 'start', 'castle', 'shovel', 'hole', 'key', 'lock', 'sword', 'candle', 'garlic', 'zombie', 'ghost', 'vampire', 'church'];
+export const PLAIN = 0, ROCK = 1, START = 2, CASTLE = 3, SHOVEL = 4, HOLE = 5, KEY = 6, LOCK = 7, SWORD = 8, CANDLE = 9, GARLIC = 10, ZOMBIE = 11, GHOST = 12, VAMPIRE = 13, CHURCH = 14;
+export const toFoe = (code: number) => code >= ZOMBIE && code <= VAMPIRE;
 
 /** What he carries is one bit each: shovel 1, key 2, sword 4, candle 8, garlic 16. By tile: what it takes, gives and uses up. */
-export const NEEDS = [0, 0, 0, 0, 0, 1, 0, 2, 0, 0, 0, 4, 8, 20];
-export const GIVES = [0, 0, 0, 0, 1, 0, 2, 0, 4, 8, 16, 0, 0, 0];
-export const USES = [0, 0, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 0, 0];
+export const NEEDS = [0, 0, 0, 0, 0, 1, 0, 2, 0, 0, 0, 4, 8, 20, 0];
+export const GIVES = [0, 0, 0, 0, 1, 0, 2, 0, 4, 8, 16, 0, 0, 0, 0];
+export const USES = [0, 0, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 0, 0, 0];
 /** His pack after stepping onto a tile, or -1 if he can't. The same rules as `enter`. */
 export const step = (pack: number, code: number) =>
   ((pack & NEEDS[code]) !== NEEDS[code] || (pack & GIVES[code]) ? -1 : (pack | GIVES[code]) & ~USES[code]);
@@ -90,10 +91,68 @@ export function waysHome(tiles: Codes, start: number, castle: number, limit: num
   return { ways: found, sure: positions <= effort };
 }
 
+/** The same for a map with churches or fences, which the bits above can't tell. It takes longer for each position. */
+export function waysAround(tiles: Codes, fences: number[], castle: number, limit: number, effort: number): { ways: number[][]; sure: boolean } {
+  const shut = new Set(fences), beside = NEIGHBORS.map((ns, i) => ns.filter((j) => tiles[j] !== ROCK && !shut.has(edge(i, j))));
+  /** How often he can still step onto each tile, and whether he has to. */
+  const visits = Array.from(tiles, (code) => (code === ROCK ? 0 : code === CHURCH ? 2 : 1)), due = Array.from(tiles, (code) => code !== ROCK);
+  let left = due.filter(Boolean).length, positions = 0;
+  const found: number[][] = [], way = [castle];
+
+  const hopefulFrom = (at: number): boolean => {
+    let forced = 0;
+    for (let i = 0; i < CELLS; i++) {
+      if (!due[i] || i === castle) continue;
+      let ways = 0, near = false;
+      for (const j of beside[i]) { if (j === at) { ways++; near = true; } else if (visits[j]) ways++; }
+      // Every tile needs a way in and another way out. He has to go next to one beside him with only two, unless he can come back here.
+      if (ways < 2 || (ways === 2 && near && !visits[at] && ++forced > 1)) return false;
+    }
+    const seen = new Uint8Array(CELLS), stack = [at];
+    seen[at] = 1;
+    let reached = due[at] ? 1 : 0;
+    while (stack.length) {
+      for (const j of beside[stack.pop()!]) {
+        if (!visits[j] || seen[j]) continue;
+        seen[j] = 1;
+        if (due[j]) reached++;
+        if (j !== castle) stack.push(j);
+      }
+    }
+    return reached === left;
+  };
+  const go = (at: number, from: number, pack: number) => {
+    positions++;
+    for (const to of beside[at]) {
+      if (!visits[to] || to === from) continue;
+      if (to === castle) {
+        if (left === 1) found.push([...way, to]);
+        continue;
+      }
+      const after = step(pack, tiles[to]);
+      if (after < 0) continue;
+      const first = due[to];
+      visits[to]--;
+      if (first) { due[to] = false; left--; }
+      if (hopefulFrom(to)) {
+        way.push(to);
+        go(to, at, after);
+        way.pop();
+      }
+      visits[to]++;
+      if (first) { due[to] = true; left++; }
+      if (found.length >= limit || positions > effort) return;
+    }
+  };
+  go(castle, -1, 0);
+  return { ways: found, sure: positions <= effort };
+}
+
 /** What a map from the editor comes to: up to two ways home. Not `sure` when it is too open to try everything. */
 export interface MapCheck { ways: number[][]; sure: boolean }
-export function checkMap(tiles: Tile[], effort = 2_000_000): MapCheck {
-  const { ways, sure } = waysHome(Int8Array.from(tiles, (t) => TILES.indexOf(t)), startOf(tiles), tiles.indexOf('castle'), 2, effort);
+export function checkMap(tiles: Tile[], fences: number[] = [], effort = 2_000_000): MapCheck {
+  const codes = Int8Array.from(tiles, (t) => TILES.indexOf(t)), castle = tiles.indexOf('castle');
+  const { ways, sure } = fences.length || tiles.includes('church') ? waysAround(codes, fences, castle, 2, effort / 5) : waysHome(codes, startOf(tiles), castle, 2, effort);
   return { ways, sure: sure || ways.length > 1 };
 }
 

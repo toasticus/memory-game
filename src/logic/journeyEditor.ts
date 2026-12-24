@@ -1,15 +1,26 @@
 import { CELLS, SIZE, type Tile } from './journey';
+import { edge, endsOf, fenceText } from './journeyFences';
 
 /** The map being drawn in the editor. */
 
+/** A fence goes on an edge and everything else on a tile. */
+export type Brush = Tile | 'fence';
 /** What can be painted, in the order of the palette. */
-export const PALETTE: Tile[] = [
-  'plain', 'rock', 'key', 'lock', 'shovel', 'hole', 'castle',
-  'sword', 'candle', 'garlic', 'zombie', 'ghost', 'vampire',
+export const PALETTE: Brush[] = [
+  'plain', 'rock', 'fence', 'key', 'lock', 'shovel', 'hole', 'castle',
+  'church', 'sword', 'candle', 'garlic', 'zombie', 'ghost', 'vampire',
 ];
 /** A map has at most one of each of these. */
 const SINGLE: Tile[] = ['castle', 'sword', 'candle', 'garlic', 'zombie', 'ghost', 'vampire'];
-export const isSingle = (tile: Tile) => SINGLE.includes(tile);
+export const isSingle = (tile: Brush) => (SINGLE as Brush[]).includes(tile);
+
+/** Every edge between two tiles. */
+const EDGES = Array.from({ length: CELLS }, (_, i) => [...(i % SIZE < SIZE - 1 ? [edge(i, i + 1)] : []), ...(i < CELLS - SIZE ? [edge(i, i + SIZE)] : [])]).flat();
+/** The edge whose middle is closest to a point on the board, given in tiles from the top left. The outer border has none. */
+export function nearestEdge(x: number, y: number): number {
+  const away = (fence: number) => { const [[c1, r1], [c2, r2]] = endsOf(fence); return Math.hypot((c1 + c2) / 2 - x, (r1 + r2) / 2 - y); };
+  return EDGES.reduce((best, fence) => (away(fence) < away(best) ? fence : best));
+}
 
 /** An empty map with only the castle. */
 export function blankMap(): Tile[] {
@@ -40,13 +51,17 @@ export function line(from: number, to: number): number[] {
 }
 
 const LETTERS: Partial<Record<Tile, string>> = {
-  plain: '.', rock: '#', start: 'S', castle: 'C', shovel: 'v', hole: 'o', key: 'k', lock: 'l', sword: 'd', candle: 'c', garlic: 'g', zombie: 'Z', ghost: 'G', vampire: 'V',
+  church: 'H', plain: '.', rock: '#', start: 'S', castle: 'C', shovel: 'v', hole: 'o', key: 'k', lock: 'l', sword: 'd', candle: 'c', garlic: 'g', zombie: 'Z', ghost: 'G', vampire: 'V',
 };
 /** Whether every tile has a letter, which those of older boards don't. */
 export const canWrite = (tiles: Tile[]) => tiles.every((t) => LETTERS[t]);
 /** The map as eight lines of letters, to paste into a message. */
 export const mapText = (tiles: Tile[]) =>
   Array.from({ length: SIZE }, (_, row) => tiles.slice(row * SIZE, (row + 1) * SIZE).map((t) => LETTERS[t]).join('')).join('\n');
+
+/** The same with a line for the fences, if there are any. */
+export const planText = ({ tiles, fences }: Plan) =>
+  mapText(tiles) + (fences.length ? `\nFences: ${[...fences].sort((a, b) => a - b).map(fenceText).join(' ')}` : '');
 
 /** The other way around. Line breaks don't matter. */
 export function readMap(text: string): Tile[] {
@@ -57,28 +72,40 @@ export function readMap(text: string): Tile[] {
 const MAP_KEY = 'herosJourney.map', PAST_KEY = 'herosJourney.mapPast';
 /** How many changes can be undone. */
 export const MOST_UNDO = 50;
+/** A map with its fences. */
+export interface Plan { tiles: Tile[]; fences: number[] }
 /** The map and what it was before each change, oldest first. */
-export interface Draft { tiles: Tile[]; past: Tile[][] }
+export interface Draft extends Plan { past: Plan[] }
+
+/** Puts a fence on an edge, or takes away the one that stands there. */
+export const toggleFence = (fences: number[], fence: number) => (fences.includes(fence) ? fences.filter((f) => f !== fence) : [...fences, fence]);
 
 const isMap = (tiles: unknown): tiles is Tile[] =>
-  Array.isArray(tiles) && tiles.length === CELLS && tiles.every((t) => PALETTE.includes(t)) && SINGLE.every((one) => tiles.filter((t) => t === one).length < 2);
+  Array.isArray(tiles) && tiles.length === CELLS && tiles.every((t) => t !== 'fence' && PALETTE.includes(t)) && SINGLE.every((one) => tiles.filter((t) => t === one).length < 2);
 
 /** A changed map that can be undone back to the one before. */
-export function change(draft: Draft, tiles: Tile[]): Draft {
-  if (tiles.every((t, i) => t === draft.tiles[i])) return draft;
-  return { tiles, past: [...draft.past, draft.tiles].slice(-MOST_UNDO) };
+export function change(draft: Draft, { tiles = draft.tiles, fences = draft.fences }: Partial<Plan>): Draft {
+  if (tiles.every((t, i) => t === draft.tiles[i]) && fences.length === draft.fences.length && fences.every((f) => draft.fences.includes(f))) return draft;
+  return { tiles, fences, past: [...draft.past, { tiles: draft.tiles, fences: draft.fences }].slice(-MOST_UNDO) };
 }
-export const undo = ({ tiles, past }: Draft): Draft => (past.length ? { tiles: past[past.length - 1], past: past.slice(0, -1) } : { tiles, past });
+export const undo = ({ past, ...now }: Draft): Draft => (past.length ? { ...past[past.length - 1], past: past.slice(0, -1) } : { ...now, past });
+
+/** A saved map. Before 2.3 it was only a list of tiles. */
+function readPlan(saved: unknown): Plan | null {
+  const { tiles, fences } = Array.isArray(saved) ? { tiles: saved, fences: [] } : ((saved ?? {}) as Partial<Plan>);
+  const now = Array.isArray(tiles) ? modern(tiles) : tiles;
+  return isMap(now) ? { tiles: now, fences: Array.isArray(fences) ? fences.filter((f) => EDGES.includes(f)) : [] } : null;
+}
 
 /** The last map edited, or a blank one. */
 export function savedDraft(): Draft {
   const read = (key: string): unknown => { try { return JSON.parse(localStorage.getItem(key) ?? 'null'); } catch { return null; } };
-  const saved = [read(MAP_KEY)].concat(read(PAST_KEY) ?? []).map((map) => (Array.isArray(map) ? modern(map) : map));
-  return { tiles: isMap(saved[0]) ? saved[0] : blankMap(), past: saved.slice(1).filter(isMap) };
+  const past = read(PAST_KEY);
+  return { ...(readPlan(read(MAP_KEY)) ?? { tiles: blankMap(), fences: [] }), past: (Array.isArray(past) ? past : []).map(readPlan).filter((p) => p !== null) };
 }
-export function saveDraft({ tiles, past }: Draft) {
+export function saveDraft({ past, ...now }: Draft) {
   try {
-    localStorage.setItem(MAP_KEY, JSON.stringify(tiles));
+    localStorage.setItem(MAP_KEY, JSON.stringify(now));
     localStorage.setItem(PAST_KEY, JSON.stringify(past));
   } catch { /* private mode */ }
 }

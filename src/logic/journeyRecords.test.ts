@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readMap } from './journeyEditor';
 import { readFence } from './journeyFences';
 import { mapName } from './journeyNames';
-import { markCopied, moved, newRecords, newTrack, pathText, rate, readPath, record, recordsText, savedRecords, trackOf } from './journeyRecords';
+import { amend, markCopied, moved, newRecords, newTrack, pathText, readPath, record, recordsText, savedRecords, trackOf } from './journeyRecords';
 
 const map = '#.l.k...d.#....C.#G..kv....#l##l..#.o....c.Z#..ok....#..gV##.v.#';
 const tiles = readMap(map);
@@ -54,7 +54,7 @@ describe('records', () => {
   it('are copied once, and can be rated afterwards', () => {
     record({ tiles, made: '2.0' }, '2.1', 'home', track, [15, 14, 15], 60_000, 1000);
     record({ tiles, made: '2.0' }, '2.1', 'solution', track, [15, 14], 33_000, 2000);
-    rate(1000, 'Good map');
+    amend(1000, { rating: 'Good map' });
     const first = newRecords();
     expect(first).toHaveLength(2);
     expect(first[1].waits).toEqual([{ ms: 30_000, path: [15, 14] }]);
@@ -65,10 +65,19 @@ describe('records', () => {
     expect(savedRecords()).toHaveLength(3);
   });
   it('take one line each', () => {
-    record({ tiles, made: '2.0' }, '2.1', 'solution', { ...track, rating: 'Frustrating map' }, [15, 14], 33_000, 2000);
+    record({ tiles, made: '2.0' }, '2.1', 'solution', { ...track, rating: 'Bland map' }, [15, 14], 33_000, 2000);
     const [head, line, ...rest] = recordsText(savedRecords()).split('\n');
     expect(head).toBe("Hero's Journey play records: 1");
-    expect(line).toContain(` | app 2.1 | map 2.0 ${mapName(map)} | ${map} | solution | 33s | first look 3s | wait 30s at L | steps 1 | back 0 | start over 0 | reset 0 | ended at L | Frustrating map`);
+    expect(line).toContain(` | app 2.1 | map 2.0 ${mapName(map)} | ${map} | solution | 33s | first look 3s | wait 30s at L | steps 1 | back 0 | start over 0 | reset 0 | ended at L | Bland map`);
+    expect(rest).toEqual([]);
+  });
+  it('end with his marks and notes', () => {
+    const marks = [{ kind: 'stuck' as const, ms: 12_000, path: [15, 14, 13] }, { kind: 'wow' as const, ms: 40_000, path: [15, 7] }];
+    record({ tiles, made: '2.0' }, '2.3', 'home', { ...track, marks }, [15], 50_000, 2000);
+    amend(2000, { marks, rating: 'Noteworthy map', note: ' Two starts | both wrong.\nLoved it! ' });
+    const [, line, ...rest] = recordsText(savedRecords()).split('\n');
+    expect(line).toContain(' | stuck after 12s at LL | wow after 40s at U | steps 1 | ');
+    expect(line.endsWith(' | Noteworthy map | note: Two starts / both wrong. Loved it!')).toBe(true);
     expect(rest).toEqual([]);
   });
   it('name the level and the fences', () => {
