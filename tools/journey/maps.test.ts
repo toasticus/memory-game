@@ -1,0 +1,93 @@
+import { describe, expect, it } from 'vitest';
+import { CELLS, FOES, SIZE, bare, countSolutions, isDoorway, isFoe, legalPath, neighbors, reachableKeys, walk, type Tile } from '../../src/logic/journey';
+import { readMap } from '../../src/logic/journeyEditor';
+import maps from '../../src/logic/journeyMaps.txt?raw';
+import { TILES, checkMap } from '../../src/logic/journeySolver';
+import { seeded } from '../../src/logic/rng';
+import { CONTENTS, DIVIDED, LATE_SWORD, NEAR_KEYS, emptyBlock, emptyTurns, fightOrder, goodMap } from './generate';
+import { wallSize } from './measure';
+
+const lines = maps.trim().split('\n');
+const boards = lines.map((line) => {
+  const tiles = readMap(line), { ways, sure } = checkMap(tiles);
+  return { tiles, ways, sure, solution: ways[0], style: tiles.filter((t) => t === 'rock').length === DIVIDED.rocks ? DIVIDED : LATE_SWORD };
+});
+const steps = (a: number, b: number) => Math.abs(Math.floor(a / SIZE) - Math.floor(b / SIZE)) + Math.abs((a % SIZE) - (b % SIZE));
+
+describe('the maps that come with the game', () => {
+  it('are all different, with everything on them', () => {
+    expect(new Set(lines).size).toBe(lines.length);
+    for (const { tiles, style } of boards) {
+      expect(tiles).toHaveLength(CELLS);
+      const count = (tile: Tile) => tiles.filter((t) => t === tile).length;
+      expect(count('rock')).toBe(style.rocks);
+      for (const [tile, n] of Object.entries(CONTENTS)) expect(count(tile as Tile)).toBe(n);
+    }
+  });
+  it('have exactly one solution', () => {
+    for (const { tiles, ways, sure, solution } of boards) {
+      expect(sure && ways.length).toBe(1);
+      expect(legalPath(tiles, solution)).toBe(true);
+      expect(walk(tiles, solution).beaten).toBe(FOES.length);
+    }
+  });
+  it('have one solution for the plain solver too', () => {
+    for (const { tiles } of boards.filter((_, n) => n % 20 === 0)) expect(countSolutions(tiles)).toBe(1);
+  });
+  it('start beside the castle, with keys in reach, and are not given away by the rocks', () => {
+    for (const { tiles } of boards) {
+      expect(neighbors(tiles.indexOf('start'))).toContain(tiles.indexOf('castle'));
+      expect(reachableKeys(tiles)).toBeGreaterThanOrEqual(NEAR_KEYS);
+      expect(checkMap(bare(tiles)).ways.length).toBeGreaterThan(1);
+    }
+  });
+  it('put every lock in a doorway, and no key right beside one', () => {
+    for (const { tiles, style } of boards) {
+      const locks = tiles.flatMap((t, i) => (t === 'lock' ? [i] : []));
+      for (const i of locks) {
+        expect(isDoorway(i, (x) => tiles[x] === 'rock')).toBe(true);
+        expect(neighbors(i).map((x) => tiles[x])).not.toContain('key');
+      }
+      if (style.wall) expect(wallSize(tiles.map((t) => (t === 'rock' ? 0 : 1)), locks, tiles.indexOf('start'))).toBeGreaterThanOrEqual(style.wall);
+    }
+  });
+  it('spread the fights out, each with a lock before it', () => {
+    for (const { tiles, solution, style } of boards) {
+      const at = (is: (t: Tile) => boolean) => solution.flatMap((i, n) => (is(tiles[i]) ? [n] : []));
+      const fights = at(isFoe), locks = at((t) => t === 'lock'), [a, b, c] = fights, [x, y, z] = fights.map((n) => solution[n]);
+      fights.forEach((n, k) => expect(locks[k]).toBeLessThan(n));
+      expect(a).toBeLessThanOrEqual(style.firstFight);
+      expect(Math.min(b - a, c - b)).toBeGreaterThanOrEqual(style.fightGap);
+      expect(solution.length - 1 - c).toBeGreaterThanOrEqual(style.homeGap);
+      expect(Math.min(steps(x, y), steps(y, z), steps(x, z))).toBeGreaterThanOrEqual(style.foeSpace);
+    }
+  });
+  it('follow the rules for a good map', () => {
+    for (const { tiles, solution, style } of boards) expect(goodMap(style, Int8Array.from(tiles, (t) => TILES.indexOf(t)), solution)).toBe(true);
+  });
+});
+
+describe('fightOrder', () => {
+  it('has the vampire last on 80% of boards, and the ghost second on 80% of those', () => {
+    const rand = seeded('order'), many = 20_000;
+    const orders = Array.from({ length: many }, () => fightOrder(rand));
+    const [zombie, ghost, vampire] = [11, 12, 13];
+    const last = orders.filter((o) => o[2] === vampire);
+    expect(orders.every((o) => [...o].sort().join() === [zombie, ghost, vampire].join())).toBe(true);
+    expect(last.length / many).toBeCloseTo(0.8, 1);
+    expect(last.filter((o) => o[1] === ghost).length / last.length).toBeCloseTo(0.8, 1);
+  });
+});
+
+describe('empty areas', () => {
+  it('are measured as blocks at least 2 wide and high', () => {
+    const empty = new Set([0, 1, 2, 3, 4, 5, 6, 7, 16, 17, 18, 24, 25, 26, 33]);
+    expect(emptyBlock((i) => empty.has(i))).toBe(6);
+    expect(emptyBlock((i) => i < SIZE)).toBe(0);
+  });
+  it('count turns in a row', () => {
+    const zigzag = [0, 8, 9, 1, 2, 10, 11];
+    expect(emptyTurns(() => true, zigzag)).toBe(5);
+    expect(emptyTurns((i) => i !== 9, zigzag)).toBe(3);
+  });
+});

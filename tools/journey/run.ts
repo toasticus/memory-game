@@ -1,0 +1,28 @@
+import { mapText } from '../../src/logic/journeyEditor';
+import { TILES } from '../../src/logic/journeySolver';
+import { DIVIDED, LATE_SWORD, makeMap } from './generate';
+
+/**
+ * Makes maps and prints them one per line, in the letters of the map editor: npm run maps -- <count> <seed> [divided|late-sword]
+ * A map takes a second or two, so run a few at once with different seeds and put the results together in
+ * src/logic/journeyMaps.txt.
+ */
+/** Random numbers that don't repeat. The app's own ones start over after 4 billion, which a few hundred maps use up. */
+function randomFrom(text: string): () => number {
+  let [a, b, c, n] = [1, 2, 3, 1].map((k) => { let h = 2166136261 ^ k; for (const ch of text) h = Math.imul(h ^ ch.charCodeAt(0), 16777619 + 2 * k); return h | 0; });
+  const next = () => {
+    const sum = (((a + b) | 0) + n) | 0;
+    n = (n + 1) | 0;
+    a = b ^ (b >>> 9);
+    b = (c + (c << 3)) | 0;
+    c = (c << 21) | (c >>> 11);
+    c = (c + sum) | 0;
+    return (sum >>> 0) / 4294967296;
+  };
+  for (let k = 0; k < 20; k++) next();
+  return next;
+}
+
+const [count, seed] = [Number(process.argv[2] ?? 10), process.argv[3] ?? 'maps'];
+const style = process.argv[4] === 'late-sword' ? LATE_SWORD : DIVIDED, rand = randomFrom(seed);
+for (let n = 0; n < count; n++) console.log(mapText(Array.from(makeMap(style, rand).tiles, (code) => TILES[code])).replaceAll('\n', ''));

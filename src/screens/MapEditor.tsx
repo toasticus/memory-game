@@ -3,8 +3,8 @@ import { Board, NAMES, Picture } from '../components/JourneyBoard';
 import { KnightFigure } from '../components/Knight';
 import { SIZE, isFoe, type Journey, type Tile } from '../logic/journey';
 import { PALETTE, blankMap, change, isSingle, line, mapText, paint, saveDraft, savedDraft, undo, type Draft } from '../logic/journeyEditor';
-import { checkMap, type MapCheck } from '../logic/journeyMaps';
-import { prepareJourney, takeJourney } from '../logic/nextJourney';
+import { checkMap, type MapCheck } from '../logic/journeySolver';
+import { prepareJourney, takeJourney } from '../logic/journeyMaps';
 import { ActivityHeader } from './Activity';
 
 /**
@@ -73,7 +73,6 @@ export function MapEditor({ open, onExit, onTest }: { /** Starts from this board
     const journey = await takeJourney();
     setDraft((d) => change(d, journey.tiles));
     setMaking(false);
-    prepareJourney();
   };
 
   const ways = check?.ways.length ?? 0;

@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CELLS, FOES, LINES, RECIPE, SIZE,
+  CELLS, FOES, LINES,
   bare, countSolutions, enter, isDoorway, isFoe, keepsWeapons, legalPath, neighbors, newKnight, reachableKeys, tryStep, usesEnergy, walk,
   type Item, type Knight, type Tile,
 } from './journey';
-import { EMPTY_BLOCK, EMPTY_TURNS, FIGHT_GAP, FIRST_FIGHT, FOE_SPACE, HOME_GAP, NEAR_KEYS, emptyBlock, emptyTurns, fightOrder, makeMap } from './journeyMaps';
+import maps from './journeyMaps.txt?raw';
+import { pickMap, toJourney } from './journeyMaps';
 import { seeded } from './rng';
 
 const knight = (energy: number | null, ...items: Item[]): Knight => {
@@ -87,100 +88,6 @@ describe('a board with energy from before 1.6', () => {
   });
 });
 
-describe('new boards', () => {
-  const rand = seeded('journey');
-  const boards = Array.from({ length: 60 }, () => makeMap(rand));
-  it('have everything on them and one solution', () => {
-    for (const { tiles, solution } of boards) {
-      expect(tiles.filter((t) => t === 'rock')).toHaveLength(RECIPE.rocks);
-      for (const [tile, count] of Object.entries(RECIPE.counts)) expect(tiles.filter((t) => t === tile)).toHaveLength(count);
-      expect(new Set(solution).size).toBe(CELLS - RECIPE.rocks);
-      expect(legalPath(tiles, solution)).toBe(true);
-      expect(tiles[solution[solution.length - 1]]).toBe('castle');
-      expect(walk(tiles, solution)).toEqual({ ...knight(null, 'sword', 'shield', 'garlic'), keeps: true, beaten: FOES.length });
-      expect(countSolutions(tiles)).toBe(1);
-    }
-  });
-  it('agree with a plain search of every path', () => {
-    for (const { tiles } of boards.slice(0, 8)) expect(bruteForce(tiles)).toBe(1);
-  });
-});
-
-describe('the layout of new boards', () => {
-  const rand = seeded('doors');
-  const boards = Array.from({ length: 60 }, () => makeMap(rand));
-  const steps = (a: number, b: number) => Math.abs(Math.floor(a / SIZE) - Math.floor(b / SIZE)) + Math.abs((a % SIZE) - (b % SIZE));
-  it('start beside the castle', () => {
-    for (const { tiles } of boards) expect(neighbors(tiles.indexOf('start'))).toContain(tiles.indexOf('castle'));
-  });
-  it('put every lock in a doorway, and no key right beside one', () => {
-    for (const { tiles } of boards) {
-      tiles.forEach((t, i) => {
-        if (t !== 'lock') return;
-        expect(isDoorway(i, (x) => tiles[x] === 'rock')).toBe(true);
-        expect(neighbors(i).map((x) => tiles[x])).not.toContain('key');
-      });
-    }
-  });
-  it('have a lock before each monster', () => {
-    for (const { tiles, solution } of boards) {
-      let locks = 0, monsters = 0;
-      for (const i of solution) {
-        if (tiles[i] === 'lock') locks++;
-        if (isFoe(tiles[i])) expect(++monsters).toBeLessThanOrEqual(locks);
-      }
-    }
-  });
-  it('spread the fights out, on the way and on the board', () => {
-    for (const { tiles, solution } of boards) {
-      const [a, b, c] = solution.flatMap((i, n) => (isFoe(tiles[i]) ? [n] : []));
-      expect(a).toBeLessThanOrEqual(FIRST_FIGHT);
-      expect(Math.min(b - a, c - b)).toBeGreaterThanOrEqual(FIGHT_GAP);
-      expect(solution.length - 1 - c).toBeGreaterThanOrEqual(HOME_GAP);
-      const [x, y, z] = [a, b, c].map((n) => solution[n]);
-      expect(Math.min(steps(x, y), steps(y, z), steps(x, z))).toBeGreaterThanOrEqual(FOE_SPACE);
-    }
-  });
-  it('have no big empty areas', () => {
-    for (const { tiles, solution } of boards) {
-      const isEmpty = (i: number) => tiles[i] === 'plain';
-      expect(emptyBlock(isEmpty)).toBeLessThanOrEqual(EMPTY_BLOCK);
-      expect(emptyTurns(isEmpty, solution)).toBeLessThanOrEqual(EMPTY_TURNS);
-    }
-  });
-  it('have keys within reach and are not given away by the rocks', () => {
-    for (const { tiles } of boards) {
-      expect(reachableKeys(tiles)).toBeGreaterThanOrEqual(NEAR_KEYS);
-      expect(countSolutions(bare(tiles))).toBeGreaterThan(1);
-    }
-  });
-});
-
-describe('fightOrder', () => {
-  it('has the vampire last on 80% of boards, and the ghost second on 80% of those', () => {
-    const rand = seeded('order'), many = 20_000;
-    const orders = Array.from({ length: many }, () => fightOrder(rand));
-    const [zombie, ghost, vampire] = [11, 12, 13];
-    const last = orders.filter((o) => o[2] === vampire);
-    expect(orders.every((o) => [...o].sort().join() === [zombie, ghost, vampire].join())).toBe(true);
-    expect(last.length / many).toBeCloseTo(0.8, 1);
-    expect(last.filter((o) => o[1] === ghost).length / last.length).toBeCloseTo(0.8, 1);
-  });
-});
-
-describe('empty areas', () => {
-  it('are measured as blocks at least 2 wide and high', () => {
-    const empty = new Set([0, 1, 2, 3, 4, 5, 6, 7, 16, 17, 18, 24, 25, 26, 33]);
-    expect(emptyBlock((i) => empty.has(i))).toBe(6);
-    expect(emptyBlock((i) => i < SIZE)).toBe(0);
-  });
-  it('count turns in a row', () => {
-    const zigzag = [0, 8, 9, 1, 2, 10, 11];
-    expect(emptyTurns(() => true, zigzag)).toBe(5);
-    expect(emptyTurns((i) => i !== 9, zigzag)).toBe(3);
-  });
-});
-
 describe('isDoorway', () => {
   const at = (row: number, col: number) => row * 8 + col;
   const door = (i: number, ...rocks: number[]) => isDoorway(i, (x) => rocks.includes(x));
@@ -197,6 +104,17 @@ describe('isDoorway', () => {
   });
 });
 
+const boards = maps.trim().split('\n').slice(0, 12).map(toJourney);
+
+describe('pickMap', () => {
+  it('gives every map once before any comes back', () => {
+    const all = ['a', 'b', 'c', 'd'], rand = seeded('pick');
+    let seen: string[] = [];
+    const got = Array.from({ length: 12 }, () => { const next = pickMap(all, seen, rand); seen = next.seen; return next.map; });
+    for (let n = 0; n < 12; n += 4) expect(got.slice(n, n + 4).sort()).toEqual(all);
+  });
+});
+
 describe('countSolutions', () => {
   it('counts by hand on a tiny board', () => {
     // A 2 × 3 block of plain tiles: one way round to the tile below the start, none to the far end of its row.
@@ -205,11 +123,17 @@ describe('countSolutions', () => {
     expect(countSolutions(Object.assign([...bare], { 0: 'start', 8: 'castle' }), 9)).toBe(1);
     expect(countSolutions(Object.assign([...bare], { 0: 'start', 2: 'castle' }), 9)).toBe(0);
   });
+  it('matches the plain search on new boards', () => {
+    for (const { tiles } of boards.slice(0, 4)) {
+      expect(bruteForce(tiles)).toBe(1);
+      expect(countSolutions(tiles)).toBe(1);
+    }
+  });
   it('matches the plain search on boards with changed tiles', () => {
     const rand = seeded('mixed');
     const seen = new Set<number>();
     for (let n = 0; n < 12; n++) {
-      const tiles = [...makeMap(rand).tiles];
+      const tiles = [...boards[n].tiles];
       // Swapping two tiles usually leaves no way home; clearing the holes and shovels can open up several.
       const spots = tiles.flatMap((t, i) => (t === 'rock' || t === 'start' || t === 'castle' ? [] : [i]));
       const a = spots[Math.floor(rand() * spots.length)], b = spots[Math.floor(rand() * spots.length)];
@@ -224,7 +148,7 @@ describe('countSolutions', () => {
 });
 
 describe('tryStep', () => {
-  const { tiles, solution } = makeMap(seeded('steps'));
+  const { tiles, solution } = boards[0];
   it('ignores tiles that are not beside him or are on his path', () => {
     expect(tryStep(tiles, solution.slice(0, 3), solution[1])).toBeNull();
     expect(tryStep(tiles, solution.slice(0, 1), solution[2])).toBeNull();
