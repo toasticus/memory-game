@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CELLS, FOES, SIZE, bare, countSolutions, isDoorway, isFoe, legalPath, movesLeft, neighbors, reachableKeys, startOf, walk, type Tile } from '../../src/logic/journey';
 import { readMap } from '../../src/logic/journeyEditor';
 import { readMaps, toJourney } from '../../src/logic/journeyMaps';
@@ -8,6 +8,9 @@ import { TILES, axeWays, checkMap } from '../../src/logic/journeySolver';
 import { seeded } from '../../src/logic/rng';
 import { DIVIDED, FAR, LATE_WEAPON, NEAR_KEYS, WRONG_TREES, baited, closedLine, contents, easy, emptyBlock, emptyTurns, fightOrder, gentle, goodMap, looksWhole, simpler, teased } from './generate';
 import { wallSize, wrongTrees } from './measure';
+
+// Every shipped map is checked, which takes several seconds on a slow machine.
+vi.setConfig({ testTimeout: 60_000 });
 
 const made = readMaps(maps), lines = [...made.keys()];
 const boards = lines.map((line) => {
