@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { countSolutions, type Tile } from './journey';
-import { MOST_UNDO, PALETTE, blankMap, change, isSingle, line, mapText, paint, undo, type Draft } from './journeyEditor';
-import { checkMap, makeMap } from './journeyMaps';
-import { seeded } from './rng';
+import { MOST_UNDO, PALETTE, blankMap, change, isSingle, line, mapText, paint, readMap, undo, type Draft } from './journeyEditor';
+import maps from './journeyMaps.txt?raw';
+import { checkMap } from './journeySolver';
 
 describe('paint', () => {
   it('moves what there can only be one of', () => {
@@ -51,10 +51,10 @@ describe('line', () => {
 
 describe('checkMap', () => {
   it('agrees with the plain solver on changed boards', () => {
-    const rand = seeded('editor');
+    const boards = maps.trim().split('\n').slice(0, 20).map(readMap);
     const seen = new Set<number>();
-    for (let n = 0; n < 20; n++) {
-      let tiles: Tile[] = makeMap(rand).tiles;
+    for (let n = 0; n < boards.length; n++) {
+      let tiles: Tile[] = boards[n];
       if (n % 4 === 1) tiles = paint(tiles, tiles.indexOf('lock'), 'plain');
       if (n % 4 === 2) tiles = paint(tiles, tiles.indexOf('garlic'), 'plain'); // without garlic he still keeps his weapons
       if (n % 4 === 3) tiles = tiles.map((t) => (['zombie', 'ghost', 'vampire', 'lock', 'hole'].includes(t) ? 'plain' : t));
@@ -79,5 +79,6 @@ describe('checkMap', () => {
 describe('mapText', () => {
   it('writes eight lines', () => {
     expect(mapText(paint(blankMap(), 0, 'garlic')).split('\n')).toEqual(['g.......', ...Array(6).fill('........'), '...CS...']);
+    expect(readMap(mapText(blankMap()))).toEqual(blankMap());
   });
 });

@@ -41,6 +41,12 @@ const LETTERS: Partial<Record<Tile, string>> = {
 export const mapText = (tiles: Tile[]) =>
   Array.from({ length: SIZE }, (_, row) => tiles.slice(row * SIZE, (row + 1) * SIZE).map((t) => LETTERS[t]).join('')).join('\n');
 
+/** The other way around. Line breaks don't matter. */
+export function readMap(text: string): Tile[] {
+  const kinds = Object.fromEntries(Object.entries(LETTERS).map(([tile, letter]) => [letter, tile as Tile]));
+  return text.replace(/\s/g, '').split('').map((letter) => kinds[letter]);
+}
+
 const MAP_KEY = 'herosJourney.map', PAST_KEY = 'herosJourney.mapPast';
 /** How many changes can be undone. */
 export const MOST_UNDO = 50;

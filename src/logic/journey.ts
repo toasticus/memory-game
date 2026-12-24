@@ -20,12 +20,6 @@ export const isFoe = (tile: Tile): tile is Foe => (FOES as Tile[]).includes(tile
 /** What each of them takes on boards where he keeps his weapons. There he fights them in any order. */
 export const WEAPONS: Record<Foe, Item[]> = { zombie: ['sword'], ghost: ['sword', 'shield'], vampire: ['sword', 'shield', 'garlic'] };
 
-/** What goes on a new board. journeyMaps.ts makes them. */
-export const RECIPE: { rocks: number; counts: Partial<Record<Tile, number>> } = {
-  rocks: 12,
-  counts: { shovel: 2, hole: 2, key: 3, lock: 3, sword: 1, shield: 1, garlic: 1, zombie: 1, ghost: 1, vampire: 1 },
-};
-
 /** Boards with food are the ones where he needs energy. There are no new ones since 1.6, but an unfinished one can still be played. */
 export const usesEnergy = (tiles: Tile[]) => tiles.includes('ham');
 /** With one sword, or none on a map from the editor, he keeps his weapons and picks his own fights. Boards from before 1.5 have several. */

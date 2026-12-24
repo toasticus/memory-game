@@ -1,0 +1,408 @@
+import { CELLS, SIZE, isDoorway, type Tile } from '../../src/logic/journey';
+import {
+  CASTLE, GARLIC, GHOST, GIVES, HOLE, KEY, LOCK, NEEDS, NEIGHBORS, PLAIN, ROCK, SHIELD, SHOVEL, START, SWORD, TILES, VAMPIRE, ZOMBIE,
+  beside, step, toFoe, waysHome, type Codes,
+} from '../../src/logic/journeySolver';
+import { carefulPositions, firstFights, measure, usefulWeapons, wallSize, type Measures } from './measure';
+
+/**
+ * Makes maps for Hero's Journey, too slowly for a phone. It grows a round trip first and turns the tiles it misses into
+ * rocks, picks doorways for the locks so that they stand in one wall, lays items and monsters along the way where the rules
+ * allow them, and finally swaps them around to make the map more interesting.
+ */
+
+/** What sets one kind of map apart from another. Steps are counted on the way home. */
+export interface Style {
+  rocks: number;
+  /** The locks stand in one wall with at most one free gap, and this is the fewest tiles on either side of it. 0 for locks anywhere. */
+  wall: number;
+  /** The last step for the first fight, and the fewest steps between two fights and from the last one to the castle. */
+  firstFight: number; fightGap: number; homeGap: number;
+  /** The fewest tiles from one monster to another, across and down. When two are close, the rest of the way is too easy to guess. */
+  foeSpace: number;
+  /** The sword decides everything, so it is never a gift: real choices before it, and the first and last step for it. */
+  swordChoices: number; swordFrom: number; swordBy: number;
+  /** How many weapons have to matter: with one of those from the start, there would be more than one solution. */
+  usefulWeapons: number;
+}
+/** The locks divide the board, and the sword is neither close nor far. */
+export const DIVIDED: Style = { rocks: 12, wall: 16, firstFight: 20, fightGap: 6, homeGap: 5, foeSpace: 4, swordChoices: 3, swordFrom: 5, swordBy: 13, usefulWeapons: 1 };
+/** After a map that Zack drew: the right way to the sword is so long that it looks wrong, and most weapons matter. */
+export const LATE_SWORD: Style = { rocks: 10, wall: 0, firstFight: 32, fightGap: 5, homeGap: 3, foeSpace: 3, swordChoices: 5, swordFrom: 18, swordBy: 30, usefulWeapons: 2 };
+
+/** He can walk to at least this many keys from the start without crossing an obstacle. */
+export const NEAR_KEYS = 2;
+/** The most tiles left between the last fight and the castle, so that the end isn't a long empty walk. */
+export const MOST_AFTER_FIGHTS = 9;
+/** The fewest monsters that could fall first, for all a careful player can tell. */
+export const FIRST_FOES = 2;
+/** A room closed off by locks has to be at least this big to hold a key. */
+export const KEY_ROOM = 8;
+/** The fewest pairs of a key and the first lock he can open with it. */
+export const FIRST_PAIRS = 5;
+/** Real choices are between moves that leave no dead end. The fewest on the way home, and the last step for the first one. */
+export const CHOICES = 9;
+export const FIRST_CHOICE = 2;
+/** The fewest steps to walk to the sword, and to the shield and the garlic. */
+export const SWORD_AWAY = 5;
+export const WEAPON_AWAY = 3;
+/** The most positions a careful player could meet, and more than this many after the first fight for one trying everything. */
+export const MOST_POSITIONS = 3000;
+export const LEAST_AFTER_FIGHT = 1500;
+/** The biggest block of empty tiles, and the most turns in a row on empty tiles. More is dull zigzagging. */
+export const EMPTY_BLOCK = 6;
+export const EMPTY_TURNS = 7;
+
+/** Every map has these, besides rocks and empty tiles. */
+export const CONTENTS: Partial<Record<Tile, number>> = {
+  start: 1, castle: 1, shovel: 2, hole: 2, key: 3, lock: 3, sword: 1, shield: 1, garlic: 1, zombie: 1, ghost: 1, vampire: 1,
+};
+const LOCKS = 3;
+
+type Rand = () => number;
+const upTo = (n: number, rand: Rand) => Math.floor(rand() * n);
+const distance = (a: number, b: number) => Math.abs(Math.floor(a / SIZE) - Math.floor(b / SIZE)) + Math.abs((a % SIZE) - (b % SIZE));
+
+/** Changes to a round trip before it counts as random enough. */
+const MIXING = 3000;
+
+/** A random round trip of `size` tiles, grown from a square by pushing edges outward, pulling bumps back in and flipping corners. */
+function growLoop(size: number, rand: Rand): number[] {
+  const next = new Int8Array(CELLS).fill(-1), prev = new Int8Array(CELLS).fill(-1);
+  const link = (...cells: number[]) => cells.slice(1).forEach((b, n) => { next[cells[n]] = b; prev[b] = cells[n]; });
+  const drop = (i: number) => { next[i] = prev[i] = -1; };
+  const corner = upTo(SIZE - 1, rand) * SIZE + upTo(SIZE - 1, rand);
+  link(corner, corner + 1, corner + SIZE + 1, corner + SIZE, corner);
+  let count = 4;
+  for (let n = 0; n < MIXING || count !== size; n++) {
+    const a = upTo(CELLS, rand);
+    if (next[a] < 0) continue;
+    const b = next[a], kind = rand();
+    if (kind < 0.5) { // a b c around a corner becomes a d c, the other way around it
+      const c = next[b], d = a + c - b;
+      if (Math.abs(a - c) === 2 || Math.abs(a - c) === 2 * SIZE || next[d] >= 0) continue;
+      drop(b);
+      link(a, d, c);
+    } else if (kind < 0.93) { // a b becomes a c d b
+      if (count >= size) continue;
+      const side = (Math.abs(a - b) === 1 ? SIZE : 1) * (rand() < 0.5 ? 1 : -1), c = a + side, d = b + side;
+      if (!beside(a, c) || !beside(b, d) || next[c] >= 0 || next[d] >= 0) continue;
+      link(a, c, d, b);
+      count += 2;
+    } else { // a b c d becomes a d
+      const c = next[b], d = next[c];
+      if (count < 8 || !beside(a, d)) continue;
+      drop(b);
+      drop(c);
+      link(a, d);
+      count -= 2;
+    }
+  }
+  const loop = [next.findIndex((i) => i >= 0)];
+  for (let i = next[loop[0]]; i !== loop[0]; i = next[i]) loop.push(i);
+  return loop;
+}
+
+function oneWayHome(tiles: Codes, path: number[]): boolean {
+  const { ways, sure } = waysHome(tiles, path[0], path[path.length - 1], 2, 60_000);
+  return sure && ways.length === 1;
+}
+
+/** Positions a player trying every way on from a step of the path would meet, stopping once there are more than `most`. */
+function positionsFrom(tiles: Codes, path: number[], from: number, most: number): number {
+  const left = new Uint8Array(CELLS), castle = path[path.length - 1];
+  let count = 0, pack = 0;
+  path.forEach((i, n) => { if (n > from) left[i] = 1; else pack = step(pack, tiles[i]); });
+  const go = (at: number, todo: number, pack: number) => {
+    if (++count > most) return;
+    for (const to of NEIGHBORS[at]) {
+      if (!left[to] || (to === castle && todo > 1)) continue;
+      const after = step(pack, tiles[to]);
+      if (after < 0) continue;
+      left[to] = 0;
+      go(to, todo - 1, after);
+      left[to] = 1;
+      if (count > most) return;
+    }
+  };
+  go(path[from], path.length - 1 - from, pack);
+  return count;
+}
+
+/** Pairs of a key and the first lock he opens with it that he can really walk, stopping at `want`. Gives up on finding more after a while. */
+function firstPairs(tiles: Codes, start: number, want: number, rand: Rand): number {
+  const pairs = new Set<number>(), seen = new Uint8Array(CELLS);
+  let effort = 4000;
+  const go = (at: number, pack: number, key: number) => {
+    if (--effort < 0 || pairs.size >= want) return;
+    const ways = NEIGHBORS[at], first = upTo(ways.length, rand);
+    for (let n = 0; n < ways.length; n++) {
+      const to = ways[(first + n) % ways.length], code = tiles[to];
+      if (seen[to] || code === ROCK || code === CASTLE) continue;
+      const after = step(pack, code);
+      if (after < 0) continue;
+      if (code === LOCK) { pairs.add(key * CELLS + to); continue; }
+      seen[to] = 1;
+      go(to, after, code === KEY ? to : key);
+      seen[to] = 0;
+    }
+  };
+  seen[start] = 1;
+  go(start, 0, 0);
+  return pairs.size;
+}
+
+/** Whether there is plenty to work out: several ways to begin, still a lot open after the first fight, but not too much in all. */
+function deep(tiles: Codes, path: number[], rand: Rand): boolean {
+  return firstPairs(tiles, path[0], FIRST_PAIRS, rand) >= FIRST_PAIRS
+    && positionsFrom(tiles, path, path.findIndex((i) => toFoe(tiles[i])), LEAST_AFTER_FIGHT) > LEAST_AFTER_FIGHT
+    && carefulPositions(tiles, path, MOST_POSITIONS) <= MOST_POSITIONS;
+}
+
+/** Tiles where it would be too obvious which lock a key is for: beside a lock, or in a small room closed off by locks. */
+function noKeys(open: Uint8Array, doors: Set<number>): Uint8Array {
+  const bad = new Uint8Array(CELLS), seen = new Uint8Array(CELLS);
+  for (let i = 0; i < CELLS; i++) {
+    if (!open[i] || doors.has(i)) continue;
+    if (NEIGHBORS[i].some((j) => doors.has(j))) bad[i] = 1;
+    if (seen[i]) continue;
+    const room = [i];
+    seen[i] = 1;
+    for (const at of room) for (const j of NEIGHBORS[at]) if (!seen[j] && open[j] && !doors.has(j)) { seen[j] = 1; room.push(j); }
+    if (room.length < KEY_ROOM) room.forEach((j) => { bad[j] = 1; });
+  }
+  return bad;
+}
+
+/** Keys he can walk to from the start without crossing an obstacle. */
+function nearKeys(tiles: Codes, start: number): number {
+  const seen = new Uint8Array(CELLS), stack = [start];
+  let keys = 0;
+  seen[start] = 1;
+  while (stack.length) {
+    for (const j of NEIGHBORS[stack.pop()!]) {
+      const code = tiles[j];
+      if (seen[j] || code === ROCK || code === CASTLE || code === HOLE || code === LOCK || toFoe(code)) continue;
+      seen[j] = 1;
+      if (code === KEY) keys++;
+      stack.push(j);
+    }
+  }
+  return keys;
+}
+
+const spaced = (space: number, a: number, b: number, c: number) => distance(a, b) >= space && distance(b, c) >= space && distance(a, c) >= space;
+
+/** Who falls when: the vampire last on 80% of boards, and the ghost second on 80% of those. */
+export function fightOrder(rand: Rand): number[] {
+  if (rand() < 0.8) return rand() < 0.8 ? [ZOMBIE, GHOST, VAMPIRE] : [GHOST, ZOMBIE, VAMPIRE];
+  const other = rand();
+  return other < 0.6 ? [ZOMBIE, VAMPIRE, GHOST] : other < 0.8 ? [GHOST, VAMPIRE, ZOMBIE] : other < 0.9 ? [VAMPIRE, ZOMBIE, GHOST] : [VAMPIRE, GHOST, ZOMBIE];
+}
+
+/** Lays everything along a path with its locks at the steps `locks`, or gives null if it doesn't fit. */
+function furnish(style: Style, path: number[], locks: number[], foes: number[], bad: Uint8Array, rand: Rand): Codes | null {
+  const tiles = new Int8Array(CELLS).fill(ROCK), castle = path.length - 1;
+  path.forEach((i) => { tiles[i] = PLAIN; });
+  locks.forEach((n) => { tiles[path[n]] = LOCK; });
+  tiles[path[0]] = START;
+  tiles[path[castle]] = CASTLE;
+  /** Puts something on a random empty tile between two steps and returns which, or -1. */
+  const put = (code: number, from: number, to: number): number => {
+    for (let tries = 0; tries < 12 && from <= to; tries++) {
+      const n = from + upTo(to - from + 1, rand), i = path[n];
+      if (tiles[i] === PLAIN && !(code === KEY && bad[i])) { tiles[i] = code; return n; }
+    }
+    return -1;
+  };
+  // Every monster has a lock of its own before it.
+  const lastStep = [style.firstFight, castle - style.homeGap - style.fightGap, castle - style.homeGap];
+  let fights: number[] | null = null;
+  for (let tries = 0; !fights && tries < 60; tries++) {
+    const [a, b, c] = locks.map((n, k) => n + 1 + upTo(lastStep[k] - n, rand));
+    if (b - a >= style.fightGap && c - b >= style.fightGap && spaced(style.foeSpace, path[a], path[b], path[c]) && [a, b, c].every((n) => tiles[path[n]] === PLAIN)) fights = [a, b, c];
+  }
+  if (!fights) return null;
+  fights.forEach((n, k) => { tiles[path[n]] = foes[k]; });
+  // He can carry one key, so there is one before each lock. A weapon only has to come before the first monster that takes it.
+  const firstFor = (weapon: number) => fights.find((_, k) => NEEDS[foes[k]] & GIVES[weapon])!;
+  if (locks.some((n, k) => put(KEY, k ? locks[k - 1] + 1 : 1, n - 1) < 0)) return null;
+  if (put(SWORD, style.swordFrom, Math.min(style.swordBy, fights[0] - 1)) < 0) return null;
+  if ([SHIELD, GARLIC].some((weapon) => put(weapon, 1, firstFor(weapon) - 1) < 0)) return null;
+  const digs = [0, 0, 0, 0].map(() => put(SHOVEL, 1, castle - 1)).sort((a, b) => a - b);
+  if (digs[0] < 0) return null;
+  tiles[path[digs[1]]] = tiles[path[digs[3]]] = HOLE;
+  return nearKeys(tiles, path[0]) >= NEAR_KEYS ? tiles : null;
+}
+
+/** Whether a board still follows the rules after a swap. The locks never move. */
+function allowed(style: Style, tiles: Codes, path: number[], foes: number[], bad: Uint8Array): boolean {
+  const castle = path.length - 1, fights: number[] = [];
+  let pack = 0, locks = 0;
+  for (let n = 1; n < castle; n++) {
+    const code = tiles[path[n]];
+    pack = step(pack, code);
+    if (pack < 0 || (code === KEY && bad[path[n]])) return false;
+    if (code === LOCK) locks++;
+    if (!toFoe(code)) continue;
+    if (code !== foes[fights.length] || fights.length >= locks || castle - n < style.homeGap) return false;
+    if (fights.length ? n - fights[fights.length - 1] < style.fightGap : n > style.firstFight) return false;
+    fights.push(n);
+  }
+  return spaced(style.foeSpace, path[fights[0]], path[fights[1]], path[fights[2]]) && nearKeys(tiles, path[0]) >= NEAR_KEYS;
+}
+
+/** Obstacles he passes before he can clear them and clears at least 5 steps later: "Oh, I can finally go here now!" */
+function comebacks(tiles: Codes, path: number[]): number {
+  const packs = [0];
+  for (let n = 1; n < path.length; n++) packs.push(step(packs[n - 1], tiles[path[n]]));
+  let count = 0;
+  for (let n = 5; n < path.length; n++) {
+    const code = tiles[path[n]];
+    if (code !== HOLE && code !== LOCK && !toFoe(code)) continue;
+    for (let k = 0; k + 5 <= n; k++) if (beside(path[k], path[n]) && step(packs[k], code) < 0) { count++; break; }
+  }
+  return count;
+}
+
+/** How tempting the other ways around the rocks are: ones that part early are good, ones that run on for long are not. */
+function temptation(tiles: Codes, path: number[], others: number[][]): number {
+  let longest = 0, early = 0;
+  for (const other of others) {
+    const parts = other.findIndex((i, n) => i !== path[n]);
+    if (parts < 0) continue;
+    if (parts <= 2) early++;
+    let pack = 0, n = 1;
+    for (; n < other.length; n++) if ((pack = step(pack, tiles[other[n]])) < 0) break;
+    longest = Math.max(longest, n - parts);
+  }
+  return Math.min(early, 10) - Math.max(0, longest - 15);
+}
+
+/** The size of the biggest all-empty block at least 2 wide and 2 high. */
+export function emptyBlock(isEmpty: (i: number) => boolean): number {
+  let most = 0;
+  for (let i = 0; i < CELLS; i++) {
+    let width = SIZE - (i % SIZE);
+    for (let high = 1; i + (high - 1) * SIZE < CELLS && width > 1; high++) {
+      let run = 0;
+      while (run < width && isEmpty(i + (high - 1) * SIZE + run)) run++;
+      width = run;
+      if (high > 1 && width > 1) most = Math.max(most, width * high);
+    }
+  }
+  return most;
+}
+
+/** The most turns he makes in a row on empty tiles. */
+export function emptyTurns(isEmpty: (i: number) => boolean, path: number[]): number {
+  let most = 0, turns = 0;
+  for (let n = 1; n + 1 < path.length; n++) {
+    if (!isEmpty(path[n])) turns = 0;
+    else if (path[n] - path[n - 1] !== path[n + 1] - path[n]) most = Math.max(most, ++turns);
+  }
+  return most;
+}
+
+/** How far a board is over the limits for empty space. */
+function dullness(tiles: Codes, path: number[]): number {
+  const isEmpty = (i: number) => tiles[i] === PLAIN;
+  return Math.max(0, emptyBlock(isEmpty) - EMPTY_BLOCK) + Math.max(0, emptyTurns(isEmpty, path) - EMPTY_TURNS);
+}
+
+const over = (n: number, most: number) => Math.max(0, n - most);
+const under = (n: number, least: number) => Math.max(0, least - n);
+/** How far the weapons are from where they should be. */
+const misplaced = (style: Style, m: Measures) => under(m.swordAway, SWORD_AWAY) + under(m.swordStep, style.swordFrom) + over(m.swordStep, style.swordBy) + 2 * under(m.swordChoices, style.swordChoices)
+  + under(m.shieldAway, WEAPON_AWAY) + under(m.garlicAway, WEAPON_AWAY);
+
+/** Whether a finished map is good enough to keep. */
+export function goodMap(style: Style, tiles: Codes, path: number[]): boolean {
+  const m = measure(tiles, path);
+  return !m.itemsBefore && m.firstChoice <= FIRST_CHOICE && m.choices >= CHOICES && m.afterFights <= MOST_AFTER_FIGHTS
+    && !misplaced(style, m) && !dullness(tiles, path) && firstFights(tiles, path).first >= FIRST_FOES && usefulWeapons(tiles, path) >= style.usefulWeapons;
+}
+
+/** How many swaps to try on each map. */
+const SWAPS = 1500;
+
+/** Swaps tiles around, keeping each swap that makes the map better and leaves it with one solution. */
+function improve(style: Style, tiles: Codes, path: number[], foes: number[], bad: Uint8Array, others: number[][], rand: Rand): Codes {
+  // The score comes in parts, the quick ones first, so that most swaps can be turned down early.
+  const quick = (t: Codes) => {
+    const m = measure(t, path);
+    return 4 * comebacks(t, path) + temptation(t, path, others) - 3 * dullness(t, path)
+      + 3 * Math.min(m.choices, 14) - 10 * under(m.choices, CHOICES) - 10 * m.itemsBefore - 3 * over(m.firstChoice, FIRST_CHOICE)
+      - 3 * over(m.afterFights, MOST_AFTER_FIGHTS - 1) - 10 * misplaced(style, m);
+  };
+  const fights = (t: Codes) => { const { first, two } = firstFights(t, path); return 16 * (Math.min(first, 3) - 1) + 3 * Math.min(two, 4); };
+  const weaponWeight = 8 * style.usefulWeapons;
+  const weapons = (t: Codes) => weaponWeight * usefulWeapons(t, path);
+  const mostFights = 44, mostWeapons = 3 * weaponWeight;
+  let best = tiles, bestScore = quick(tiles) + fights(tiles) + weapons(tiles);
+  for (let n = 0; n < SWAPS; n++) {
+    const a = path[1 + upTo(path.length - 2, rand)], b = path[1 + upTo(path.length - 2, rand)];
+    if (best[a] === best[b] || best[a] === LOCK || best[b] === LOCK) continue;
+    const swapped = best.slice();
+    swapped[a] = best[b];
+    swapped[b] = best[a];
+    if (!allowed(style, swapped, path, foes, bad)) continue;
+    let score = quick(swapped);
+    if (score + mostFights + mostWeapons <= bestScore) continue;
+    score += fights(swapped);
+    if (score + mostWeapons <= bestScore || !oneWayHome(swapped, path)) continue;
+    score += weapons(swapped);
+    if (score <= bestScore || !deep(swapped, path, rand)) continue;
+    best = swapped;
+    bestScore = score;
+  }
+  return best;
+}
+
+/** Takes up to `count` random ones out of a list. */
+function draw<T>(list: T[], count: number, rand: Rand): T[] {
+  const rest = list.slice(), out: T[] = [];
+  while (out.length < count && rest.length) out.push(rest.splice(upTo(rest.length, rand), 1)[0]);
+  return out;
+}
+
+/** The round trip walked from every tile and either way, where the locks leave room for the fights after them. */
+function startsOn(style: Style, loop: number[], doors: Set<number>): { path: number[]; locks: number[] }[] {
+  const castle = loop.length - 1;
+  return [loop, loop.slice().reverse()].flatMap((way) => way.flatMap((_, from) => {
+    const path = [...way.slice(from), ...way.slice(0, from)];
+    const locks = path.flatMap((i, n) => (doors.has(i) ? [n] : []));
+    const room = locks[0] > 0 && locks[0] < style.firstFight && locks[1] < castle - style.homeGap - style.fightGap && locks[2] < castle - style.homeGap;
+    return room ? [{ path, locks }] : [];
+  }));
+}
+
+/** A new map as codes, with its only solution. */
+export function makeMap(style: Style, rand: Rand): { tiles: Codes; path: number[] } {
+  const foes = fightOrder(rand);
+  for (;;) {
+    const loop = growLoop(CELLS - style.rocks, rand), open = new Uint8Array(CELLS);
+    loop.forEach((i) => { open[i] = 1; });
+    const spots = loop.filter((i) => isDoorway(i, (x) => !open[x]));
+    if (spots.length < LOCKS) continue;
+    let doors = new Set<number>(), starts: ReturnType<typeof startsOn> = [];
+    for (let tries = 0; tries < 8 && !starts.length; tries++) {
+      doors = new Set(draw(spots, LOCKS, rand));
+      starts = draw(startsOn(style, loop, doors), 6, rand).filter(({ path }) => !style.wall || wallSize(open, [...doors], path[0]) >= style.wall);
+    }
+    const bad = noKeys(open, doors), empty = Int8Array.from(open, (o) => (o ? PLAIN : ROCK));
+    for (const { path, locks } of starts) {
+      let tiles: Codes | null = null;
+      for (let tries = 0; !tiles && tries < 6; tries++) {
+        tiles = furnish(style, path, locks, foes, bad, rand);
+        if (tiles && !(oneWayHome(tiles, path) && deep(tiles, path, rand))) tiles = null;
+      }
+      if (!tiles) continue;
+      // The rocks alone must never give the answer away.
+      const others = waysHome(empty, path[0], path[path.length - 1], 60, 4000).ways;
+      if (others.length < 2) continue;
+      const best = improve(style, tiles, path, foes, bad, others, rand);
+      if (goodMap(style, best, path)) return { tiles: best, path };
+    }
+  }
+}

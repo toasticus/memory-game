@@ -9,6 +9,7 @@
     "test": "vitest run",
     "typecheck": "tsc -p .",
     "content": "tsx tools/identities/generate.ts",
+    "maps": "tsx tools/journey/run.ts",
     "icons": "tsx tools/icons.ts"
   },
   "repository": {

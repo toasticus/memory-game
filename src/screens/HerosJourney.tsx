@@ -7,7 +7,7 @@ import {
   isFoe, keepsWeapons, openCount, neighbors, saveJourney, saveJourneyRun, savedJourney, tryStep, usesEnergy, walk,
   type Foe, type Item, type Journey, type Knight, type SavedJourney, type Tile,
 } from '../logic/journey';
-import { prepareJourney, takeJourney } from '../logic/nextJourney';
+import { prepareJourney, takeJourney } from '../logic/journeyMaps';
 import * as sfx from '../logic/sfx';
 import { ACTIVITIES, useApp } from '../store/app';
 import { ActivityHeader } from './Activity';
@@ -15,7 +15,9 @@ import { CheckRow } from './HiddenPipes';
 import { MapEditor } from './MapEditor';
 
 /**
- * Hero's Journey 1.6: a map editor, where a map can be painted, tested and checked for its number of solutions,
+ * Hero's Journey 1.7: boards come from a set made ahead of time, with real choices, locks that divide the board, and swords
+ * that are never a gift.
+ * 1.6: a map editor, where a map can be painted, tested and checked for its number of solutions,
  * starting from scratch or from a board he is playing. New boards never use energy.
  * 1.5: without energy, one sword, one shield and one garlic last the whole board, each foe needs different ones,
  * and he fights them in any order. Two rocks more, and maps with more to figure out.
@@ -62,7 +64,7 @@ export function HerosJourney({ onExit }: { onExit: () => void }) {
   return <Round key={game.id} saved={game} making={making} onExit={onExit} onAgain={start} onEdit={() => edit(game.journey.tiles)} />;
 }
 
-/** Shown on the button in the rare case that the next board isn't ready yet. */
+/** Shown on the button in the rare case that the maps aren't loaded yet. */
 const MAKING = 'Drawing the map…';
 
 const OPTIONS_KEY = 'herosJourney.options';
