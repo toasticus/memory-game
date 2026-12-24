@@ -1,4 +1,4 @@
-import { CELLS, SIZE, neighbors, type Tile } from './journey';
+import { CELLS, SIZE, neighbors, startOf, type Tile } from './journey';
 
 /** A quick solver for boards without energy, for the map editor and for making maps (tools/journey). */
 
@@ -63,11 +63,11 @@ export function hopeful(lo: number, hi: number, at: number, castle: number): boo
   }
 }
 
-/** Ways home from the start, at most `limit` of them. `sure` is false when it gave up after `effort` positions, so there may be more. */
+/** Ways home from the start, which can be the castle itself, at most `limit` of them. `sure` is false when it gave up after `effort` positions, so there may be more. */
 export function waysHome(tiles: Codes, start: number, castle: number, limit: number, effort: number): { ways: number[][]; sure: boolean } {
   const found: number[][] = [], way = [start];
   let lo = 0, hi = 0, positions = 0;
-  tiles.forEach((code, i) => { if (code !== ROCK && i !== start) { lo |= lowBit(i); hi |= highBit(i); } });
+  tiles.forEach((code, i) => { if (code !== ROCK && (i !== start || i === castle)) { lo |= lowBit(i); hi |= highBit(i); } });
   const go = (lo: number, hi: number, at: number, pack: number) => {
     positions++;
     for (const to of NEIGHBORS[at]) {
@@ -93,6 +93,6 @@ export function waysHome(tiles: Codes, start: number, castle: number, limit: num
 /** What a map from the editor comes to: up to two ways home. Not `sure` when it is too open to try everything. */
 export interface MapCheck { ways: number[][]; sure: boolean }
 export function checkMap(tiles: Tile[], effort = 2_000_000): MapCheck {
-  const { ways, sure } = waysHome(Int8Array.from(tiles, (t) => TILES.indexOf(t)), tiles.indexOf('start'), tiles.indexOf('castle'), 2, effort);
+  const { ways, sure } = waysHome(Int8Array.from(tiles, (t) => TILES.indexOf(t)), startOf(tiles), tiles.indexOf('castle'), 2, effort);
   return { ways, sure: sure || ways.length > 1 };
 }

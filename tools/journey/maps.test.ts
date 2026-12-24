@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { CELLS, FOES, SIZE, bare, countSolutions, isDoorway, isFoe, legalPath, neighbors, reachableKeys, walk, type Tile } from '../../src/logic/journey';
+import { CELLS, FOES, SIZE, bare, countSolutions, isDoorway, isFoe, legalPath, neighbors, reachableKeys, startOf, walk, type Tile } from '../../src/logic/journey';
 import { readMap } from '../../src/logic/journeyEditor';
 import maps from '../../src/logic/journeyMaps.txt?raw';
 import { TILES, checkMap } from '../../src/logic/journeySolver';
 import { seeded } from '../../src/logic/rng';
-import { CONTENTS, DIVIDED, LATE_WEAPON, NEAR_KEYS, emptyBlock, emptyTurns, fightOrder, gentle, goodMap } from './generate';
+import { CONTENTS, DIVIDED, LATE_WEAPON, NEAR_KEYS, baited, closedLine, emptyBlock, emptyTurns, fightOrder, gentle, goodMap, teased } from './generate';
 import { wallSize } from './measure';
 
 const lines = maps.trim().split('\n');
@@ -34,9 +34,9 @@ describe('the maps that come with the game', () => {
   it('have one solution for the plain solver too', () => {
     for (const { tiles } of boards.filter((_, n) => n % 20 === 0)) expect(countSolutions(tiles)).toBe(1);
   });
-  it('start beside the castle, with keys in reach, and are not given away by the rocks', () => {
+  it('begin and end at the castle, with keys in reach, and are not given away by the rocks', () => {
     for (const { tiles } of boards) {
-      expect(neighbors(tiles.indexOf('start'))).toContain(tiles.indexOf('castle'));
+      expect(tiles).not.toContain('start');
       expect(reachableKeys(tiles)).toBeGreaterThanOrEqual(NEAR_KEYS);
       expect(checkMap(bare(tiles)).ways.length).toBeGreaterThan(1);
     }
@@ -48,7 +48,7 @@ describe('the maps that come with the game', () => {
         expect(isDoorway(i, (x) => tiles[x] === 'rock')).toBe(true);
         expect(neighbors(i).map((x) => tiles[x])).not.toContain('key');
       }
-      if (style.wall) expect(wallSize(tiles.map((t) => (t === 'rock' ? 0 : 1)), locks, tiles.indexOf('start'))).toBeGreaterThanOrEqual(style.wall);
+      if (style.wall) expect(wallSize(tiles.map((t) => (t === 'rock' ? 0 : 1)), locks, startOf(tiles))).toBeGreaterThanOrEqual(style.wall);
     }
   });
   it('spread the fights out, each with a lock before it', () => {
@@ -72,6 +72,19 @@ describe('the maps that come with the game', () => {
     }
     expect(easier / boards.length).toBeGreaterThan(0.2);
     expect(easier / boards.length).toBeLessThan(0.3);
+  });
+  it('have a line across them, and about a quarter of them play each joke on him', () => {
+    let foes = 0, holes = 0;
+    for (const { tiles, solution, style } of boards) {
+      expect(closedLine((i) => tiles[i] === 'rock' || tiles[i] === 'lock')).toBeGreaterThanOrEqual(style.line);
+      const codes = Int8Array.from(tiles, (t) => TILES.indexOf(t));
+      if (goodMap(teased(gentle(style)), codes, solution) || goodMap(teased(style), codes, solution)) foes++;
+      if (goodMap(baited(gentle(style)), codes, solution) || goodMap(baited(style), codes, solution)) holes++;
+    }
+    for (const share of [foes / boards.length, holes / boards.length]) {
+      expect(share).toBeGreaterThan(0.2);
+      expect(share).toBeLessThan(0.3);
+    }
   });
 });
 

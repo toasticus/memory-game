@@ -1,6 +1,6 @@
 /**
- * Hero's Journey: a knight walks through every open tile of the board once and ends at his castle. Keys, holes and
- * fights limit where he can go, so that each board has exactly one way home.
+ * Hero's Journey: a knight sets out from his castle, walks through every open tile of the board once and comes back to it.
+ * Keys, holes and fights limit where he can go, so that each board has exactly one way home.
  */
 export const SIZE = 8;
 export const CELLS = SIZE * SIZE;
@@ -31,7 +31,7 @@ export const weaponsOn = (tiles: Tile[]): Weapons | null =>
   (usesEnergy(tiles) || tiles.filter((t) => t === 'sword').length > 1 ? null : tiles.includes('shield') ? SHIELD_WEAPONS : WEAPONS);
 export interface Journey {
   tiles: Tile[];
-  /** The only way home, from the start tile to the castle. */
+  /** The only way home. It begins and ends at the castle. */
   solution: number[];
   /** What the plain monsters look like, on boards from before 1.4. */
   monster?: string;
@@ -112,7 +112,11 @@ export function enter(k: Knight, tile: Tile): Knight | Refusal {
   }
 }
 
-export const openCount = (tiles: Tile[]) => tiles.filter((t) => t !== 'rock').length;
+/** Where he sets out: the castle, or on boards from before 2.0 a start tile beside it. */
+export const startOf = (tiles: Tile[]) => (tiles.includes('start') ? tiles.indexOf('start') : tiles.indexOf('castle'));
+export const isRoundTrip = (tiles: Tile[]) => !tiles.includes('start');
+/** Moves left until he is home. */
+export const movesLeft = (tiles: Tile[], path: number[]) => tiles.filter((t) => t !== 'rock').length + (isRoundTrip(tiles) ? 1 : 0) - path.length;
 
 /** The knight after walking a path, which must be a legal one. */
 export function walk(tiles: Tile[], path: number[]): Knight {
@@ -127,15 +131,16 @@ export function walk(tiles: Tile[], path: number[]): Knight {
 
 /** Whether he can step to a tile: null when it isn't an unvisited tile beside him. */
 export function tryStep(tiles: Tile[], path: number[], to: number, knight = walk(tiles, path)): 'ok' | Refusal | null {
-  if (path.includes(to) || !neighbors(path[path.length - 1]).includes(to)) return null;
-  if (tiles[to] === 'castle' && path.length < openCount(tiles) - 1) return 'castle';
+  const visited = tiles[to] === 'castle' ? path.length > 1 && path[path.length - 1] === to : path.includes(to);
+  if (visited || !neighbors(path[path.length - 1]).includes(to)) return null;
+  if (tiles[to] === 'castle' && movesLeft(tiles, path) > 1) return 'castle';
   const next = enter(knight, tiles[to]);
   return typeof next === 'string' ? next : 'ok';
 }
 
 /** A path saved on the device, checked before it is used again. */
 export function legalPath(tiles: Tile[], path: number[]): boolean {
-  if (tiles[path[0]] !== 'start') return false;
+  if (!path.length || path[0] !== startOf(tiles)) return false;
   return path.every((to, n) => n === 0 || tryStep(tiles, path.slice(0, n), to) === 'ok');
 }
 
@@ -165,9 +170,9 @@ function hopeful(left: Uint8Array, at: number, count: number, castle: number): b
 
 /** Counts the ways home, stopping at `limit`. */
 export function countSolutions(tiles: Tile[], limit = 2): number {
-  const start = tiles.indexOf('start'), castle = tiles.indexOf('castle');
+  const start = startOf(tiles), castle = tiles.indexOf('castle');
   const left = new Uint8Array(CELLS);
-  tiles.forEach((t, i) => { left[i] = t === 'rock' || i === start ? 0 : 1; });
+  tiles.forEach((t, i) => { left[i] = t === 'rock' || (i === start && i !== castle) ? 0 : 1; });
   let found = 0;
 
   const go = (at: number, count: number, k: Knight) => {
@@ -182,13 +187,13 @@ export function countSolutions(tiles: Tile[], limit = 2): number {
       if (found >= limit) return;
     }
   };
-  go(start, openCount(tiles) - 1, newKnightFor(tiles));
+  go(start, movesLeft(tiles, [start]), newKnightFor(tiles));
   return found;
 }
 
 /** Keys he can walk to from the start without crossing a hole, a lock or a monster. */
 export function reachableKeys(tiles: Tile[]): number {
-  const start = tiles.indexOf('start'), seen = new Set([start]), stack = [start];
+  const start = startOf(tiles), seen = new Set([start]), stack = [start];
   let keys = 0;
   while (stack.length) {
     for (const j of NEIGHBORS[stack.pop()!]) {
@@ -211,7 +216,7 @@ export function isDoorway(i: number, isRock: (i: number) => boolean): boolean {
   return upDown || leftRight;
 }
 
-/** The board with nothing on it but rocks, the start and the castle. */
+/** The board with nothing on it but rocks, the castle and where he sets out. */
 export const bare = (tiles: Tile[]): Tile[] => tiles.map((t) => (t === 'rock' || t === 'start' || t === 'castle' ? t : 'plain'));
 
 /** The board being played, kept on the device so he can leave and come back. */

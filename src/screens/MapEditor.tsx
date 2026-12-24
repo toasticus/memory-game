@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Board, NAMES, Picture } from '../components/JourneyBoard';
 import { Clump } from '../components/Forest';
-import { KnightFigure } from '../components/Knight';
 import { SIZE, isFoe, type Journey, type Tile } from '../logic/journey';
 import { PALETTE, blankMap, change, isSingle, line, mapText, modern, paint, saveDraft, savedDraft, undo, type Draft } from '../logic/journeyEditor';
 import { checkMap, type MapCheck } from '../logic/journeySolver';
@@ -23,8 +22,7 @@ export function MapEditor({ open, onExit, onTest }: { /** Starts from this board
   const [copied, setCopied] = useState<'copied' | 'failed' | null>(null);
   const [making, setMaking] = useState(false);
 
-  const start = tiles.indexOf('start'), castle = tiles.indexOf('castle');
-  const complete = start >= 0 && castle >= 0;
+  const complete = tiles.includes('castle');
 
   useEffect(prepareJourney, []);
   useEffect(() => {
@@ -85,7 +83,7 @@ export function MapEditor({ open, onExit, onTest }: { /** Starts from this board
     } else setShown(shown === null ? 0 : shown + 1 < ways ? shown + 1 : null);
   };
   const solveLabel = !check || !ways || shown === null ? 'Solution' : shown + 1 < ways ? 'Other solution' : 'Hide solution';
-  const verdict = !complete ? `Place the ${start < 0 ? 'hero' : 'castle'} to test the map.`
+  const verdict = !complete ? 'Place the castle to test the map.'
     : !check ? '\u00a0'
     : ways > 1 ? 'More than one solution.'
     : ways ? (check.sure ? 'Exactly one solution.' : 'At least one solution. Too open to look for others.')
@@ -96,13 +94,13 @@ export function MapEditor({ open, onExit, onTest }: { /** Starts from this board
       <ActivityHeader title="Map editor" onExit={onExit} />
       <div class="fc-body">
         <div class="hj-edit" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={up}>
-          <Board journey={{ tiles }} path={shown !== null ? check!.ways[shown] : start >= 0 ? [start] : []} onTap={(i) => put([i])} />
+          <Board journey={{ tiles }} path={shown !== null ? check!.ways[shown] : []} onTap={(i) => put([i])} />
         </div>
         <span class={`fc-note center hj-verdict${ways === 1 && check?.sure ? ' good' : ''}`} role="status">{verdict}</span>
         <div class="hj-palette" role="radiogroup" aria-label="Tile to paint">
           {PALETTE.map((tile) => (
-            <button key={tile} type="button" role="radio" aria-checked={tile === brush} aria-label={tile === 'start' ? 'hero' : NAMES[tile]} class={`is-${isFoe(tile) ? 'monster' : tile}`} onClick={() => setBrush(tile)}>
-              {tile === 'start' ? <KnightFigure /> : tile === 'rock' ? <Clump /> : tile === 'plain' ? null : <Picture tile={tile} monster="" />}
+            <button key={tile} type="button" role="radio" aria-checked={tile === brush} aria-label={NAMES[tile]} class={`is-${isFoe(tile) ? 'monster' : tile}`} onClick={() => setBrush(tile)}>
+              {tile === 'rock' ? <Clump /> : tile === 'plain' ? null : <Picture tile={tile} monster="" />}
             </button>
           ))}
         </div>
