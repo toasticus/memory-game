@@ -789,6 +789,23 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .hj-lesson .btn-ink { min-height: 50px; }
 .hj-taught { color: var(--hj-won); }
 .hj-lessons button { flex: 1 1 auto; min-width: 0; padding-inline: 2px; font-size: clamp(14px, 4.1vw, 18px); white-space: nowrap; }
+.hj-tabs { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--gold); }
+.hj-tabs button { min-height: 46px; padding: 0 8px; border: 1px solid transparent; border-bottom: none; background: none; font: 600 20px/1 var(--display); color: var(--muted); }
+.hj-tabs button[aria-selected='true'] { position: relative; border-color: var(--gold); background: var(--card); color: var(--ink); }
+.hj-tabs button[aria-selected='true']::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: var(--card); }
+.hj-dare { margin: 0; font-size: 17.5px; line-height: 1.35; }
+.hj-challenges { display: flex; flex-direction: column; gap: 11px; }
+.hj-challenges > button { display: flex; align-items: center; gap: 13px; padding: 9px; text-align: left; border: 1px solid var(--gold); background: var(--card); color: var(--ink); font: 16px/1.25 var(--body); }
+.hj-small { flex: none; width: 98px; pointer-events: none; }
+.hj-small .hj-tile { font-size: 8.5px; border-width: .5px; }
+.hj-small .hj-pic { filter: none; }
+.hj-small .hj-board { outline: none; }
+.hj-small .hj-fences { overflow: hidden; }
+.hj-challenge { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.hj-challenge b { font: 600 21px/1.1 var(--display); }
+.hj-challenge i { color: var(--hj-won); }
+.hj-beaten { flex: none; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; border: 1px dashed var(--future); font: 700 22px/1 var(--body); color: var(--hj-won); }
+.hj-beaten.done { border: 1px solid var(--hj-won); background: var(--hj-won-bg); }
 .hj-stage { position: relative; }
 .hj-tips { position: absolute; inset: 0; z-index: 8; pointer-events: none; }
 .hj-tip {
