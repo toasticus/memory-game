@@ -46,6 +46,8 @@ export interface Journey {
   made?: string;
   /** He sets out with an axe and has to cut down the trees of one blocked tile to get home. */
   axe?: boolean;
+  /** Only special maps have one. */
+  title?: string;
   /** What the plain monsters look like, on boards from before 1.4. */
   monster?: string;
 }

@@ -22,6 +22,10 @@ describe('paint', () => {
     const map = paint(paint(blankMap(), 3, 'key'), 20, 'key');
     expect(map.filter((t) => t === 'key')).toHaveLength(2);
   });
+  it('allows several of the same monster', () => {
+    const map = paint(paint(blankMap(), 3, 'zombie'), 20, 'zombie');
+    expect(map.filter((t) => t === 'zombie')).toHaveLength(2);
+  });
   it('leaves the map it was given alone', () => {
     const map = blankMap();
     paint(map, 3, 'rock');

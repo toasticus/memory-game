@@ -3,10 +3,12 @@ import {
   CELLS, FOES, LINES, SHIELD_WEAPONS, WEAPONS, bare, countSolutions, enter, isDoorway, isFoe, legalPath, neighbors, newKnight, reachableKeys, tryStep, usesEnergy, walk, weaponsOn, type Item, type Knight, type Tile, movesLeft, startOf,
 } from './journey';
 import { fenceText, readFence, sidesOf } from './journeyFences';
-import { TILES, axeWays, checkAxeMap } from './journeySolver';
+import { readMap } from './journeyEditor';
+import { TILES, axeWays, checkAxeMap, checkMap } from './journeySolver';
 import { edge } from './journeyFences';
 import maps from './journeyHardMaps.txt?raw';
-import { nextChurch, pickMap, readMaps, takeJourney, toJourney } from './journeyMaps';
+import veryHardMaps from './journeyVeryHardMaps.txt?raw';
+import { nextChurch, nextSpecial, pickMap, readMaps, takeJourney, toJourney } from './journeyMaps';
 import { seeded } from './rng';
 
 const knight = (energy: number | null, ...items: Item[]): Knight => {
@@ -152,15 +154,45 @@ describe('churches', () => {
     expect(got.join()).not.toContain('false,false,false');
     expect(got.filter((c, n) => c && n % 2 === 0).length).toBeGreaterThan(70);
   });
-  it('come up in half of the games above easy, whatever level he picks', async () => {
+  it('come up in half of the games above easy that are not special, whatever level he picks', async () => {
     const kept = new Map<string, string>();
     vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => kept.set(k, v) });
     const levels = ['very-hard', 'easy', 'hard', 'medium'] as const, got: boolean[] = [];
     for (let n = 0; n < 80; n++) {
-      const level = levels[n % 4], church = (await takeJourney(level, true)).tiles.includes('church');
-      if (level === 'easy') expect(church).toBe(false); else got.push(church);
+      const level = levels[n % 4], { tiles, title } = await takeJourney(level, true), church = tiles.includes('church');
+      if (level === 'easy') expect(church).toBe(false); else if (!title) got.push(church);
     }
-    for (let n = 0; n < got.length; n += 2) expect(got[n]).not.toBe(got[n + 1]);
+    for (let n = 0; n + 1 < got.length; n += 2) expect(got[n]).not.toBe(got[n + 1]);
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('special maps', () => {
+  const special = [maps, veryHardMaps].flatMap((text) => [...readMaps(text)]).filter(([, { title }]) => title);
+  it('have exactly one solution', () => {
+    expect(special.length).toBeGreaterThan(200);
+    for (const [map, { axe, fences }] of special) {
+      const tiles = readMap(map), { ways, sure } = axe ? axeWays(Int8Array.from(tiles, (t) => TILES.indexOf(t)), fences) : checkMap(tiles, fences);
+      expect([map, ways.length, sure]).toEqual([map, 1, true]);
+      expect(legalPath(tiles, ways[0], axe, fences)).toBe(true);
+    }
+  }, 60_000);
+  it('are one of every four games', () => {
+    const rand = seeded('special');
+    let rest: boolean[] = [];
+    const got = Array.from({ length: 400 }, () => { const next = nextSpecial(rest, rand); rest = next.rest; return next.special; });
+    for (let n = 0; n < 400; n += 4) expect(got.slice(n, n + 4).filter(Boolean)).toHaveLength(1);
+    for (let k = 0; k < 4; k++) expect(got.filter((s, n) => s && n % 4 === k).length).toBeGreaterThan(10);
+  });
+  it('come up on hard and very hard only, with their titles', async () => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => kept.set(k, v) });
+    const levels = ['very-hard', 'easy', 'hard', 'medium'] as const, got: boolean[] = [];
+    for (let n = 0; n < 48; n++) {
+      const level = levels[n % 4], { title } = await takeJourney(level, true);
+      if (level === 'easy' || level === 'medium') expect(title).toBeUndefined(); else got.push(!!title);
+    }
+    for (let n = 0; n < got.length; n += 4) expect(got.slice(n, n + 4).filter(Boolean)).toHaveLength(1);
     vi.unstubAllGlobals();
   });
 });

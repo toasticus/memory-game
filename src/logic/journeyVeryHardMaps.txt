@@ -512,3 +512,126 @@ k.v.c..#..##o...#.v...Z....gd...l#o.V....kC#l##l#.......#G...k.. F2r F4r D7d
 v...#..V.C...o..k......#.G.##.k.l#.##l#lgo.#..#Zcd..v#...k.....# E7d
 v..v.....o..Z..k.##c.#.C.l.d...###.kgV....o#.k#l.#.G.....l.....# B1r G4d
 vZdk..##....co....#......G#l###l....k.v.l#o....V....C.#..k#...g.
+= 2.12
+...#.........l.V..#.v....Vo....V.###.k.V.d##..k.#.##gC..#..l...# F3r | Five Vampires
+.k#...k...l......###.V...l##.Vv...#..#...#..#..gV.V.oC#.#....d.. G1d A2r | Five Vampires
+...l...k...#.V..k.V#..C.o.....d..g.##....V..#...#l#..v###.V...## B2d G5r | Five Vampires
+...k...#.......#.d#.Vg.#V.C......o..k.#....V.V...l..##.##.v..l.# E1r D4d | Five Vampires
+....l....k.v##k..c.Cl.G.l#o##o#l.k.##Vk.Z.d.l.kg.#.v#.......o.v. H2d F8r | Four Rooms
+##........k...C.v...#Gl.......#l..G..#c.G...##...o#....G..##G.k. B2r F8r | Ghost Town
+#..o.G..#k....l.#...Gl..#.#..c......#..#.kG...G.#...v...#G...C.# D1d C6d | Ghost Town
+#.....k....G#....#...G...l....c.###..o......C..#...kv.G##.l..GG# C2d | Ghost Town
+..G.G..l.#...k.co#.l...#...C.#.....vk....#..#.G#..G....##..G...# F5d | Ghost Town
+##.....k.l.#..#..#.G.v#....Hk...G..o..G.l#C..H.G....H.c.###.G... G4d H4d | Haunted Churches
+G.##...#..G..H......HckGo#..k.HGl#l##..#.#.#C.v..#G..#.........# A2r G6d | Haunted Churches
+...##C...#..kH...#GGH.#l..#...G.#l#.#kG#.Gv.#.....H...#..co..... D3d | Haunted Churches
+.l.o.C.#.GH....#G.c.kv...G#.HG..k.#..##..Hl.###.#.##..#.#..G.... F1d E3d | Haunted Churches
+##.G......G#lH.G.#....#.Gc.##.#.CH...v...k##kHl..#...G#..o...... | Haunted Churches
+#...#k..#.........H..#l#...#..H.GGv##....G..okc..##CH.....lG.G.. A5r F7r | Haunted Churches
+###.c#####.v..####o.v.###.Zl..l##..d.k.#..g..HoG..k..V..###C.### D2r G6d D7r | O Christmas Tree
+###.c#####.l..####Vo.o###.k.H..##....dv#..Z...g...l.v..k##.G.C## E2d F6d E7r | O Christmas Tree
+###.c#####.v..####ol..###...vG.##kHd.o.#..g..l.Z....k...##C.V.## C4r C6d | O Christmas Tree
+###.c#####.GH.####k.o.###.Vvg..##.l..l.#.Z.dk.v...o.....###.C### D2r C4d B6r | O Christmas Tree
+###..#####cv.k####..G.###....l.##.g....#..k.dZo.C..V.l..###..### D2r D5r | O Christmas Tree
+##....l...Ho.##..#.#..vk..oolC.k.H...k#.k.l...#..#.v........v#l. E1d A4d E6d | Quiet Days
+o...v.##.lCk..##lH.k......o.v....#.vl.l.o.H.#..k.k......###..### G3d G4r H5d | Quiet Days
+..o..#k.l....CHl.v.H.l.#v...k..#...o...#.kv..k.###...#o###...l.# F2d D7r | Quiet Days
+..#.o....C#........vHl.k.o..v.k...#v....l#.loH.k..k##.l.#####..# D2r F7r | Quiet Days
+.v...kC..###l......lHv...o.lo..ov...k.....#.kH..#...#k..#..###.l G2d F4d C5r | Quiet Days
+#o..k..#.....#...lHol.k..v.C##.lk....v....v.H.#l...o....#..#.k## D3r G4d E7r | Quiet Days
+###.l.l.##....#..o..vv.kkC.o..oo..v..k#l..l.....l...v#.#.k##.k.# A6r | Quiet Days
+####.l..#.l.k.kC#k...v..#ol#v.o....l.#.v.##o.k.#..k...o.....lv.. G4d A7r D7r | Quiet Days
+##.k...o##.k..o..v..#..l..l.#..v.kv.l..vo.Cl..k.#.k....l#..o..## G6d | Quiet Days
+#.k...ko#..v.l#l..o.v.#..###..kk..v.ol..#..o....##l.k..l##..vC.. C1d E4r | Quiet Days
+##v...C..lH.kk...#.....l.....o##o...ll....##.v...k#.o.v.###..k.. D4r A6r F7d | Quiet Days
+##.k..k.#..Cl.v.#.#.....#llv.o........##...ol.##kH.....##...okv# F2r H2d E6r | Quiet Days
+Cv..#...o...l.#o.lokH.....k.v..#.k.##lv.....k...#..l...##..##### F6r | Quiet Days
+##...###..H.k...v#oo..l.....lv.v#k.o.k..##..#.l.#.l...#.#k.C.... E2d G4r C7r | Quiet Days
+#...##..#....l..l..o.##k..#...v.#..v.CH..vk#.oo.l#....l....#k..k D2d B3r F8r | Quiet Days
+#..lvk.##l.H......#.#...k##..kkl.l..o......#.v#o.#v.......C.o..# F1d B2r F7r | Quiet Days
+..##...#..k#....o#..v.c.l#V....dZ....G#l.g.v..#o....#k..#.C.##.. F3d | Reflections
+#v.##.v#o......o.l.oo.l.kv....vk...##C..c.G..V.g.d....Z.###..### C5d | Reflections
+#.k...###....C.k#G.o.c.g.vv.#.....V.l.#.##d.#o#lk..v.Z#......... D1d | Spare Tools
+.k.vC...o..lc.k.#..G...##v#.g#l##Vk....#...#o.##.#.d.......Z.v.. B1d F1d F7d | Spare Tools
+..k##.Z..#.d..#l.lvVo.......Gc..Ck...##.k..#g....##...o....v#v.. D3d B4r G6r | Spare Tools
+#####.l.##....#..v..l...G#d.##k..kZ....vc.#..g.....kV.o....o.v.C D4d E6d A7r | Spare Tools
+.l.k....k.gc..V...####.lCd####l...####.k.k####....l.k..l.Zl.k.G. | The Dark Forest
+..l.......#k...Cv..d.G.....#.c.#ZZZZZZZZ..#...#l..k.#.......o... F3r G7r | The Dead Line
+.d...#....CkG.......c....o.#.l.#ZZZZZZZZ..k.........##....#..l.v E3d E5r D6d | The Dead Line
+....#v.#..c...o#....oo.#dG...v...vv..v....##o..V...g.Z##...Co.## E3d G5r | The Digger
+g.voVv.#.#..v.o..#o.vC...###dv..o.Z.o.#....c.....#..#k.#.l..G.## G2d A6r C8r | The Digger
+#.v..Go##o.o...###v.v.oV#.kv.g..#o...v#l...##C..d#.c........Z... F6d F7d | The Digger
+.l.o...#o#C....d.V.vv...#.v.##..#v.o.v..#..c..g.#.Go..Zo####k... C5r E5d F7d | The Digger
+V..C.k...o......vc..k...g..l......v......Z....od..l.G.......k.l. B1r D1d A2r F2d D3r D3d G3r B4d D4d E4r E4d F4r G4r A5d D5d E5r G5r B6d C6d D6r E6d F6d G6r A7r F7d B8r | The Fence Maze
+...o......g...v..k.....k.o..d.......v..C...l..kVcG...l.l...Z.... C1d E1d G1d B3r C3r E3d F3r F3d G3d A4r B4r D4d E4d B5r C5d D5d G5r A6r C6d D6r A7r F7d G7d | The Fence Maze
+..v......l.k......V..o.....C..d..G...v....l.gk.l.kco.........Z.. F1r C2r E2r F2d G2r G2d A3r E3r G3d H3d A4r B4r D4d E4d F4d B5r A6r B6r G6d A7r C7r E7r E7d F8r | The Fence Maze
+..l..c...k.C.l.........vZ..d...k.k.g.....v....V....oG.o......l.. G1d A2d C2d D2r F2r H2d E3r F3r G3d C4d A5r B5r D5r D5d F5r G5r B6r A7r B7d C7d D7r G7d | The Fence Maze
+...........l..k....d.v.C.....c.ovk.....G..V..g........o.l.k...lZ C1r E1d F1d G1d A2d B2r C2d F2d B3r B3d E3d G3d E4r B5d E5r E5d F5r A6d B6r C6r F6d G6r B7r B7d E7d | The Fence Maze
+##..kd##.Z.##..v.l.cC.....#..#kg.G#ll#....k.V....k.##...##.ol.## | The Fort
+.C#.........##.d.kc..k......l...GGGVVZZZ.......vl#g..#...o.k.l.# G4r C5r C5d | The Front Line
+l...#.l#...k.v.#..#.g.....#.#.k.VVVZZGGGl.....#o..k.c....d....C# B2d B4d E6d | The Front Line
+.k.l...v.#...gk..k.#.d....##C..#ZZGGGVVV......#o.l.c.##l........ C1d G1d E5d | The Front Line
+...l....l#.c.#...k.#...kd.C##...ZZZGGGVV.v.....g.#..l.k..o...... H4d D6d D8r | The Front Line
+..#......vl..d.C...kg..#..k.....GGVVVZZZ.c.o.#..l#...#.......#.. A4r G5r A6r | The Front Line
+..lC..k....#c.....#..#d..o..g...VVGGGZZZ#.#.....#..k##v.#...l..# B4d G4d G5r | The Front Line
+#g........cld.#..k....C......#.oVVVZZGGG..#.....v...##.....k.l.. B5r C7r | The Front Line
+....#..#Cl...k.c#..g..v.....d...ZZGGGVVV#...#.....l.k......o.#.. D4d G5d G6d | The Front Line
+#..g......##d.C.....Zk.l..c...G.######.#.k.l.#.......o.....v.V.. G1d C3d axe | The Great Hedge
+#l..CZ..#Z......#..k.#....##...k...Zvd.Z#....Z....#####l.Z..o... C5d F5d | The Horde
+#.....ZZ..#..Z.......Z..####.vlo#...kC....#.k.Z.l#....Z....#d... D1d H2d | The Horde
+.ZC.#..#.l..k..#l....Z.#..v......d##.#..k....#...ZZ..##ZZ.....o. D6d B8r | The Horde
+#.l.k......g..Cc.#..k#l...HV.#..#d.k..k.#.#..l..#l.Z..k.###..G.l E5r G5d | The Locksmith
+####..l.#.kk...V..Z..k...#..lG.ll##l..C..k..gd.c..#.H.....##..k. C3r F6d | The Locksmith
+....kl.k...l..k...G..kHl#..g.#l##...V...#..#.d#.#.c....k#.C.l..Z A2r C2d | The Locksmith
+k..#####.#.l..C..gl.k.V....Hk...#....k#.#dll...l#....kc.#.Z...G. F4r E7d | The Locksmith
+.Z...###.##.....dl..#.kC.G.k..g.c.k.Hll..l##l#........V....k..k. B3d | The Locksmith
+###......cC.l.kk.d.k......lH...l.l..Z.##.#G.#......gkk.l####V... E3r G7r | The Locksmith
+k.lZ..c..l...d..k.k#...gll.##C.k..#V.l...k..##..G.k..##.####..l. E1d | The Locksmith
+..l...c#.k####.##..C..k#..k..l..lZ.k.G.l..ld.....#l.k.#gk.V##... B4r D6d | The Locksmith
+.....k.dC..l..l..k.Glk...#...g.k.#k..c.Z.##l.##.....k..Vl.##.l## A2d F4d | The Locksmith
+.k..l.Z..k.l##....#..k.Vl.G.l.....d..k.#..#.g.l#k.#l...C###ck... A5r D6r | The Locksmith
+#.l#####.....k..c#d.g..l.k.#.kl...l.l...l..V.kG.#.k..ZC.#......k F2r D6r | The Locksmith
+#####g.#.k###.l...lCk.#..G..dl...lk.k..Vl.kc.l...k..Z.k........l H4d G5d | The Locksmith
+##.k##.l..l..l...k..c...l.kCk#...k.ld#.GZl##........##kg#.k.Vl.# B6d | The Locksmith
+..Co.....go.l.Vv.....k....v.l.k..k.o..dGl.k..l...c.k.lZ.v.v.o... F1r C2d B3d G3r B5d C5d D6r E6r G7r | The Open Field
+..k...o.v.oo.v.l.G.........dk.V.g.v..Cl...ko...v.l..k.k.l..Z.c.l D1r F1r G2r A3r B3r F3d A4r C5r E6r | The Open Field
+.l..k.l.o.loC..V..Z..v......o..k.kv.kk..o.v....l...l.G..vc.g...d F2d D3r D3d E4d C5r F5r C6d G6r E7d | The Open Field
+....k....v.o.Z.lC...v.#...l...k....Go..#V.c.dl.g.l.kv.o..o.v...k D1d C4d D4d B8r F8r | The Open Field
+.lG..o..v..o..v..kCl.k.c..d.v.o.......g..k.l.V..kZo.v.l....l.k.. C3r D3r H3d D5r G5r C6r B7d D8r | The Open Field
+#....###.HV#..##.lHvH.##od..G.l...kcHv#...g...ko.k#..Z....l...C. A4d | The Pilgrimage
+..#....#.v..##..cH.ol.#o.d..#gZ..#vkkH...#.H..HG.C.l.Vk###.l..## C2d C4r | The Pilgrimage
+#c.......H.##..vvk.......C.#l#Z..lVg.#.#dH.H.k.#kG#.H.....o.lo.. H2d | The Pilgrimage
+k...C.o..#cH..#lVvH..d#.l.ogH.G...#..#.k.H.Zk...#v...#..###..#l. C2d A5r | The Pilgrimage
+###.o###..#....V.H..ZCHg..ck.vd#G.#.kH....l.H.#lok##v...#..l.#.. E2d | The Pilgrimage
+####...##...H..k#..v.ok...##v.G..l...c...loHC.V.....gl#.Zk....d. E5r C7d | The Pilgrimage
+###.ldoC.V..#.Hk..H.##.vk.vZ...l.c..##k.g.G......##..l....o..... E7r D8r | The Pilgrimage
+.l#.l..#kHo.#Z.#.V...Hg#.k.l#Cv..d..#....v.##.c#...Gk......o.... G4d | The Pilgrimage
+######..g..l..vk....HV....v#l.o..cH..k.l..Z.k.###CoG#...#..d.... G4r | The Pilgrimage
+..g.k.....k....d.l.H.#V.Z.#.l....c.C#..v.o.k.H.v.#.G#.o..l.##### F4d | The Pilgrimage
+.l.vk.V#..k.H..#.dg..#.#o...#c.#o.#..HC....v#l#.......#...ZkG.l. B4r B7d | The Pilgrimage
+.Ck.v......g..#l#Gv.....#...d#..#oo#oHooV..v.v.k..Z.v.c.###.l#.. B1d F2d D7r | The Ravine
+C..G.l.k....k##.#v.c.##..d...v.VooH#o#oo.....l..v..v..v....#Z.g. B1d C3d G7r | The Ravine
+##.l.G.#..v#...#k#....v...vl..Z.oo##ooHog..c...V...v.dC...##.k.v F4r G5r | The Ravine
+.v..Z....k....d.l##.Cc....v.v...#oHoo#oo##.#l#.V.g...Gv.v.k.#... G5r | The Ravine
+#V.g...##.v..k.#...v...#..c.C.vZoo#o#oHo..k......Gd.lv.l#..v...# E3r | The Ravine
+k..#..C..c.v.#gV..G.k......v.d..oooHo#o#.v..Z#...v.l.#.v.....l.# C6r G6d C7r | The Ravine
+...odZ.kl##.k##..#....#l.v.##C.V.G.##cg..#.v..#o.##.k##.......l. A4d | The Royal Garden
+##..l.##...##k....o.k.V.o.kC....Z..Gl.g...cd.l...v.##...##..v.## F6r | The Royal Garden
+...c....l##.C##g..k..v..#V..Z..##.v..kk##...o..#...o.d...lG##l.. D5d B7d | The Royal Garden
+#.......#d.###..v..k.....c.GVV#o....CGl.k.gZZZ......#.....#.l.## D4d E4r E5r | The Siege
+#....#.l#k..d........k.....Z.Z.v#..GCZ#.#c.VGV#.....###l..g...o. C4d B5d E5d | The Siege
+###.......#.c##k.g...##.v.dok.#.......#..C#.vZVG.o#V...Z..l.l.G. A3r C3d H6d | Two Camps
+.....v..l...g.c..kd.v..#.###..o#C##l.....#kZo.#G.....##.#VG.Z.V. C1d G1d | Two Camps
+#.l.#....d#.....c##g.#.....v.#.lo..#o#..Z..v.#.GlCk...k...V...k. E6d B7d | Two Camps
+##.l.k..#.d##o.c..#...g....k..v...#..o..k.l.#.Z.C.V.##....#.Glv# E5r | Two Camps
+#.o..g##..#.l.d..#.lc....k.##kv#....l....Z..#V...o.G#k.C....v... C5r C6r C6d | Two Camps
+#..l.cv#..v.....o#g#..#d....Ck...k..#....#..l.V#l#.kZ#......o..G C5r | Two Camps
+G.oZG...k##dk##..#g...#..Z...c..V...v....#C...#.l##..##l...V.... F4d G5r | Two by Two
+#..G.Z.##Cd.Zl.#..g...o..#.##c#..#.##.#l...v..V.#k.V...##..k.G.# F6d E8r | Two by Two
+G.V##....#.Z.G#l..l....Z..#..#k...#.V#...v.kdg...#.c..#..o.##.C. G6r | Two by Two
+##.gdZ.......C...#..#.G...k...#.l..v..k.V..#Zo...G.#....##.V.#cl G7r | Two by Two
+...kd..#.g.....#V..v..c....#oC#....#GV#.##.l.l..##Z.G...##...Z.k B5r D6d | Two by Two
+......g#..#VZ#.##l.....#..v..k.V.c.#Z.....G..d.#C..k.G.#...o.l.# E4r A6r | Two by Two
+..g.lV.#VCk.##....#......v...do#...#Zl.c##....G.#k...Z.##..G...# D7d | Two by Two
+...##k.....l.V#lG.#..go..v..k.C#...dv..#..k..o.....c###.#.....lZ A2d D5r A6r
+#o....##..Z..k...g.#..V...cG.ld..#.C#.o#.l.....#.vk.v..#k..l...# B2d A3d

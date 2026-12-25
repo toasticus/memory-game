@@ -26,7 +26,9 @@ import { CheckRow } from './HiddenPipes';
 import { MapEditor } from './MapEditor';
 
 /**
- * Hero's Journey 2.11: after "I'm stuck" he can write what he noticed, in a box below the board. It is kept with that moment.
+ * Hero's Journey 2.12: special maps, each built around an idea, in one of every four games on Hard and Very Hard. They have
+ * a title, and there can be several of the same monster, also in the map editor.
+ * 2.11: after "I'm stuck" he can write what he noticed, in a box below the board. It is kept with that moment.
  * 2.10: a tab with the hardest maps, to pick from. Each keeps its own path and time until he is home,
  * and has a check mark after that. They have no clues, no solution to look at, and can't be opened in the editor.
  * 2.9: two clues for each map. The first shows eight tiles from the middle of the right path, the second its
@@ -466,8 +468,8 @@ function Round({ saved, making, test = false, challenge, lesson, onTeach, onExit
   const weapons = weaponsOn(tiles), free = weapons !== null;
   /** Whether he hunts the zombie, the ghost and the vampire. An unfinished board from before 1.4 has plain monsters. */
   const hunting = free || tiles.some(isFoe);
-  /** All three, except on some maps from the editor. */
-  const foes = FOES.filter((f) => tiles.includes(f));
+  /** Every monster on the map, and the kinds there are. */
+  const hunted = tiles.filter(isFoe), foes = FOES.filter((f) => tiles.includes(f));
   useEffect(() => { const later = setTimeout(() => sfx.prepareDefeats(foes), 300); return () => clearTimeout(later); }, []);
   /** The words rising from him after a fight. */
   const [cheer, setCheer] = useState<{ id: number; at: number; text: string } | null>(null);
@@ -557,7 +559,7 @@ function Round({ saved, making, test = false, challenge, lesson, onTeach, onExit
     go([...path, i]);
     const tile = tiles[i];
     if (isItem(tile)) setFlight({ id: Date.now(), item: tile, at: i, landed: false });
-    if (isFoe(tiles[i])) setCheer({ id: Date.now(), at: i, text: knight.beaten + 1 === foes.length ? 'Evil vanquished' : 'Level up' });
+    if (isFoe(tiles[i])) setCheer({ id: Date.now(), at: i, text: knight.beaten + 1 === hunted.length ? 'Evil vanquished' : 'Level up' });
     if (tiles[i] !== 'castle') { stepSound(tiles[i]); return; }
     const now = Date.now();
     sfx.cleared();
@@ -699,7 +701,7 @@ function Round({ saved, making, test = false, challenge, lesson, onTeach, onExit
           {home && <span class="pts">{seconds >= 60 && `${Math.floor(seconds / 60)} min `}{seconds % 60} s</span>}
           <span class="muted" style={{ fontSize: '17px' }}>{test ? 'A test of your map' : home ? 'No points yet: this game is still being tested' : 'This was the only path to the castle'}</span>
           <Board journey={journey} path={home ? path : solution} />
-          {!test && <MapName name={name} kind={challenge?.title} level={journey.level} />}
+          {!test && <MapName name={name} title={challenge?.title ?? journey.title} level={journey.level} />}
           <div class="result-actions">
             {!test && <FeedbackButton feedback={feedback} over onTell={tell} onMark={mark} />}
             <button type="button" class="btn-ink btn-wide" onClick={onExit}>{test ? 'Back to the editor' : challenge ? 'Back to the challenges' : 'Back to menu'}</button>
@@ -720,9 +722,9 @@ function Round({ saved, making, test = false, challenge, lesson, onTeach, onExit
       <ActivityHeader title={lesson?.title ?? info.title} onExit={() => { save(); onExit(); }} startedAt={lesson ? undefined : startedAt} stopped={pausedAt} />
       {lesson && <LessonWindow lesson={lesson} onStart={() => setBegun(true)} />}
       <div class="fc-body">
-        {!hunting ? <Status knight={knight} flight={flight} axe={axe} digs={digs} locks={locks} ringing={ringing} />
-          : knight.beaten === foes.length ? <GoHome left={isRoundTrip(tiles) ? left - 1 : left} peace={!foes.length} />
-          : weapons ? <Hunt weapons={weapons} foes={foes} beaten={path.map((i) => tiles[i]).filter(isFoe)} pack={knight.pack} />
+        {!hunting ? <Status tiles={tiles} knight={knight} flight={flight} axe={axe} digs={digs} locks={locks} ringing={ringing} />
+          : knight.beaten === hunted.length ? <GoHome left={isRoundTrip(tiles) ? left - 1 : left} peace={!foes.length} />
+          : weapons ? <Hunt weapons={weapons} foes={foes} hunted={hunted} beaten={path.map((i) => tiles[i]).filter(isFoe)} pack={knight.pack} />
           : <Target beaten={knight.beaten} />}
         <div class="hj-stage" inert={stuck}>
           <div class="hj-drag" onPointerDown={grab} onPointerMove={draw} onPointerUp={release} onPointerCancel={release}>
@@ -731,9 +733,9 @@ function Round({ saved, making, test = false, challenge, lesson, onTeach, onExit
           {tip && <LessonTip tip={tip} worth={worth} />}
           {lesson && <span class="visually-hidden" aria-live="polite">{tip?.text}</span>}
         </div>
-        {!test && <MapName name={name} kind={challenge?.title} level={journey.level} />}
+        {!test && <MapName name={name} title={challenge?.title ?? journey.title} level={journey.level} />}
         {stuck && <StuckNote why={feedback.marks?.[feedback.marks.length - 1]?.why} onWrite={explain} onDone={explained} />}
-        {hunting && <Status knight={knight} flight={flight} axe={axe} digs={digs} locks={locks} peace={!foes.length && !tiles.some((t) => WEAPON_ITEMS.includes(t))} ringing={ringing} />}
+        {hunting && <Status tiles={tiles} knight={knight} flight={flight} axe={axe} digs={digs} locks={locks} peace={!foes.length && !tiles.some((t) => WEAPON_ITEMS.includes(t))} ringing={ringing} />}
         {flight && !flight.landed && <Flight key={flight.id} item={flight.item} at={flight.at} onLand={() => setFlight((f) => f && { ...f, landed: true })} />}
         {/* While he hunts he doesn't speak. His lines may come back as captions over the board. */}
         {!hunting && (
@@ -767,20 +769,21 @@ function Round({ saved, making, test = false, challenge, lesson, onTeach, onExit
 }
 
 /** Under the board, to have something to call it by. */
-function MapName({ name, level, kind = LEVELS.find((l) => l.id === level)?.name }: { name: string | null; level?: Level; /** What stands before the name, if not the level. */ kind?: string }) {
+function MapName({ name, level, title }: { name: string | null; level?: Level; title?: string }) {
+  const kind = [LEVELS.find((l) => l.id === level)?.name, title].filter(Boolean).join(' · ');
   return name && <span class="fc-note center hj-name">{kind && `${kind} · `}Map {name}</span>;
 }
 
 /** Every foe with what it takes to defeat it. */
-function Hunt({ weapons, foes, beaten, pack }: { weapons: Weapons; foes: Foe[]; beaten: Foe[]; pack: Knight['pack'] }) {
+function Hunt({ weapons, foes, hunted, beaten, pack }: { weapons: Weapons; foes: Foe[]; /** Every one on the map. */ hunted: Foe[]; beaten: Foe[]; pack: Knight['pack'] }) {
   return (
     <div class="deco hj-hunt" aria-live="polite">
       {foes.map((foe) => {
-        const done = beaten.includes(foe);
+        const many = hunted.filter((f) => f === foe).length, fallen = beaten.filter((f) => f === foe).length, done = fallen === many;
         const needs = weapons[foe].map((w) => `${NAMES[w]}${pack[w] ? ' (found)' : ''}`).join(', ');
         return (
-          <span key={foe} class={done ? 'done' : ''} role="img" aria-label={`${FOE_INFO[foe].name}: ${done ? 'defeated' : `needs ${needs}`}`}>
-            <span class="hj-prey">{done ? <Gravestone /> : <Picture tile={foe} monster="" />}</span>
+          <span key={foe} class={done ? 'done' : ''} role="img" aria-label={`${FOE_INFO[foe].name}: ${done ? 'defeated' : `needs ${needs}`}${many > 1 ? `, ${fallen} of ${many} defeated` : ''}`}>
+            <span class="hj-prey">{done ? <Gravestone /> : <Picture tile={foe} monster="" />}{many > 1 && <i class="hj-many">{fallen}/{many}</i>}</span>
             <span class="hj-needs">
               {done ? '✓' : weapons[foe].map((w) => <span key={w} class={pack[w] ? 'has' : ''}><Picture tile={w} monster="" /></span>)}
             </span>
@@ -823,9 +826,9 @@ function GoHome({ left, peace }: { left: number; /** There was none on this map.
   );
 }
 
-function Status({ knight, flight, axe, digs, locks, peace, ringing }: { /** No monsters, so no weapons. */ peace?: boolean; axe?: boolean; /** There are holes, so he needs room for a shovel. */ digs: boolean; /** The same for a key. */ locks: boolean; /** The axe calls for attention. */ ringing: boolean; knight: Knight; flight: { item: Item; landed: boolean } | null }) {
+function Status({ tiles, knight, flight, axe, digs, locks, peace, ringing }: { tiles: Tile[]; /** No monsters, so no weapons. */ peace?: boolean; axe?: boolean; /** There are holes, so he needs room for a shovel. */ digs: boolean; /** The same for a key. */ locks: boolean; /** The axe calls for attention. */ ringing: boolean; knight: Knight; flight: { item: Item; landed: boolean } | null }) {
   const { energy, pack, weapons } = knight;
-  const useful: Item[] = [...(axe ? ['axe' as const] : []), ...(digs ? ['shovel' as const] : []), ...(locks ? ['key' as const] : []), ...(peace ? [] : weapons ? Object.values(weapons).flat() : ['sword' as const, 'shield' as const])];
+  const useful: Item[] = [...(axe ? ['axe' as const] : []), ...(digs ? ['shovel' as const] : []), ...(locks ? ['key' as const] : []), ...(peace ? [] : weapons ? Object.values(weapons).flat().filter((w) => tiles.some((t) => t === w)) : ['sword' as const, 'shield' as const])];
   const items = ITEMS.filter((i) => useful.includes(i));
   const slot = (item: Item): ComponentChildren => (
     <span key={item} data-slot={item} class={`hj-slot is-${item}${item === 'axe' && ringing ? ' ring' : ''}${flight?.item !== item ? (pack[item] ? ' has' : '') : flight.landed ? ' has landed' : ''}`} role="img" aria-label={`${NAMES[item]}: ${pack[item] ? 'carried' : 'none'}`}>
