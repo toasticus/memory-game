@@ -30,7 +30,7 @@ export function Menu({ opening, onOpen, onNav }: {
     <div class={`screen${opening ? ' menu-leaving' : ''}`}>
       <div class="page-head fade-away">
         <p class="sc">{longDate()}</p>
-        <h1>Today's Menu</h1>
+        <h1>Brain Games</h1>
         <Ornament />
       </div>
 
