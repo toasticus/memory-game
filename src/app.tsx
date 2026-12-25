@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { loadBank, type Bank } from './data/bank';
 import { loadAll, saveRound, saveSettings, savePeople } from './store/db';
-import { AppCtx, type AppApi } from './store/app';
+import { AppCtx, PEOPLE_ON, type AppApi } from './store/app';
 import { writeOutEmojiHooks } from './logic/clue';
 import { dayKey } from './logic/day';
-import { lifetimePoints, retireDue, summarizeDays } from './logic/schedule';
+import { lifetimePoints, resumePeople, retireDue, summarizeDays } from './logic/schedule';
 import { BEFORE_NOTICES, applyTheme, unlockedRewards, type Reward } from './logic/themes';
 import type { ActivityId, Person, RoundResult, Settings } from './model/types';
 import { Menu, type Page } from './screens/Menu';
@@ -37,10 +37,21 @@ export function App() {
 
   useEffect(() => {
     Promise.all([loadBank(), loadAll()]).then(([b, data]) => {
-      const changed = new Set([...writeOutEmojiHooks(data.people), ...retireDue(data.people, dayKey())]);
+      let s = data.settings;
+      const changed = new Set(writeOutEmojiHooks(data.people));
+      if (PEOPLE_ON) {
+        if (s.peoplePausedSince) {
+          resumePeople(data.people, s.peoplePausedSince, dayKey()).forEach((p) => changed.add(p));
+          s = { ...s, peoplePausedSince: undefined };
+          saveSettings(s);
+        }
+        retireDue(data.people, dayKey()).forEach((p) => changed.add(p));
+      } else if (!s.peoplePausedSince) {
+        s = { ...s, peoplePausedSince: dayKey() };
+        saveSettings(s);
+      }
       if (changed.size) savePeople([...changed]);
       setBank(b); setPeople(data.people); setRounds(data.rounds);
-      let s = data.settings;
       if (!s.announcedRewards) {
         // First start with unlock notices: older rewards already earned don't need one, newly added ones do.
         s = { ...s, announcedRewards: unlockedRewards(lifetimePoints(summarizeDays(data.rounds))).map((r) => r.id).filter((id) => BEFORE_NOTICES.includes(id)) };

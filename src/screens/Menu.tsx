@@ -1,5 +1,5 @@
 import { useRef } from 'preact/hooks';
-import { ACTIVITIES, REGION_NAMES, useApp } from '../store/app';
+import { PEOPLE_ON, REGION_NAMES, SHOWN_ACTIVITIES, useApp } from '../store/app';
 import { CountryFlag } from '../components/CountryFlag';
 import { ActivityIcon, Check, Ornament } from '../components/icons';
 import { longDate } from '../logic/day';
@@ -42,26 +42,30 @@ export function Menu({ opening, onOpen, onNav }: {
           </div>
           {today && <span class="sc day-label">{today.label}</span>}
         </div>
-        <div class="meter-row">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-            <span class="display" style={{ fontSize: '18px' }}>The Party</span>
-            <span class="muted" style={{ fontSize: '14px' }}>{meter >= 1 ? 'full: arrives in a later update' : meterWords(meter)}</span>
+        {PEOPLE_ON && (
+          <div class="meter-row">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+              <span class="display" style={{ fontSize: '18px' }}>The Party</span>
+              <span class="muted" style={{ fontSize: '14px' }}>{meter >= 1 ? 'full: arrives in a later update' : meterWords(meter)}</span>
+            </div>
+            <div class="meter" role="img" aria-label={`Party meter ${meterWords(meter)}`}>
+              <div style={{ width: `${meter * 100}%`, '--from': `${meterBefore * 100}%` } as any} />
+            </div>
           </div>
-          <div class="meter" role="img" aria-label={`Party meter ${meterWords(meter)}`}>
-            <div style={{ width: `${meter * 100}%`, '--from': `${meterBefore * 100}%` } as any} />
-          </div>
-        </div>
+        )}
       </div>
 
-      <div class="new-row fade-away">
-        <span>{pending
-          ? <><span style={{ fontWeight: 500 }}>{pending} new {pending === 1 ? 'person' : 'people'}</span> to meet today</>
-          : <>Everyone new for today is met</>}</span>
-        <span class="new-flags">{regions.map((r) => <CountryFlag key={r} region={r} width={27} label={REGION_NAMES[r]} />)}</span>
-      </div>
+      {PEOPLE_ON && (
+        <div class="new-row fade-away">
+          <span>{pending
+            ? <><span style={{ fontWeight: 500 }}>{pending} new {pending === 1 ? 'person' : 'people'}</span> to meet today</>
+            : <>Everyone new for today is met</>}</span>
+          <span class="new-flags">{regions.map((r) => <CountryFlag key={r} region={r} width={27} label={REGION_NAMES[r]} />)}</span>
+        </div>
+      )}
 
       <div class="cards">
-        {ACTIVITIES.map((a) => {
+        {SHOWN_ACTIVITIES.map((a) => {
           const best = today?.best[a.id];
           // Unscored games have no best score, only a checkmark for having finished one today.
           const played = !!a.unscored && savedJourneyRuns().some((r) => r.day === day);

@@ -39,8 +39,18 @@ export const ACTIVITIES: ActivityInfo[] = [
   { id: 'heros-journey', title: "Hero's Journey", ready: true, people: false, version: '2.4', unscored: true },
 ];
 
+/**
+ * Switch for everything about people: Face to Name, Name to Face, the People page, the people to meet today and the
+ * Party meter. Off for now (Zack, 2026-12-24); it may move to an app of its own. While off, saved people, clues and
+ * scores stay as they are, and nobody retires. Set to true to bring it all back.
+ */
+export const PEOPLE_ON: boolean = false;
+
+/** The activities to offer on the menu and the Stats page. */
+export const SHOWN_ACTIVITIES = ACTIVITIES.filter((a) => PEOPLE_ON || !a.people);
+
 /** Shown beside the Stats page's title; raise it with every update to Stats. */
-export const STATS_VERSION = '1.3';
+export const STATS_VERSION = '1.4';
 
 /** Shown beside the People page's title; raise it with every update to People. */
 export const PEOPLE_VERSION = '1.3';

@@ -5,7 +5,7 @@ import { longDate } from '../logic/day';
 import { RECENT_RUNS, dailyBoard, runDetails, runMistakes } from '../logic/scoreboard';
 import { savedJourneyRuns } from '../logic/journey';
 import type { ActivityId, RoundResult } from '../model/types';
-import { ACTIVITIES, STATS_VERSION, useApp } from '../store/app';
+import { SHOWN_ACTIVITIES, STATS_VERSION, useApp } from '../store/app';
 import { MAX_MISTAKES } from '../logic/foodchain';
 import { Miss } from './FoodChain';
 import type { Page } from './Menu';
@@ -37,7 +37,7 @@ export function Stats({ activity, onNav }: { activity?: ActivityId; onNav: (p: P
 
 function Daily({ activity }: { activity?: ActivityId }) {
   const { rounds, day } = useApp();
-  const activities = ACTIVITIES.filter((a) => a.ready);
+  const activities = SHOWN_ACTIVITIES.filter((a) => a.ready);
   // Unless told which, open on whatever was played last today.
   const [id, setId] = useState<ActivityId>(() => activity ?? rounds.filter((r) => r.day === day && activities.some((a) => a.id === r.activity))
     .reduce<RoundResult | null>((l, r) => (!l || r.startedAt > l.startedAt ? r : l), null)?.activity ?? activities[0].id);
