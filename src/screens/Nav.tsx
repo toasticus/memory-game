@@ -1,6 +1,7 @@
+import { PEOPLE_ON } from '../store/app';
 import type { Page } from './Menu';
 
-const PAGES: Page[] = ['menu', 'people', 'stats', 'rewards'];
+const PAGES: Page[] = PEOPLE_ON ? ['menu', 'people', 'stats', 'rewards'] : ['menu', 'stats', 'rewards'];
 
 export function Nav({ current, onNav, class: cls }: { current: Page; onNav: (p: Page) => void; class?: string }) {
   return (

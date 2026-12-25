@@ -99,6 +99,8 @@ export interface Person {
   flaggedImageIds: string[];
   status: 'active' | 'retired';
   appearances: number;
+  /** Days the face games were switched off since meeting them; these don't count toward retiring. */
+  pausedDays?: number;
 }
 
 export interface Answer {
@@ -216,4 +218,6 @@ export interface Settings {
   newPerDay: number;
   /** Rewards whose "Unlocked!" notice has been shown. Missing until the first start with notices. */
   announcedRewards?: string[];
+  /** The day the face games were switched off. Missing while they are on. */
+  peoplePausedSince?: string;
 }

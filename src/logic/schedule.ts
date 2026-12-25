@@ -62,9 +62,17 @@ export function newPerson(i: Identity, day: string): Person {
   };
 }
 
+/** Coming back after the face games were switched off: the days away don't count toward retiring. Returns who changed. */
+export function resumePeople(people: Person[], pausedSince: string, day: string): Person[] {
+  const away = daysBetween(pausedSince, day);
+  const changed = away > 0 ? people.filter((p) => p.status === 'active') : [];
+  for (const p of changed) p.pausedDays = (p.pausedDays ?? 0) + away;
+  return changed;
+}
+
 /** Retire people after about three weeks. */
 export function retireDue(people: Person[], day: string): Person[] {
-  const changed = people.filter((p) => p.status === 'active' && daysBetween(p.metDay, day) >= RETIRE_AFTER_DAYS);
+  const changed = people.filter((p) => p.status === 'active' && daysBetween(p.metDay, day) - (p.pausedDays ?? 0) >= RETIRE_AFTER_DAYS);
   for (const p of changed) p.status = 'retired';
   return changed;
 }
