@@ -5,17 +5,18 @@ import { TILES, axeWays, checkMap } from './journeySolver';
 
 /**
  * The boards of Hero's Journey. They were made ahead of time (tools/journey), because good ones take too long to make on
- * a phone. Each is a line of 64 letters, then its fences, then "axe" if he sets out with one. He gets every one of a level
- * once before any comes back. A line like "= 2.0" says which version the maps below it came with.
+ * a phone. Each is a line of 64 letters, then its fences, then "axe" if he sets out with one, and the special maps, each
+ * built around an idea, have a title after " | ". He gets every one of a level once before any comes back. A line like "= 2.0" says which version the maps below it came with.
  */
-export interface MapInfo { made: string; fences?: number[]; axe?: boolean }
+export interface MapInfo { made: string; fences?: number[]; axe?: boolean; /** Only special maps have one. */ title?: string }
 export function readMaps(text: string): Map<string, MapInfo> {
   const maps = new Map<string, MapInfo>();
   let made = '';
   for (const line of text.trim().split('\n')) {
     if (line.startsWith('= ')) { made = line.slice(2); continue; }
-    const [map, ...rest] = line.split(' '), fences = rest.filter((word) => word !== 'axe');
-    maps.set(map, { made, ...(fences.length ? { fences: fences.map(readFence) } : {}), ...(rest.includes('axe') ? { axe: true } : {}) });
+    const [plan, title] = line.split(' | ');
+    const [map, ...rest] = plan.split(' '), fences = rest.filter((word) => word !== 'axe');
+    maps.set(map, { made, ...(fences.length ? { fences: fences.map(readFence) } : {}), ...(rest.includes('axe') ? { axe: true } : {}), ...(title ? { title } : {}) });
   }
   return maps;
 }
@@ -23,8 +24,8 @@ export function readMaps(text: string): Map<string, MapInfo> {
 export const LEVELS: { id: Level; name: string; note: string }[] = [
   { id: 'easy', name: 'Easy', note: 'Many trees, a few fences, no holes' },
   { id: 'medium', name: 'Medium', note: 'Some fences to guide him, and now and then a church' },
-  { id: 'hard', name: 'Hard', note: 'Few fences, and now and then a church or an axe' },
-  { id: 'very-hard', name: 'Very Hard', note: 'Long wrong ways, and most often an axe that he needs' },
+  { id: 'hard', name: 'Hard', note: 'Few fences, and now and then a church, an axe or a special map' },
+  { id: 'very-hard', name: 'Very Hard', note: 'Long wrong ways, and often an axe that he needs' },
 ];
 const FILES: Record<Level, () => Promise<{ default: string }>> = {
   easy: () => import('./journeyEasyMaps.txt?raw'),
@@ -78,6 +79,23 @@ function takeChurch(): boolean {
   return church;
 }
 
+/** One of every four games on the levels with special maps is one of those, at a random place among the four. */
+const SPECIAL_EVERY = 4;
+/** Whether the next game is a special one. `rest` is what is left of the current four. */
+export function nextSpecial(rest: boolean[], rand: () => number = Math.random): { special: boolean; rest: boolean[] } {
+  const block = rest.length ? rest : Array.from({ length: SPECIAL_EVERY }, (_, i) => i === 0);
+  const n = Math.floor(rand() * block.length);
+  return { special: block[n], rest: block.filter((_, i) => i !== n) };
+}
+const SPECIAL_KEY = 'herosJourney.nextSpecial';
+function takeSpecial(): boolean {
+  let saved: unknown = null;
+  try { saved = JSON.parse(localStorage.getItem(SPECIAL_KEY) ?? 'null'); } catch { /* starts a new four */ }
+  const { special, rest } = nextSpecial(Array.isArray(saved) ? saved.slice(0, SPECIAL_EVERY).map((s) => s === true) : []);
+  try { localStorage.setItem(SPECIAL_KEY, JSON.stringify(rest)); } catch { /* private mode */ }
+  return special;
+}
+
 export function toJourney(map: string, axe = false, fences: number[] = []): Journey {
   const tiles: Tile[] = readMap(map);
   if (axe) return { tiles, axe, solution: axeWays(Int8Array.from(tiles, (t) => TILES.indexOf(t)), fences).ways[0] };
@@ -89,10 +107,13 @@ export function prepareJourney(level: Level) {
   load(level).catch(() => { /* takeJourney tries again */ });
 }
 
-/** A new board. For a game, every other one has a church on the levels that have them. The map editor asks for one with or without the axe. */
+/** A new board. For a game, one in four is a special map on the levels that have them, and every other one of the rest has a church. The map editor asks for one with or without the axe. */
 export async function takeJourney(level: Level, game = false, axe?: boolean): Promise<Journey> {
-  const maps = await load(level), all = [...maps.keys()].filter((m) => axe === undefined || axe === !!maps.get(m)!.axe), churches = all.filter((m) => readMap(m).includes('church'));
-  const church = game && churches.length ? takeChurch() : null;
+  const maps = await load(level), any = [...maps.keys()].filter((m) => axe === undefined || axe === !!maps.get(m)!.axe);
+  const special = any.filter((m) => maps.get(m)!.title), isSpecial = game && special.length > 0 && takeSpecial();
+  const all = !game ? any : isSpecial ? special : any.filter((m) => !maps.get(m)!.title);
+  const churches = all.filter((m) => readMap(m).includes('church'));
+  const church = game && !isSpecial && churches.length ? takeChurch() : null;
   const from = church === null ? all : church ? churches : all.filter((m) => !churches.includes(m));
   const { map, seen } = pickMap(from, savedSeen());
   saveSeen(seen);

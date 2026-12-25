@@ -19,7 +19,8 @@ import { wallSize, wrongTrees } from './measure';
 vi.setConfig({ testTimeout: 60_000 });
 
 const levels = { medium: readMaps(mediumMaps), hard: readMaps(hardMaps), 'very-hard': readMaps(veryHardMaps) };
-const every = Object.entries(levels).flatMap(([level, maps]) => [...maps].map(([line, info]) => ({ line, level, ...info })));
+/** Without the special maps, which break these rules on purpose. They are checked in src/logic/journey.test.ts. */
+const every = Object.entries(levels).flatMap(([level, maps]) => [...maps].map(([line, info]) => ({ line, level, ...info }))).filter((m) => !m.title);
 const lines = every.filter((m) => !m.axe).map((m) => m.line);
 const boards = every.filter((m) => !m.axe).map(({ line, level, made, fences = [] }) => {
   const tiles = readMap(line), churches = tiles.includes('church');

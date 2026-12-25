@@ -3,12 +3,13 @@ import { readMaps, toJourney } from './journeyMaps';
 import { savedRecords } from './journeyRecords';
 
 /**
- * The hardest maps, picked by hand: each took Zack more than fifteen minutes. He chooses which one to play, and every map
+ * The hardest maps, picked by hand: each took Zack about fifteen minutes or more. He chooses which one to play, and every map
  * keeps his path and his time, so that he can try another one and come back later.
  */
 export interface Challenge { /** Never changes, because his progress is kept under it. */ id: string; title: string; note: string; /** Like a line of a map file. */ line: string }
 export const CHALLENGES: Challenge[] = [
   { id: 'peacetime', title: 'Peacetime', note: 'No monsters and no weapons. Only keys, shovels and two churches.', line: 'k.#.o.o.....#.Hv..l###.#.k.l.o....##.Hv...##..k..vk..##..l.Cl... G4d' },
+  { id: 'churchyard', title: 'The Churchyard', note: 'Five ghosts, three churches and one candle.', line: '#G....##CG##..o.kHl...H...##.GG...##.......k.Gc.l##...H....v#... G3r' },
   { id: 'lonely-church', title: 'The Lonely Church', note: 'A single church, and too many ways to use it.', line: '###....V.l..k....#Zg...#.#l#d.H..G...C...ov.#...v.k.l..k#co##..# G1d F2r' },
   { id: 'one-good-tree', title: 'One Good Tree', note: 'You have the axe. Which tree should fall?', line: '.o##.l.#....k#..l#..V.#.cG#....kv...g.Cv......o..k#.#Z....ld#..# axe' },
   { id: 'crossroads', title: 'The Crossroads', note: 'There are many ways to begin, and most of them look right.', line: '..l.##..k.#dZ.k.#...v.......cV.#l#G.##l#..o..g...Cv.k.#....o.... B1d' },

@@ -11,7 +11,7 @@ export const PALETTE: Brush[] = [
   'church', 'sword', 'candle', 'garlic', 'zombie', 'ghost', 'vampire',
 ];
 /** A map has at most one of each of these. */
-const SINGLE: Tile[] = ['castle', 'sword', 'candle', 'garlic', 'zombie', 'ghost', 'vampire'];
+const SINGLE: Tile[] = ['castle', 'sword', 'candle', 'garlic'];
 export const isSingle = (tile: Brush) => (SINGLE as Brush[]).includes(tile);
 
 /** Every edge between two tiles. */
