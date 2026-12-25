@@ -80,6 +80,11 @@ describe('records', () => {
     expect(line.endsWith(' | Noteworthy map | note: Two starts / both wrong. Loved it!')).toBe(true);
     expect(rest).toEqual([]);
   });
+  it('tell which clues he asked for, and when', () => {
+    const clues = [{ kind: 'middle' as const, ms: 90_000, path: [15, 14] }, { kind: 'start' as const, ms: 200_000, path: [15] }];
+    record({ tiles, made: '2.0' }, '2.9', 'home', { ...track, clues }, [15], 300_000, 2000);
+    expect(recordsText(savedRecords())).toContain(' | middle clue after 90s at L | start clue after 200s at - | steps 1 | ');
+  });
   it('name the level, the fences and the axe', () => {
     record({ tiles, made: '2.0', level: 'hard', fences: [readFence('A4r'), readFence('D2d')] }, '2.2', 'home', track, [15], 9000, 2000);
     expect(recordsText(savedRecords())).toContain(`| hard map 2.0 ${mapName(map)} | ${map} A4r D2d | home |`);

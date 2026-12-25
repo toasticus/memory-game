@@ -11,11 +11,12 @@ import {
   type Foe, type Item, type Journey, type Knight, type Level, type SavedJourney, type Tile, type Weapons,
 } from '../logic/journey';
 import { drag, type Point } from '../logic/journeyDrag';
+import { CLUES, clueTiles } from '../logic/journeyClues';
 import { LESSONS, finishLesson, lessonJourney, lessonsDone, refusal, sceneOf, tipFor, type Lesson, type Tip } from '../logic/journeyLessons';
 import { LEVELS, prepareJourney, takeJourney } from '../logic/journeyMaps';
 import { boardName } from '../logic/journeyNames';
 import {
-  RATINGS, amend, markCopied, moved, newRecords, newTrack, record, recordsText, trackOf, type Feedback, type Mark, type PlayRecord,
+  RATINGS, amend, markCopied, moved, newRecords, newTrack, record, recordsText, trackOf, type Clue, type Feedback, type Mark, type PlayRecord,
 } from '../logic/journeyRecords';
 import * as sfx from '../logic/sfx';
 import { ACTIVITIES, useApp } from '../store/app';
@@ -24,7 +25,9 @@ import { CheckRow } from './HiddenPipes';
 import { MapEditor } from './MapEditor';
 
 /**
- * Hero's Journey 2.8: three tutorials, on small maps with captions that answer what the player does.
+ * Hero's Journey 2.9: two clues for each map. The first shows eight tiles from the middle of the right path, the second its
+ * first eight. They don't tell which way he walks, and the record of the game says when he asked for them.
+ * 2.8: three tutorials, on small maps with captions that answer what the player does.
  * 2.7: new maps for Hard and Very Hard, where the last monster can fall anywhere near the end, axe maps on Hard too,
  * and maps sorted anew by how long he took. The axe in his pack rings after the weapons. Each kind of tile has its color.
  * 2.6: one of every two games above easy has a church, to find out more about them.
@@ -167,7 +170,7 @@ function Intro({ making, onStart, onContinue, onEdit, onTeach, onExit }: {
             <span class="hj-row"><span class="hj-tile is-fence"><FencePicture /></span></span><span>He can't climb over fences.</span>
             {axe && row(['axe', 'rock'], 'On some maps he sets out with an axe. It cuts a way through one blocked tile, and he will need it.')}
           </div>
-          <p>He keeps the sword, the candle and the garlic, but can carry only one {level === 'easy' ? 'key' : 'shovel and one key'} at a time. Tiles he can enter next are outlined in blue. Tap a tile, or drag him along. Tap anywhere on his path to go back there, or tap the castle to start over.</p>
+          <p>He keeps the sword, the candle and the garlic, but can carry only one {level === 'easy' ? 'key' : 'shovel and one key'} at a time. Tiles he can enter next are outlined in blue. Tap a tile, or drag him along. Tap anywhere on his path to go back there, or tap the castle to start over. If you get stuck, a clue shows a piece of the right path.</p>
         </div>
         <span class="fc-note center">{tutorials ? 'Three small maps teach the rules, a few at a time.' : 'Every board has exactly one solution. Leave any time and your path is saved.'}</span>
         {tutorials ? (
@@ -340,6 +343,11 @@ function Round({ saved, making, test = false, lesson, onTeach, onExit: exit, onA
   const [endedAt, setEndedAt] = useState<number>();
   const track = useRef(trackOf(saved));
   const [feedback, setFeedback] = useState<Feedback>({ rating: track.current.rating, marks: track.current.marks, note: track.current.note });
+  /** The clues he asked for on this map. They stay on the board. */
+  const [clues, setClues] = useState<Clue[]>(track.current.clues ?? []);
+  const shownClues = useMemo(() => clues.map((c) => clueTiles(journey, c.kind)), [clues]);
+  /** A clue can't be taken back, so it takes a second tap. */
+  const [asking, setAsking] = useState(false);
   /** When the feedback window was opened. The clock waits until it is closed. */
   const [pausedAt, setPausedAt] = useState<number>();
   const paused = useRef<number | undefined>(undefined);
@@ -451,6 +459,7 @@ function Round({ saved, making, test = false, lesson, onTeach, onExit: exit, onA
     setSaid(null);
     setGiveUp(false);
     setWipe(false);
+    setAsking(false);
   };
 
   const tap = (i: number) => {
@@ -538,13 +547,26 @@ function Round({ saved, making, test = false, lesson, onTeach, onExit: exit, onA
   const mark = (kind: Mark['kind']) =>
     tell({ marks: [...(feedback.marks ?? []), { kind, ms: (endedAt ?? paused.current ?? Date.now()) - startedAt, path }] });
 
+  const nextClue = CLUES[clues.length];
+  const askClue = () => {
+    if (!asking) { setAsking(true); setGiveUp(false); setWipe(false); return; }
+    const all = [...clues, { kind: nextClue, ms: Date.now() - startedAt, path }];
+    sfx.chime();
+    setAsking(false);
+    setClues(all);
+    track.current = { ...track.current, clues: all };
+    save();
+  };
+
   /** For when real life got in the way: back on the castle with nothing recorded for this map yet. */
   const reset = () => {
-    if (!wipe) { setWipe(true); setGiveUp(false); return; }
+    if (!wipe) { setWipe(true); setGiveUp(false); setAsking(false); return; }
     plan.current = null;
     const now = Date.now();
     const { rating, note } = feedback;
-    track.current = { ...newTrack(track.current.resets + 1), rating, note };
+    // He has seen the clues, so they count from the start.
+    const known = clues.length ? { clues: clues.map((c) => ({ ...c, ms: 0, path: path.slice(0, 1) })) } : {};
+    track.current = { ...newTrack(track.current.resets + 1), rating, note, ...known };
     setFeedback({ rating, note });
     live.current.startedAt = now;
     setStartedAt(now);
@@ -557,7 +579,7 @@ function Round({ saved, making, test = false, lesson, onTeach, onExit: exit, onA
   };
 
   const showSolution = () => {
-    if (!giveUp) { setGiveUp(true); setWipe(false); return; }
+    if (!giveUp) { setGiveUp(true); setWipe(false); setAsking(false); return; }
     plan.current = null;
     const now = Date.now();
     end('solution', now, path);
@@ -624,7 +646,7 @@ function Round({ saved, making, test = false, lesson, onTeach, onExit: exit, onA
           : <Target beaten={knight.beaten} />}
         <div class="hj-stage">
           <div class="hj-drag" onPointerDown={grab} onPointerMove={draw} onPointerUp={release} onPointerCancel={release}>
-            <Board journey={journey} path={path} shine pings={pings} next={next} refused={said?.at} cheer={cheer} onTap={tap} />
+            <Board journey={journey} path={path} clues={shownClues} shine pings={pings} next={next} refused={said?.at} cheer={cheer} onTap={tap} />
           </div>
           {tip && <LessonTip tip={tip} worth={worth} />}
           {lesson && <span class="visually-hidden" aria-live="polite">{tip?.text}</span>}
@@ -643,12 +665,13 @@ function Round({ saved, making, test = false, lesson, onTeach, onExit: exit, onA
         )}
         <div class="result-pair hj-tools">
           <button type="button" class="btn-line" disabled={path.length === 1} onClick={() => { plan.current = null; go(path.slice(0, 1)); }}>Start over</button>
-          {free && onEdit && <button type="button" class="btn-line" onClick={onEdit}>Edit map</button>}
+          {!test && <button type="button" class="btn-line" disabled={!nextClue} onClick={askClue}>{asking ? 'Tap again' : !nextClue ? 'No more clues' : clues.length ? 'Second clue' : 'Clue'}</button>}
           {test ? <button type="button" class="btn-line" onClick={onExit}>{lesson ? 'End tutorial' : 'End test'}</button>
             : <button type="button" class="btn-line" onClick={showSolution}>{giveUp ? 'Tap again' : 'Show solution'}</button>}
         </div>
         {!test && (
           <div class="result-pair hj-tools">
+            {free && onEdit && <button type="button" class="btn-line" onClick={onEdit}>Edit map</button>}
             <button type="button" class="btn-line" onClick={reset}>{wipe ? 'Tap again' : 'Reset data'}</button>
             <FeedbackButton feedback={feedback} onTell={tell} onMark={mark} onOpen={pause} onClose={resume} />
           </div>

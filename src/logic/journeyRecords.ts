@@ -1,4 +1,5 @@
 import { CELLS, SIZE, type Journey, type Level, type SavedJourney } from './journey';
+import type { ClueKind } from './journeyClues';
 import { canWrite, mapText } from './journeyEditor';
 import { fenceText } from './journeyFences';
 import { mapName } from './journeyNames';
@@ -17,6 +18,8 @@ export type Rating = (typeof RATINGS)[number];
 export interface Wait { ms: number; path: number[] }
 /** A moment he marked himself: his path has failed, or something about the map delighted him. */
 export interface Mark { kind: 'stuck' | 'wow'; ms: number; path: number[] }
+/** A clue he asked for. */
+export interface Clue { kind: ClueKind; ms: number; path: number[] }
 /** How many of the longest stays to keep. The first one, on the castle, is kept apart because he looks over the whole map then. */
 export const LONGEST = 2;
 
@@ -30,6 +33,7 @@ export interface Track {
   steps: number; backs: number; startOvers: number; resets: number;
   rating?: Rating;
   marks?: Mark[];
+  clues?: Clue[];
   /** What he wrote about the map. */
   note?: string;
   /** He was already on his way when the tracking began. */
@@ -128,6 +132,7 @@ export function recordsText(records: PlayRecord[]): string {
       `app ${r.app}`, `${r.level ? `${r.level} ` : r.axe ? 'axe ' : ''}map ${r.made} ${mapName(r.map)}`, [r.map, ...(r.fences ?? []).map(fenceText), ...(r.axe ? ['axe'] : [])].join(' '), r.end, seconds(r.ms), `first look ${seconds(r.opening ?? r.ms)}`,
       ...r.waits.map((w) => `wait ${seconds(w.ms)} at ${pathText(w.path)}`),
       ...(r.marks ?? []).map((m) => `${m.kind} after ${seconds(m.ms)} at ${pathText(m.path)}`),
+      ...(r.clues ?? []).map((c) => `${c.kind} clue after ${seconds(c.ms)} at ${pathText(c.path)}`),
       `steps ${r.steps}`, `back ${r.backs}`, `start over ${r.startOvers}`, `reset ${r.resets}`,
       ...(r.end === 'home' ? [] : [`ended at ${pathText(r.path)}`]),
       ...(r.partial ? ['tracked in part'] : []),

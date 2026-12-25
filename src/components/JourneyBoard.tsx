@@ -41,8 +41,8 @@ const x = (i: number) => (i % SIZE) * 100 + 50;
 const y = (i: number) => Math.floor(i / SIZE) * 100 + 50;
 
 /** The board with his path so far. He stands at the end of it. */
-export function Board({ journey, path, traced, shine, pings, next, refused, cheer, onTap }: {
-  journey: Pick<Journey, 'tiles' | 'monster' | 'fences'>; path: number[]; /** Only draws the line of his path over the map, with a ring where it ends. */ traced?: boolean; /** Rays under the weapons he hasn't picked up yet. */ shine?: boolean; /** Tiles whose items grow for a moment to catch his eye. */ pings?: number[]; next?: Set<number>; refused?: number; cheer?: { id: number; at: number; text: string } | null; onTap?: (i: number) => void;
+export function Board({ journey, path, clues, traced, shine, pings, next, refused, cheer, onTap }: {
+  journey: Pick<Journey, 'tiles' | 'monster' | 'fences'>; path: number[]; /** Pieces of the right path to draw under his own. */ clues?: number[][]; /** Only draws the line of his path over the map, with a ring where it ends. */ traced?: boolean; /** Rays under the weapons he hasn't picked up yet. */ shine?: boolean; /** Tiles whose items grow for a moment to catch his eye. */ pings?: number[]; next?: Set<number>; refused?: number; cheer?: { id: number; at: number; text: string } | null; onTap?: (i: number) => void;
 }) {
   const { tiles, monster, fences } = journey;
   const at: number | undefined = path[path.length - 1], round = isRoundTrip(tiles);
@@ -54,14 +54,17 @@ export function Board({ journey, path, traced, shine, pings, next, refused, chee
   const cut = traced ? undefined : path.find((i) => tiles[i] === 'rock');
   const wooded = useMemo(() => (cut === undefined ? tiles : tiles.map((t, i): Tile => (i === cut ? 'plain' : t))), [tiles, cut]);
   const wheat = useMemo(() => tiles.map((_, i) => isWheat(tiles, i)), [tiles]);
-  /** Where his trail begins: the start tile, or the edge of the castle that he left by. */
-  const from = path.length < 2 || !round ? path[0] : null;
-  const [x0, y0] = from !== null ? [x(from), y(from)] : [(x(path[0]) + x(path[1])) / 2, (y(path[0]) + y(path[1])) / 2];
+  /** Where a trail begins: the start tile, or the edge of the castle that he left by. */
+  const startOfTrail = (trail: number[]) => (trail.length < 2 || !round ? [x(trail[0]), y(trail[0])] : [(x(trail[0]) + x(trail[1])) / 2, (y(trail[0]) + y(trail[1])) / 2]);
+  const [x0, y0] = startOfTrail(path);
+  const line = (tiles: number[]) => tiles.map((i) => `${x(i)},${y(i)}`);
+  const clueLine = (clue: number[]) => (tiles[clue[0]] === 'castle' ? [startOfTrail(clue).join(), ...line(clue.slice(1))] : line(clue)).join(' ');
+  const hinted = new Set(clues?.flat());
   return (
     <div class={`hj-board${traced ? ' traced' : ''}`}>
       {tiles.map((tile, i) => {
         const open = next?.has(i);
-        const label = `Row ${Math.floor(i / SIZE) + 1}, column ${(i % SIZE) + 1}: ${i === at && !traced ? 'the knight' : NAMES[tile]}${
+        const label = `Row ${Math.floor(i / SIZE) + 1}, column ${(i % SIZE) + 1}: ${i === at && !traced ? 'the knight' : NAMES[tile]}${hinted.has(i) && tile !== 'castle' ? ', part of a clue' : ''}${
           i !== at && been.has(i) && !open ? ', visited, tap to go back here' : open ? ', can enter' : ''}`;
         return (
           <div key={i} style={tile === 'rock' ? { '--hj-down': `${Math.floor(i / SIZE) * 14}%` } : { '--hj-shade': `${shadeOf(i)}%` }} class={`hj-cell${wheat[i] ? ' wheat' : ''}${i === at ? ' here' : ''}${pings?.includes(i) ? ' ping' : ''}${again(i) ? ' once' : been.has(i) ? ' been' : ''}${open ? ' open' : ''}${i === refused ? ' refused' : ''}`}>
@@ -73,9 +76,14 @@ export function Board({ journey, path, traced, shine, pings, next, refused, chee
       })}
       <Forest tiles={wooded} />
       {fences && <Fences fences={fences} />}
+      {!!clues?.length && (
+        <svg class="hj-clues" viewBox={`0 0 ${SIZE * 100} ${SIZE * 100}`} aria-hidden="true">
+          {clues.map((clue) => <g key={clue[0]}><polyline class="edge" points={clueLine(clue)} /><polyline points={clueLine(clue)} /></g>)}
+        </svg>
+      )}
       <svg class="hj-trail" viewBox={`0 0 ${SIZE * 100} ${SIZE * 100}`} aria-hidden="true">
         {at !== undefined && <circle cx={x0} cy={y0} r="13" />}
-        {at !== undefined && <polyline points={[`${x0},${y0}`, ...path.slice(1).map((i) => `${x(i)},${y(i)}`)].join(' ')} />}
+        {at !== undefined && <polyline points={[`${x0},${y0}`, ...line(path.slice(1))].join(' ')} />}
         {traced && at !== undefined && <circle class="end" cx={x(at)} cy={y(at)} r="20" />}
       </svg>
       {at !== undefined && !traced && (
