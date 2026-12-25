@@ -1,5 +1,6 @@
 import { savedJourneyFrom, type Journey, type SavedJourney } from './journey';
 import { readMaps, toJourney } from './journeyMaps';
+import { mapName } from './journeyNames';
 import { savedRecords } from './journeyRecords';
 
 /**
@@ -21,6 +22,9 @@ export function challengeJourney({ line }: Challenge): Journey {
   const [[map, info]] = readMaps(line);
   return { ...toJourney(map, info.axe, info.fences), ...info, made: MADE };
 }
+
+/** The challenge whose map has this name. */
+export const challengeByCode = (code: string) => CHALLENGES.find(({ line }) => mapName(line.split(' ')[0]) === code);
 
 /** What is kept for each map: the board as he left it, and his best time once he has come home. */
 export interface Progress { left?: SavedJourney; best?: number }

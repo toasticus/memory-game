@@ -8,7 +8,8 @@ import { TILES, axeWays, checkAxeMap, checkMap } from './journeySolver';
 import { edge } from './journeyFences';
 import maps from './journeyHardMaps.txt?raw';
 import veryHardMaps from './journeyVeryHardMaps.txt?raw';
-import { nextChurch, nextSpecial, pickMap, readMaps, takeJourney, toJourney } from './journeyMaps';
+import { findJourney, nextChurch, nextSpecial, pickMap, readMaps, takeJourney, toJourney } from './journeyMaps';
+import { boardName } from './journeyNames';
 import { seeded } from './rng';
 
 const knight = (energy: number | null, ...items: Item[]): Knight => {
@@ -163,6 +164,21 @@ describe('churches', () => {
       if (level === 'easy') expect(church).toBe(false); else if (!title) got.push(church);
     }
     for (let n = 0; n + 1 < got.length; n += 2) expect(got[n]).not.toBe(got[n + 1]);
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('a map by its code', () => {
+  it('comes with its level and everything on it, and counts as one he has had', async () => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => kept.set(k, v) });
+    const journey = (await findJourney('HVTMG'))!;
+    expect(boardName(journey.tiles)).toBe('HVTMG');
+    expect([journey.level, journey.axe]).toEqual(['very-hard', true]);
+    expect(legalPath(journey.tiles, journey.solution, true, journey.fences)).toBe(true);
+    await findJourney('HVTMG');
+    expect(JSON.parse(kept.get('herosJourney.had')!)).toHaveLength(1);
+    expect(await findJourney('BBBBB')).toBeNull();
     vi.unstubAllGlobals();
   });
 });

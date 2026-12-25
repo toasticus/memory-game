@@ -881,7 +881,10 @@ html:has(.hj-success) { overflow-x: clip; }
 .heros-journey .fc-levels:not(.hj-lessons) button { flex: 1 1 0; min-width: 0; padding: 0; }
 .hj-next .deco { gap: 12px; }
 .hj-next .fc-levels { gap: 6px; }
-.hj-next .fc-levels button { min-height: 56px; border-color: var(--gold); }
+.hj-next .fc-levels button { min-height: 52px; border-color: var(--gold); }
 .hj-next .fc-levels .played { border: 1.5px solid var(--gold); background: rgba(var(--gold-rgb), .2); }
-.hj-next .played span { display: block; font: italic 400 13px/1 var(--body); color: var(--gold-dark); }
-@media (max-width: 379px) { .hj-next .fc-levels button { font-size: 15.5px; } .hj-next .played span { font-size: 12px; } }
+.hj-next .played::after { content: ''; position: absolute; inset: 3px; border: 1px solid var(--gold); pointer-events: none; }
+@media (max-width: 379px) { .hj-next .fc-levels button { font-size: 15.5px; } }
+.hj-code { gap: 10px; }
+.hj-code input { width: 100%; box-sizing: border-box; height: 58px; border: 1px solid var(--gold); border-radius: 0; background: var(--card); color: var(--ink); font: 600 32px/1 var(--display); letter-spacing: .28em; text-indent: .28em; text-align: center; }
+.hj-code-note { min-height: 1.3em; }
