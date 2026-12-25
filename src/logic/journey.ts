@@ -248,12 +248,16 @@ export const bare = (tiles: Tile[]): Tile[] => tiles.map((t) => (t === 'rock' ||
 export interface SavedJourney { journey: Journey; path: number[]; elapsedMs: number; /** Missing on boards from before 2.1. */ track?: Track }
 const CURRENT_KEY = 'herosJourney.current';
 
-export function savedJourney(): SavedJourney | null {
+/** A saved board, unless something about it is wrong. */
+export function savedJourneyFrom(saved: unknown): SavedJourney | null {
   try {
-    const s = JSON.parse(localStorage.getItem(CURRENT_KEY) ?? 'null') as SavedJourney | null;
+    const s = saved as SavedJourney | null | undefined;
     if (!s || s.journey.tiles.length !== CELLS || !legalPath(s.journey.tiles, s.path, s.journey.axe, s.journey.fences)) return null;
     return { ...s, elapsedMs: Number(s.elapsedMs) || 0 };
   } catch { return null; }
+}
+export function savedJourney(): SavedJourney | null {
+  try { return savedJourneyFrom(JSON.parse(localStorage.getItem(CURRENT_KEY) ?? 'null')); } catch { return null; }
 }
 export function saveJourney(s: SavedJourney | null) {
   try {

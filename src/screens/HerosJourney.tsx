@@ -11,6 +11,7 @@ import {
   type Foe, type Item, type Journey, type Knight, type Level, type SavedJourney, type Tile, type Weapons,
 } from '../logic/journey';
 import { drag, type Point } from '../logic/journeyDrag';
+import { CHALLENGES, challengeJourney, challengeProgress, finishChallenge, saveChallenge, type Challenge } from '../logic/journeyChallenges';
 import { CLUES, clueTiles } from '../logic/journeyClues';
 import { LESSONS, finishLesson, lessonJourney, lessonsDone, refusal, sceneOf, tipFor, type Lesson, type Tip } from '../logic/journeyLessons';
 import { LEVELS, prepareJourney, takeJourney } from '../logic/journeyMaps';
@@ -25,7 +26,9 @@ import { CheckRow } from './HiddenPipes';
 import { MapEditor } from './MapEditor';
 
 /**
- * Hero's Journey 2.9: two clues for each map. The first shows eight tiles from the middle of the right path, the second its
+ * Hero's Journey 2.10: a tab with the hardest maps, to pick from. Each keeps its own path and time until he is home,
+ * and has a check mark after that. They have no clues, no solution to look at, and can't be opened in the editor.
+ * 2.9: two clues for each map. The first shows eight tiles from the middle of the right path, the second its
  * first eight. They don't tell which way he walks, and the record of the game says when he asked for them.
  * 2.8: three tutorials, on small maps with captions that answer what the player does.
  * 2.7: new maps for Hard and Very Hard, where the last monster can fall anywhere near the end, axe maps on Hard too,
@@ -97,12 +100,21 @@ export function HerosJourney({ onExit }: { onExit: () => void }) {
   const [lesson, setLesson] = useState<{ id: number; lesson: Lesson } | null>(null);
   const teach = (which: Lesson) => { sfx.unlockAudio(); setLesson({ id: Date.now(), lesson: which }); saveOptions({ ...savedOptions(), lesson: which.id }); window.scrollTo(0, 0); };
   if (lesson) return <LessonRound key={lesson.id} lesson={lesson.lesson} onTeach={teach} onExit={() => { setLesson(null); window.scrollTo(0, 0); }} />;
+  /** The challenge map being played. */
+  const [challenge, setChallenge] = useState<{ id: number; map: Challenge; saved: SavedJourney } | null>(null);
+  const take = (map: Challenge) => {
+    sfx.unlockAudio();
+    const journey = challengeJourney(map);
+    setChallenge({ id: Date.now(), map, saved: challengeProgress()[map.id].left ?? { journey, path: [journey.solution[0]], elapsedMs: 0 } });
+    window.scrollTo(0, 0);
+  };
+  if (challenge) return <Round key={challenge.id} challenge={challenge.map} saved={challenge.saved} making={false} onExit={() => { setChallenge(null); window.scrollTo(0, 0); }} onAgain={() => take(challenge.map)} />;
   if (test) {
     const back = (path: number[]) => { setTest(null); setTrail(path); window.scrollTo(0, 0); };
     return <Round key={test.id} test saved={{ journey: test.journey, path: [startOf(test.journey.tiles)], elapsedMs: 0 }} making={false} onExit={back} onAgain={() => tryOut(test.journey)} />;
   }
   if (editing) return <MapEditor open={editing === 'last' ? undefined : editing} trail={trail} onExit={() => setEditing(null)} onTest={tryOut} />;
-  if (!game) return <Intro onExit={onExit} making={making} onStart={start} onContinue={open} onEdit={() => edit('last')} onTeach={teach} />;
+  if (!game) return <Intro onExit={onExit} making={making} onStart={start} onContinue={open} onEdit={() => edit('last')} onTeach={teach} onTake={take} />;
   return <Round key={game.id} saved={game} making={making} onExit={onExit} onAgain={start} onEdit={() => edit(game.journey)} />;
 }
 
@@ -118,14 +130,14 @@ function leaveUnfinished() {
 const MAKING = 'Drawing the map…';
 
 const OPTIONS_KEY = 'herosJourney.options';
-/** What is ticked on the intro screen: the map editor, or the tutorials and which one, or the level. */
-interface Options { editor: boolean; tutorials: boolean; lesson: string; level: Level }
+/** What is chosen on the intro screen: the tab, and on the normal one the map editor, or the tutorials and which one, or the level. */
+interface Options { tab: 'normal' | 'challenge'; editor: boolean; tutorials: boolean; lesson: string; level: Level }
 function savedOptions(): Options {
   try {
     // Before 2.2 there was a checkbox for the axe.
-    const { editor, tutorials, lesson, level, axe } = JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? '{}');
-    return { editor: editor === true, tutorials: tutorials === true, lesson: LESSONS.find((l) => l.id === lesson)?.id ?? LESSONS[0].id, level: LEVELS.find((l) => l.id === level)?.id ?? (axe === true ? 'very-hard' : 'easy') };
-  } catch { return { editor: false, tutorials: false, lesson: LESSONS[0].id, level: 'easy' }; }
+    const { tab, editor, tutorials, lesson, level, axe } = JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? '{}');
+    return { tab: tab === 'challenge' ? tab : 'normal', editor: editor === true, tutorials: tutorials === true, lesson: LESSONS.find((l) => l.id === lesson)?.id ?? LESSONS[0].id, level: LEVELS.find((l) => l.id === level)?.id ?? (axe === true ? 'very-hard' : 'easy') };
+  } catch { return { tab: 'normal', editor: false, tutorials: false, lesson: LESSONS[0].id, level: 'easy' }; }
 }
 function saveOptions(options: Options) {
   try { localStorage.setItem(OPTIONS_KEY, JSON.stringify(options)); } catch { /* private mode */ }
@@ -137,9 +149,9 @@ const FOE_INFO: Record<Foe, { name: string; rank: string }> = {
   vampire: { name: 'Vampire', rank: 'The strongest' },
 };
 
-function Intro({ making, onStart, onContinue, onEdit, onTeach, onExit }: {
+function Intro({ making, onStart, onContinue, onEdit, onTeach, onTake, onExit }: {
   making: boolean;
-  onStart: () => void; onContinue: (saved: SavedJourney) => void; onEdit: () => void; onTeach: (lesson: Lesson) => void; onExit: () => void;
+  onStart: () => void; onContinue: (saved: SavedJourney) => void; onEdit: () => void; onTeach: (lesson: Lesson) => void; onTake: (map: Challenge) => void; onExit: () => void;
 }) {
   const [options, setOptions] = useState(savedOptions);
   const { editor, tutorials, level } = options, lesson = LESSONS.find((l) => l.id === options.lesson)!, [done] = useState(lessonsDone);
@@ -156,7 +168,12 @@ function Intro({ making, onStart, onContinue, onEdit, onTeach, onExit }: {
   return (
     <div class="screen activity heros-journey">
       <ActivityHeader title={info.title} onExit={onExit} />
-      <div class="fc-intro fade-in-late">
+      <div class="hj-tabs fade-in-late" role="tablist">
+        {(['normal', 'challenge'] as const).map((tab) => (
+          <button key={tab} type="button" role="tab" aria-selected={tab === options.tab} onClick={() => set({ tab })}>{tab === 'normal' ? 'Normal' : 'Challenge'}</button>
+        ))}
+      </div>
+      {options.tab === 'challenge' ? <Challenges onTake={onTake} /> : <div class="fc-intro fade-in-late">
         <div class="deco fc-rules">
           <h2>How to play</h2>
           <p>The knight sets out from his castle. Lead him through every tile once, and back home at the end.</p>
@@ -199,9 +216,44 @@ function Intro({ making, onStart, onContinue, onEdit, onTeach, onExit }: {
             <button type="button" class="btn-line" disabled={making} onClick={() => onStart()}>{making ? MAKING : 'New board'}</button>
           </div>
         ) : <button type="button" class="btn-ink btn-wide fc-start" disabled={making} onClick={() => onStart()}>{making ? MAKING : 'Start'}</button>}
-      </div>
+      </div>}
     </div>
   );
+}
+
+/** The hardest maps, to pick from. */
+function Challenges({ onTake }: { onTake: (map: Challenge) => void }) {
+  const [progress] = useState(challengeProgress), beaten = CHALLENGES.filter((c) => progress[c.id].best !== undefined).length;
+  return (
+    <div class="fc-intro fade-in-late" role="tabpanel">
+      <p class="hj-dare">The hardest maps in the land. Play them in any order. If one has you stumped, try another and come back later: each map keeps your path and your time.</p>
+      <div class="hj-challenges">
+        {CHALLENGES.map((c) => {
+          const { left, best } = progress[c.id], begun = !!left && (left.path.length > 1 || !!left.track?.steps);
+          return (
+            <button key={c.id} type="button" onClick={() => onTake(c)}>
+              <ChallengeMap challenge={c} />
+              <span class="hj-challenge">
+                <b>{c.title}</b>
+                <span>{c.note}</span>
+                {(begun || best !== undefined) && <i>{[best !== undefined && `Best time ${clock(best)}`, begun && `Continue at ${clock(left.elapsedMs)}`].filter(Boolean).join(' · ')}</i>}
+              </span>
+              <span class={`hj-beaten${best !== undefined ? ' done' : ''}`} role="img" aria-label={best !== undefined ? 'beaten' : 'not beaten yet'}>{best !== undefined && '✓'}</span>
+            </button>
+          );
+        })}
+      </div>
+      <span class="fc-note center">{beaten} of {CHALLENGES.length} beaten</span>
+      <CopyRecords />
+    </div>
+  );
+}
+const clock = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
+
+/** A small picture of a map. */
+function ChallengeMap({ challenge }: { challenge: Challenge }) {
+  const [journey] = useState(() => challengeJourney(challenge));
+  return <span class="hj-small" aria-hidden="true"><Board journey={journey} path={[]} /></span>;
 }
 
 /** A tutorial. Nothing about it is recorded except that it was finished. */
@@ -326,14 +378,14 @@ type Phase = 'play' | 'home' | 'shown';
 const TIP_MOVES = 2;
 
 /** One board. A `test` of a map from the editor isn't saved or counted, and exits to the editor. The same goes for a tutorial, which exits to the intro. */
-function Round({ saved, making, test = false, lesson, onTeach, onExit: exit, onAgain, onEdit }: { saved: SavedJourney; making: boolean; test?: boolean; lesson?: Lesson; /** Opens another tutorial. */ onTeach?: (lesson: Lesson) => void; /** Gets the path he took. */ onExit: (path: number[]) => void; onAgain: () => void; onEdit?: () => void }) {
+function Round({ saved, making, test = false, challenge, lesson, onTeach, onExit: exit, onAgain, onEdit }: { saved: SavedJourney; making: boolean; test?: boolean; /** A map from the list of the hardest, which keeps its own progress and gives no help. */ challenge?: Challenge; lesson?: Lesson; /** Opens another tutorial. */ onTeach?: (lesson: Lesson) => void; /** Gets the path he took. */ onExit: (path: number[]) => void; onAgain: () => void; onEdit?: () => void }) {
   const { day, openDailyStats } = useApp();
   const { journey } = saved;
   const { tiles, solution, axe, fences } = journey;
   const digs = tiles.includes('shovel'), locks = tiles.includes('key');
   const name = useMemo(() => boardName(tiles), [tiles]);
   const [path, setPath] = useState(saved.path);
-  useEffect(() => { if (!test) prepareJourney(savedOptions().level); }, []);
+  useEffect(() => { if (!test && !challenge) prepareJourney(savedOptions().level); }, []);
   const [phase, setPhase] = useState<Phase>('play');
   /** What he says about the tile just tapped. */
   const [said, setSaid] = useState<{ at: number; text: string } | null>(null);
@@ -362,12 +414,13 @@ function Round({ saved, making, test = false, lesson, onTeach, onExit: exit, onA
   /** Wiping the record takes a second tap too. */
   const [wipe, setWipe] = useState(false);
 
+  const keep = (board: SavedJourney | null) => { if (challenge) saveChallenge(challenge.id, board); else saveJourney(board); };
   // The clock stops while the board is left or the app is in the background.
   const live = useRef({ path, startedAt, playing: true });
   live.current = { path, startedAt, playing: phase === 'play' };
   const save = () => {
     const l = live.current;
-    if (l.playing && !test) saveJourney({ journey, path: l.path, elapsedMs: (paused.current ?? Date.now()) - l.startedAt, track: track.current });
+    if (l.playing && !test) keep({ journey, path: l.path, elapsedMs: (paused.current ?? Date.now()) - l.startedAt, track: track.current });
   };
   useEffect(save, [path]);
   useEffect(() => {
@@ -535,7 +588,8 @@ function Round({ saved, making, test = false, lesson, onTeach, onExit: exit, onA
     live.current.playing = false;
     if (test) return;
     record(journey, info.version!, how, track.current, last, now - startedAt, now);
-    saveJourney(null);
+    keep(null);
+    if (challenge && how === 'home') finishChallenge(challenge.id, now - startedAt);
   };
 
   const tell = (part: Feedback) => {
@@ -575,7 +629,7 @@ function Round({ saved, making, test = false, lesson, onTeach, onExit: exit, onA
     setSaid(null);
     setWipe(false);
     setPath(path.slice(0, 1));
-    if (!test) saveJourney({ journey, path: path.slice(0, 1), elapsedMs: 0, track: track.current });
+    if (!test) keep({ journey, path: path.slice(0, 1), elapsedMs: 0, track: track.current });
   };
 
   const showSolution = () => {
@@ -615,14 +669,14 @@ function Round({ saved, making, test = false, lesson, onTeach, onExit: exit, onA
       <div class="screen activity heros-journey">
         <ActivityHeader title={info.title} onExit={onExit} startedAt={startedAt} stopped={endedAt} />
         <div class="result fade-in">
-          <span class="sc big-label" role="status">{home ? 'journey complete' : 'the way home'}</span>
+          <span class="sc big-label" role="status">{home ? (challenge ? 'challenge beaten' : 'journey complete') : 'the way home'}</span>
           {home && <span class="pts">{seconds >= 60 && `${Math.floor(seconds / 60)} min `}{seconds % 60} s</span>}
           <span class="muted" style={{ fontSize: '17px' }}>{test ? 'A test of your map' : home ? 'No points yet: this game is still being tested' : 'This was the only path to the castle'}</span>
           <Board journey={journey} path={home ? path : solution} />
-          {!test && <MapName name={name} level={journey.level} />}
+          {!test && <MapName name={name} kind={challenge?.title} level={journey.level} />}
           <div class="result-actions">
             {!test && <FeedbackButton feedback={feedback} over onTell={tell} onMark={mark} />}
-            <button type="button" class="btn-ink btn-wide" onClick={onExit}>{test ? 'Back to the editor' : 'Back to menu'}</button>
+            <button type="button" class="btn-ink btn-wide" onClick={onExit}>{test ? 'Back to the editor' : challenge ? 'Back to the challenges' : 'Back to menu'}</button>
             <div class="result-pair hj-tools">
               <button type="button" class="btn-line" disabled={making} onClick={onAgain}>{making ? MAKING : test ? 'Test again' : 'Play again'}</button>
               {free && onEdit && <button type="button" class="btn-line" onClick={onEdit}>Edit map</button>}
@@ -651,7 +705,7 @@ function Round({ saved, making, test = false, lesson, onTeach, onExit: exit, onA
           {tip && <LessonTip tip={tip} worth={worth} />}
           {lesson && <span class="visually-hidden" aria-live="polite">{tip?.text}</span>}
         </div>
-        {!test && <MapName name={name} level={journey.level} />}
+        {!test && <MapName name={name} kind={challenge?.title} level={journey.level} />}
         {hunting && <Status knight={knight} flight={flight} axe={axe} digs={digs} locks={locks} peace={!foes.length && !tiles.some((t) => WEAPON_ITEMS.includes(t))} ringing={ringing} />}
         {flight && !flight.landed && <Flight key={flight.id} item={flight.item} at={flight.at} onLand={() => setFlight((f) => f && { ...f, landed: true })} />}
         {/* While he hunts he doesn't speak. His lines may come back as captions over the board. */}
@@ -665,11 +719,13 @@ function Round({ saved, making, test = false, lesson, onTeach, onExit: exit, onA
         )}
         <div class="result-pair hj-tools">
           <button type="button" class="btn-line" disabled={path.length === 1} onClick={() => { plan.current = null; go(path.slice(0, 1)); }}>Start over</button>
-          {!test && <button type="button" class="btn-line" disabled={!nextClue} onClick={askClue}>{asking ? 'Tap again' : !nextClue ? 'No more clues' : clues.length ? 'Second clue' : 'Clue'}</button>}
+          {challenge && <button type="button" class="btn-line" onClick={reset}>{wipe ? 'Tap again' : 'Reset data'}</button>}
+          {!test && !challenge && <button type="button" class="btn-line" disabled={!nextClue} onClick={askClue}>{asking ? 'Tap again' : !nextClue ? 'No more clues' : clues.length ? 'Second clue' : 'Clue'}</button>}
           {test ? <button type="button" class="btn-line" onClick={onExit}>{lesson ? 'End tutorial' : 'End test'}</button>
+            : challenge ? <FeedbackButton feedback={feedback} onTell={tell} onMark={mark} onOpen={pause} onClose={resume} />
             : <button type="button" class="btn-line" onClick={showSolution}>{giveUp ? 'Tap again' : 'Show solution'}</button>}
         </div>
-        {!test && (
+        {!test && !challenge && (
           <div class="result-pair hj-tools">
             {free && onEdit && <button type="button" class="btn-line" onClick={onEdit}>Edit map</button>}
             <button type="button" class="btn-line" onClick={reset}>{wipe ? 'Tap again' : 'Reset data'}</button>
@@ -682,8 +738,7 @@ function Round({ saved, making, test = false, lesson, onTeach, onExit: exit, onA
 }
 
 /** Under the board, to have something to call it by. */
-function MapName({ name, level }: { name: string | null; level?: Level }) {
-  const kind = LEVELS.find((l) => l.id === level)?.name;
+function MapName({ name, level, kind = LEVELS.find((l) => l.id === level)?.name }: { name: string | null; level?: Level; /** What stands before the name, if not the level. */ kind?: string }) {
   return name && <span class="fc-note center hj-name">{kind && `${kind} · `}Map {name}</span>;
 }
 
