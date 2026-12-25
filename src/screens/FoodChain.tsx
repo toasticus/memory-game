@@ -3,7 +3,7 @@ import { ACTIVITIES, useApp } from '../store/app';
 import { ActivityHeader } from './Activity';
 import { Result } from './Result';
 import {
-  COLS, EATS, EMOJI, FC_LEVELS, MAX_MISTAKES, MISTAKE_COST, NEEDS, QUEUE_LEN, ROWS, check, currentFcLevel, fcPoints,
+  COLS, EMOJI, FC_LEVELS, MAX_MISTAKES, MISTAKE_COST, QUEUE_LEN, ROWS, check, currentFcLevel, fcPoints,
   anyFits, hidesNow, clearRows, dealUnlimited, makeFcPuzzle, neighbours, randomBase, startBoard,
   unlimitedPoints, unlimitedTileMs,
   type Board, type FcPuzzle, type Spot, type Tile,
@@ -12,6 +12,8 @@ import type { FoodChainRoundStats } from '../model/types';
 import * as sfx from '../logic/sfx';
 
 /**
+ * Food Chain 2.12: the tile to place is a large board-style tile under NEXT, with the one after it, small, under THEN;
+ * tiles left, difficulty and mistakes stack at the right. The eats panel is gone.
  * Food Chain 2.11: tiles hide by count, like Hidden Pipes: once 4 / 3 / 2 / 1 newer tiles are placed (Easy to Very Hard).
  * The hide-delay buttons gave way to a Practice checkbox.
  * Food Chain 2.7: Unlimited Chain, an endless mode picked on the intro screen. A full row with a full row above it
@@ -143,7 +145,6 @@ function Round({ level, practice, unlimited, puzzle, startedAt, onExit, onAgain 
   const visible = practice ? null : lvl.visible;
   /** Every placement so far, newest last: the keys it hides and the row shift when it was placed. */
   const laid = useRef<{ keys: string[]; since: number }[]>([]);
-  const snails = lvl.snails[1] > 0;
   const [board, setBoard] = useState<Board>(() => startBoard(puzzle.base));
   // The tiles dealt so far. A normal round has its whole queue; an Unlimited one deals the next tile as it goes.
   const [queue, setQueue] = useState<Tile[]>(() => {
