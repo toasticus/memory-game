@@ -848,3 +848,31 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .hj-cheer { position: absolute; z-index: 6; pointer-events: none; white-space: nowrap; font: 700 clamp(22px, 6.7vw, 30px)/1 var(--display); letter-spacing: .05em; text-transform: uppercase; color: #FFD23F; -webkit-text-stroke: 1.8px #6E4A1C; paint-order: stroke fill; filter: drop-shadow(0 2px 3px rgba(27, 35, 51, .4)); transform: translate(-50%, -100%); animation: hj-cheer 2s ease-out both; }
 @keyframes hj-cheer { 0% { opacity: 0; transform: translate(-50%, 10%) scale(.7); } 18% { opacity: 1; transform: translate(-50%, -40%) scale(1.06); } 70% { opacity: 1; transform: translate(-50%, -115%); } 100% { opacity: 0; transform: translate(-50%, -160%); } }
 @media (prefers-reduced-motion: reduce) { .hj-cheer { animation: hj-cheer-still 2s both; } @keyframes hj-cheer-still { 0%, 80% { opacity: 1; } 100% { opacity: 0; } } }
+
+/* The end of a map: night falls over it, fireworks go up, and then his time. */
+.hj-show { position: relative; width: 100%; container-type: inline-size; }
+.hj-fireworks { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 9; pointer-events: none; }
+.hj-dusk { position: absolute; inset: 0; z-index: 8; pointer-events: none; background: #0C1530; opacity: .62; transition: opacity .8s, background-color .8s; animation: hj-dusk .7s; }
+.hj-show.over .hj-dusk { background: #1F5593; opacity: .56; }
+@keyframes hj-dusk { 0% { opacity: 0; } }
+.hj-success { position: absolute; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.5cqw; pointer-events: none; text-align: center; white-space: nowrap; }
+.hj-success b, .hj-success .hj-time { transition: opacity .4s; }
+.hj-success b, .hj-success .hj-time { animation: hj-success .8s cubic-bezier(.2, .75, .3, 1) backwards; }
+.hj-success b { position: relative; font: 700 20.5cqw/1 var(--display); letter-spacing: .02em; color: #5E3A10; -webkit-text-stroke: 1.2cqw #5E3A10; stroke-linejoin: round; filter: drop-shadow(0 .8cqw 1.6cqw rgba(6, 10, 26, .55)); }
+/* The gold lies on top of the outline. */
+.hj-success b::after { content: attr(data-text); position: absolute; inset: 0; -webkit-text-stroke: 0; color: transparent; background: linear-gradient(#FFF6B8 22%, #FFD93B 48%, #FFB300 82%); -webkit-background-clip: text; background-clip: text; }
+.hj-success .hj-time { font: 400 9cqw/1.1 var(--body); font-variant-numeric: lining-nums; color: #FFF; text-shadow: 0 0 .5cqw #0C1530, 0 0 .9cqw #0C1530, 0 0 1.6cqw #0C1530, 0 .4cqw 2.6cqw #0C1530; animation-delay: .3s; }
+/* The switch stays when the letters are hidden, so it brings its own ground. */
+.heros-journey .hj-success label { position: absolute; top: 1.2cqw; left: 50%; translate: -50%; display: flex; width: auto; align-items: center; gap: 9px; padding: 8px 14px 8px 11px; font: 400 18px/1.2 var(--body); color: var(--ink); background: rgba(252, 249, 242, .94); box-shadow: 0 1px 5px rgba(12, 21, 48, .35); border-radius: 4px; cursor: pointer; pointer-events: auto; animation: hj-gently .9s 1.3s ease backwards; }
+.hj-success input { appearance: none; width: 18px; height: 18px; margin: 0; border: 1.5px solid var(--ink); border-radius: 2px; cursor: pointer; }
+.hj-success input:checked { background: center / 13px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M1.5 6.5 4.7 9.7 10.5 2.5' fill='none' stroke='%231B2233' stroke-width='2'/%3E%3C/svg%3E"); }
+.hj-success input:focus-visible { outline: 2px solid #B8860B; outline-offset: 2px; }
+@keyframes hj-gently { 0% { opacity: 0; } }
+@keyframes hj-success { 0% { opacity: 0; transform: scale(1.9); } }
+/* The letters start wider than the screen. */
+html:has(.hj-success) { overflow-x: clip; }
+/* The switch works three times as fast as the ending. */
+.hj-show.switched .hj-dusk { transition-duration: .27s; }
+.hj-show.switched .hj-success b, .hj-show.switched .hj-time { transition-duration: .13s; }
+.hj-show.map .hj-dusk, .hj-show.map .hj-success b, .hj-show.map .hj-time { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { @keyframes hj-success { 0% { opacity: 0; } } }
