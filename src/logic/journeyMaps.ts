@@ -25,7 +25,7 @@ export const LEVELS: { id: Level; name: string; note: string }[] = [
   { id: 'easy', name: 'Easy', note: 'Many trees, a few fences, no holes' },
   { id: 'medium', name: 'Medium', note: 'Some fences to guide him, and now and then a church' },
   { id: 'hard', name: 'Hard', note: 'Few fences, and now and then a church, an axe or a special map' },
-  { id: 'very-hard', name: 'Very Hard', note: 'Long wrong ways, and often an axe that he needs' },
+  { id: 'very-hard', name: 'Expert', note: 'Long wrong ways, and often an axe that he needs' },
 ];
 const FILES: Record<Level, () => Promise<{ default: string }>> = {
   easy: () => import('./journeyEasyMaps.txt?raw'),
