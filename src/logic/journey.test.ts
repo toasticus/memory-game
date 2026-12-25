@@ -3,7 +3,8 @@ import {
   CELLS, FOES, LINES, SHIELD_WEAPONS, WEAPONS, bare, countSolutions, enter, isDoorway, isFoe, legalPath, neighbors, newKnight, reachableKeys, tryStep, usesEnergy, walk, weaponsOn, type Item, type Knight, type Tile, movesLeft, startOf,
 } from './journey';
 import { fenceText, readFence, sidesOf } from './journeyFences';
-import { TILES, axeWays } from './journeySolver';
+import { TILES, axeWays, checkAxeMap } from './journeySolver';
+import { edge } from './journeyFences';
 import maps from './journeyHardMaps.txt?raw';
 import { pickMap, toJourney , readMaps } from './journeyMaps';
 import { seeded } from './rng';
@@ -235,6 +236,18 @@ describe('tryStep', () => {
     expect(legalPath(board, [0, 1, 9, 8, 0], true)).toBe(true);
     expect(legalPath(board, [0, 1, 9, 8, 0])).toBe(false);
     expect(axeWays(Int8Array.from(board, (t) => TILES.indexOf(t))).ways.sort()).toEqual([[0, 1, 9, 8, 0], [0, 8, 9, 1, 0]]);
+  });
+  it('checks maps for the axe with their fences', () => {
+    const board = Array<Tile>(CELLS).fill('rock');
+    Object.assign(board, { 0: 'castle', 1: 'plain', 8: 'plain' });
+    expect(checkAxeMap(board)).toMatchObject({ sure: true, without: false });
+    expect(checkAxeMap(board).ways).toHaveLength(2);
+    expect(checkAxeMap(board, [edge(1, 9)]).ways).toHaveLength(0);
+    // Without the tree at 9 he gets home on his own, and one more tile to walk through only leaves one out.
+    board[9] = 'plain';
+    expect(checkAxeMap(board)).toMatchObject({ ways: [], without: true });
+    expect(legalPath(board, [0, 1, 9, 8, 0], true)).toBe(true);
+    expect(tryStep(board, [0, 1], 0, true)).toBe('castle');
   });
   it('has a line for every refusal', () => {
     for (const line of Object.values(LINES)) expect(line).toMatch(/^I.*[.!]$/);

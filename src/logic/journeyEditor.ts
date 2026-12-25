@@ -59,9 +59,9 @@ export const canWrite = (tiles: Tile[]) => tiles.every((t) => LETTERS[t]);
 export const mapText = (tiles: Tile[]) =>
   Array.from({ length: SIZE }, (_, row) => tiles.slice(row * SIZE, (row + 1) * SIZE).map((t) => LETTERS[t]).join('')).join('\n');
 
-/** The same with a line for the fences, if there are any. */
-export const planText = ({ tiles, fences }: Plan) =>
-  mapText(tiles) + (fences.length ? `\nFences: ${[...fences].sort((a, b) => a - b).map(fenceText).join(' ')}` : '');
+/** The same with a line for the fences, if there are any, and one for the axe. */
+export const planText = ({ tiles, fences, axe }: Plan) =>
+  mapText(tiles) + (fences.length ? `\nFences: ${[...fences].sort((a, b) => a - b).map(fenceText).join(' ')}` : '') + (axe ? '\nAxe: yes' : '');
 
 /** The other way around. Line breaks don't matter. */
 export function readMap(text: string): Tile[] {
@@ -72,8 +72,8 @@ export function readMap(text: string): Tile[] {
 const MAP_KEY = 'herosJourney.map', PAST_KEY = 'herosJourney.mapPast';
 /** How many changes can be undone. */
 export const MOST_UNDO = 50;
-/** A map with its fences. */
-export interface Plan { tiles: Tile[]; fences: number[] }
+/** A map with its fences, and whether he sets out with his axe. */
+export interface Plan { tiles: Tile[]; fences: number[]; axe: boolean }
 /** The map and what it was before each change, oldest first. */
 export interface Draft extends Plan { past: Plan[] }
 
@@ -84,24 +84,24 @@ const isMap = (tiles: unknown): tiles is Tile[] =>
   Array.isArray(tiles) && tiles.length === CELLS && tiles.every((t) => t !== 'fence' && PALETTE.includes(t)) && SINGLE.every((one) => tiles.filter((t) => t === one).length < 2);
 
 /** A changed map that can be undone back to the one before. */
-export function change(draft: Draft, { tiles = draft.tiles, fences = draft.fences }: Partial<Plan>): Draft {
-  if (tiles.every((t, i) => t === draft.tiles[i]) && fences.length === draft.fences.length && fences.every((f) => draft.fences.includes(f))) return draft;
-  return { tiles, fences, past: [...draft.past, { tiles: draft.tiles, fences: draft.fences }].slice(-MOST_UNDO) };
+export function change(draft: Draft, { tiles = draft.tiles, fences = draft.fences, axe = draft.axe }: Partial<Plan>): Draft {
+  if (axe === draft.axe && tiles.every((t, i) => t === draft.tiles[i]) && fences.length === draft.fences.length && fences.every((f) => draft.fences.includes(f))) return draft;
+  return { tiles, fences, axe, past: [...draft.past, { tiles: draft.tiles, fences: draft.fences, axe: draft.axe }].slice(-MOST_UNDO) };
 }
 export const undo = ({ past, ...now }: Draft): Draft => (past.length ? { ...past[past.length - 1], past: past.slice(0, -1) } : { ...now, past });
 
-/** A saved map. Before 2.3 it was only a list of tiles. */
+/** A saved map. Before 2.3 it was only a list of tiles, and before 2.5 it had no axe. */
 function readPlan(saved: unknown): Plan | null {
-  const { tiles, fences } = Array.isArray(saved) ? { tiles: saved, fences: [] } : ((saved ?? {}) as Partial<Plan>);
+  const { tiles, fences, axe } = Array.isArray(saved) ? { tiles: saved, fences: [], axe: false } : ((saved ?? {}) as Partial<Plan>);
   const now = Array.isArray(tiles) ? modern(tiles) : tiles;
-  return isMap(now) ? { tiles: now, fences: Array.isArray(fences) ? fences.filter((f) => EDGES.includes(f)) : [] } : null;
+  return isMap(now) ? { tiles: now, fences: Array.isArray(fences) ? fences.filter((f) => EDGES.includes(f)) : [], axe: axe === true } : null;
 }
 
 /** The last map edited, or a blank one. */
 export function savedDraft(): Draft {
   const read = (key: string): unknown => { try { return JSON.parse(localStorage.getItem(key) ?? 'null'); } catch { return null; } };
   const past = read(PAST_KEY);
-  return { ...(readPlan(read(MAP_KEY)) ?? { tiles: blankMap(), fences: [] }), past: (Array.isArray(past) ? past : []).map(readPlan).filter((p) => p !== null) };
+  return { ...(readPlan(read(MAP_KEY)) ?? { tiles: blankMap(), fences: [], axe: false }), past: (Array.isArray(past) ? past : []).map(readPlan).filter((p) => p !== null) };
 }
 export function saveDraft({ past, ...now }: Draft) {
   try {

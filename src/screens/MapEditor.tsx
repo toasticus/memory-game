@@ -4,7 +4,7 @@ import { FencePicture } from '../components/Fences';
 import { Clump } from '../components/Forest';
 import { SIZE, isFoe, type Journey, type Tile } from '../logic/journey';
 import { PALETTE, blankMap, change, isSingle, line, modern, nearestEdge, paint, planText, saveDraft, savedDraft, toggleFence, undo, type Brush, type Draft } from '../logic/journeyEditor';
-import { checkMap, type MapCheck } from '../logic/journeySolver';
+import { checkAxeMap, checkMap, type MapCheck } from '../logic/journeySolver';
 import { prepareJourney, takeJourney } from '../logic/journeyMaps';
 import { ActivityHeader } from './Activity';
 
@@ -12,12 +12,12 @@ import { ActivityHeader } from './Activity';
  * Paint a map for Hero's Journey, or change a generated one, look for its solutions and try it out.
  * The last map is kept on the device, and every change can be undone, even swapping it for another map.
  */
-export function MapEditor({ open, trail, onExit, onTest }: { /** Starts from this board instead of the last map. */ open?: Pick<Journey, 'tiles' | 'fences'>; /** The path he took in the test that just ended. */ trail?: number[]; onExit: () => void; onTest: (journey: Journey) => void }) {
-  const [draft, setDraft] = useState(() => (open ? change(savedDraft(), { tiles: modern(open.tiles), fences: open.fences ?? [] }) : savedDraft()));
-  const { tiles, fences, past } = draft;
+export function MapEditor({ open, trail, onExit, onTest }: { /** Starts from this board instead of the last map. */ open?: Pick<Journey, 'tiles' | 'fences' | 'axe'>; /** The path he took in the test that just ended. */ trail?: number[]; onExit: () => void; onTest: (journey: Journey) => void }) {
+  const [draft, setDraft] = useState(() => (open ? change(savedDraft(), { tiles: modern(open.tiles), fences: open.fences ?? [], axe: open.axe ?? false }) : savedDraft()));
+  const { tiles, fences, axe, past } = draft;
   const [brush, setBrush] = useState<Brush>('rock');
   /** What Solution found. Any change to the map makes it out of date. */
-  const [check, setCheck] = useState<MapCheck | null>(null);
+  const [check, setCheck] = useState<(MapCheck & { without?: boolean }) | null>(null);
   /** Which of the solutions found is drawn on the map. */
   const [shown, setShown] = useState<number | null>(null);
   /** His path stays over the map while it is changed, to see where it went wrong. */
@@ -27,7 +27,7 @@ export function MapEditor({ open, trail, onExit, onTest }: { /** Starts from thi
 
   const complete = tiles.includes('castle');
 
-  useEffect(() => prepareJourney('hard'), []);
+  useEffect(() => prepareJourney(axe ? 'very-hard' : 'hard'), [axe]);
   useEffect(() => {
     saveDraft(draft);
     setCheck(null);
@@ -78,7 +78,7 @@ export function MapEditor({ open, trail, onExit, onTest }: { /** Starts from thi
 
   const generate = async () => {
     setMaking(true);
-    const journey = await takeJourney('hard');
+    const journey = await takeJourney(axe ? 'very-hard' : 'hard');
     setWalked(null);
     setDraft((d) => change(d, { tiles: journey.tiles, fences: journey.fences ?? [] }));
     setMaking(false);
@@ -87,7 +87,7 @@ export function MapEditor({ open, trail, onExit, onTest }: { /** Starts from thi
   const ways = check?.ways.length ?? 0;
   const solve = () => {
     if (!check) {
-      const found = checkMap(tiles, fences);
+      const found = axe ? checkAxeMap(tiles, fences) : checkMap(tiles, fences);
       setCheck(found);
       setShown(found.ways.length ? 0 : null);
     } else setShown(shown === null ? 0 : shown + 1 < ways ? shown + 1 : null);
@@ -95,6 +95,7 @@ export function MapEditor({ open, trail, onExit, onTest }: { /** Starts from thi
   const solveLabel = !check || !ways || shown === null ? 'Solution' : shown + 1 < ways ? 'Other solution' : 'Hide solution';
   const verdict = !complete ? 'Place the castle to test the map.'
     : !check ? '\u00a0'
+    : check.without ? (ways ? 'He can use the axe, but also get home without it.' : 'No way home with the axe, only without it.')
     : ways > 1 ? 'More than one solution.'
     : ways ? (check.sure ? 'Exactly one solution.' : 'At least one solution. Too open to look for others.')
     : check.sure ? 'No solution.' : 'No solution found, but the map is too open to try everything.';
@@ -106,7 +107,7 @@ export function MapEditor({ open, trail, onExit, onTest }: { /** Starts from thi
         <div class="hj-edit" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={up}>
           <Board journey={{ tiles, fences }} path={shown !== null ? check!.ways[shown] : walked ?? []} traced={shown === null} onTap={(i) => put([i])} />
         </div>
-        <span class={`fc-note center hj-verdict${ways === 1 && check?.sure ? ' good' : ''}`} role="status">{verdict}</span>
+        <span class={`fc-note center hj-verdict${ways === 1 && check?.sure && !check.without ? ' good' : ''}`} role="status">{verdict}</span>
         <div class="hj-palette" role="radiogroup" aria-label="What to paint">
           {PALETTE.map((tile) => (
             <button key={tile} type="button" role="radio" aria-checked={tile === brush} aria-label={tile === 'fence' ? 'fence' : NAMES[tile]} class={`is-${tile !== 'fence' && isFoe(tile) ? 'monster' : tile}`} onClick={() => setBrush(tile)}>
@@ -114,7 +115,8 @@ export function MapEditor({ open, trail, onExit, onTest }: { /** Starts from thi
             </button>
           ))}
         </div>
-        <button type="button" class="btn-ink btn-wide" disabled={!complete} onClick={() => onTest({ tiles, solution: [], ...(fences.length ? { fences } : {}) })}>Test the map</button>
+        <button type="button" class="btn-line hj-axe" aria-pressed={axe} onClick={() => setDraft((d) => change(d, { axe: !d.axe }))}><Picture tile="axe" monster="" />Axe: {axe ? 'on' : 'off'}</button>
+        <button type="button" class="btn-ink btn-wide" disabled={!complete} onClick={() => onTest({ tiles, solution: [], ...(fences.length ? { fences } : {}), ...(axe ? { axe } : {}) })}>Test the map</button>
         <div class="result-pair hj-tools">
           <button type="button" class="btn-line" disabled={!past.length} onClick={() => setDraft(undo)}>Undo</button>
           <button type="button" class="btn-line" onClick={() => { setWalked(null); setDraft((d) => change(d, { tiles: blankMap(), fences: [] })); }}>Clear</button>

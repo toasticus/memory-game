@@ -156,7 +156,9 @@ function isOpen(tiles: Tile[], path: number[], to: number): boolean {
 export function tryStep(tiles: Tile[], path: number[], to: number, axe = false, fences: number[] = [], knight = walk(tiles, path, axe)): 'ok' | Refusal | null {
   if (!isOpen(tiles, path, to) || !neighbors(path[path.length - 1]).includes(to)) return null;
   if (fences.includes(edge(path[path.length - 1], to))) return 'fence';
-  if (tiles[to] === 'castle' && movesLeft(tiles, path, axe) > 1) return 'castle';
+  // On a map from the editor he may not need his axe.
+  const unused = axe && path.every((i) => tiles[i] !== 'rock') ? 1 : 0;
+  if (tiles[to] === 'castle' && movesLeft(tiles, path, axe) - unused > 1) return 'castle';
   const next = enter(knight, tiles[to]);
   return typeof next === 'string' ? next : 'ok';
 }

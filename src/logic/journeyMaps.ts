@@ -61,7 +61,7 @@ export function pickMap(maps: string[], seen: string[], rand: () => number = Mat
 
 export function toJourney(map: string, axe = false, fences: number[] = []): Journey {
   const tiles: Tile[] = readMap(map);
-  if (axe) return { tiles, axe, solution: axeWays(Int8Array.from(tiles, (t) => TILES.indexOf(t))).ways[0] };
+  if (axe) return { tiles, axe, solution: axeWays(Int8Array.from(tiles, (t) => TILES.indexOf(t)), fences).ways[0] };
   return { tiles, solution: checkMap(tiles, fences).ways[0] };
 }
 
