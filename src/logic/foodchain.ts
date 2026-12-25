@@ -59,15 +59,17 @@ export interface FoodChainLevel {
   snails: [number, number];
   /** Turns where a legal-looking column leaves the rest of the queue unwinnable. */
   minTraps: number;
+  /** How many of the newest tiles stay visible: a tile hides once this many more have been placed. */
+  visible: number;
   mult: number;
 }
 
 /** The multipliers match Hidden Pipes': a perfect Hard round is a Mental Juggernaut, a perfect Very Hard one a Cosmic Genius. */
 export const FC_LEVELS: FoodChainLevel[] = [
-  { name: 'Easy', tileS: null, snails: [0, 0], minTraps: 2, mult: 1 },
-  { name: 'Medium', tileS: 10, snails: [0, 0], minTraps: 2, mult: 1.25 },
-  { name: 'Hard', tileS: 6, snails: [1, 1], minTraps: 3, mult: 1.5 },
-  { name: 'Very Hard', tileS: 4, snails: [2, 2], minTraps: 3, mult: 1.8 },
+  { name: 'Easy', tileS: null, snails: [0, 0], minTraps: 2, visible: 4, mult: 1 },
+  { name: 'Medium', tileS: 10, snails: [0, 0], minTraps: 2, visible: 3, mult: 1.25 },
+  { name: 'Hard', tileS: 6, snails: [1, 1], minTraps: 3, visible: 2, mult: 1.5 },
+  { name: 'Very Hard', tileS: 4, snails: [2, 2], minTraps: 3, visible: 1, mult: 1.8 },
 ];
 
 export interface FcPuzzle { base: Tile[]; queue: Tile[]; traps: number }
@@ -212,7 +214,7 @@ export const FAILED_MAX = 50;
  * A round whose tiles never hid is practice and earns nothing.
  */
 export function fcPoints(s: FoodChainRoundStats): number {
-  if (s.hideMs === null) return 0;
+  if (s.hideMs === null || s.visible === null) return 0;
   const base = s.end === 'cleared' ? 100 - MISTAKE_COST * (s.mistakes ?? 0) : (FAILED_MAX * s.placed) / s.total;
   return Math.round(Math.max(0, base) * FC_LEVELS[s.level].mult);
 }
@@ -236,8 +238,8 @@ export function currentFcLevel(history: FoodChainRoundStats[]): number {
 }
 
 /** Hide-delay choices on the intro screen, in milliseconds; null never hides. */
-export const HIDE_CHOICES: (number | null)[] = [1000, 2000, 3000, 5000, null];
-export const DEFAULT_HIDE_MS = 2000;
+/** The tiles that hide now that `laid` holds every placement so far, newest last: the one `visible` places back. */
+export const hidesNow = <T>(laid: T[], visible: number): T | undefined => laid[laid.length - 1 - visible];
 
 /* ---------- Unlimited Chain ---------- */
 

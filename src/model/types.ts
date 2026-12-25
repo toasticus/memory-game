@@ -175,8 +175,10 @@ export interface FoodChainRoundStats {
   end: 'cleared' | 'mistakes' | 'no-food' | 'snail' | 'timeout';
   /** Mistakes made, including timeouts (2.0 on). */
   mistakes?: number;
-  /** Hide delay chosen on the intro screen; null = tiles never hid (2.1 on; since 2.8 those are unsaved practice). */
+  /** Up to 2.10: hide delay chosen on the intro screen; null = tiles never hid (since 2.8 those are unsaved practice). */
   hideMs?: number | null;
+  /** Since 2.11: how many of the newest tiles stayed visible; null = they never hid (unsaved practice). */
+  visible?: number | null;
   /** An Unlimited Chain round (2.7 on). These are kept apart and never join the app's rounds. */
   unlimited?: boolean;
 }
