@@ -474,18 +474,21 @@ function Round({ level, practice, unlimited, puzzle, startedAt, onExit, onAgain 
               <span class="fc-emoji" aria-label={current ? `Place now: ${current}` : 'Done'}>{current ? EMOJI[current] : ''}</span>
             </span>
           </div>
-          <span class={`fc-deal-after${next ? ` t-${next}` : ''}`}>
-            <span class="fc-emoji" aria-label={next ? `After that: ${next}` : 'Nothing after'}>{next ? EMOJI[next] : ''}</span>
-          </span>
+          <div class="fc-then">
+            <span class="fc-then-word" aria-hidden="true">{[...'THEN'].map((ch, i) => <span key={i}>{ch}</span>)}</span>
+            <span class={`fc-deal-after${next ? ` t-${next}` : ''}`}>
+              <span class="fc-emoji" aria-label={next ? `Then: ${next}` : 'Nothing after'}>{next ? EMOJI[next] : ''}</span>
+            </span>
+          </div>
           <div class="fc-info">
             {unlimited
               ? <span class="fc-left"><b>{placed}</b> placed</span>
               : <span class="fc-left"><b>{QUEUE_LEN - idx}</b> {QUEUE_LEN - idx === 1 ? 'tile' : 'tiles'} left</span>}
             <span class="sc muted fc-small">{lvl.name.toLowerCase()}</span>
+            <span class="fc-misses" role="img" aria-label={`${mistakes} of ${MAX_MISTAKES} mistakes`}>
+              {Array.from({ length: MAX_MISTAKES }, (_, k) => <Miss key={k} used={k < mistakes} />)}
+            </span>
           </div>
-          <span class="fc-misses" role="img" aria-label={`${mistakes} of ${MAX_MISTAKES} mistakes`}>
-            {Array.from({ length: MAX_MISTAKES }, (_, k) => <Miss key={k} used={k < mistakes} />)}
-          </span>
         </div>
         {(lvl.tileS !== null || unlimited) && (
           <div class="meter fc-timer" role="img" aria-label={limitMs === null ? 'No time limit yet' : `${Math.ceil(leftMs / 1000)} seconds for this tile`}>
