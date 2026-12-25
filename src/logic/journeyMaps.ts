@@ -56,7 +56,26 @@ function saveSeen(seen: string[], level: Level) {
 export function pickMap(maps: string[], seen: string[], rand: () => number = Math.random): { map: string; seen: string[] } {
   const had = new Set(seen), fresh = maps.filter((m) => !had.has(nameOf(m)));
   const from = fresh.length ? fresh : maps, map = from[Math.floor(rand() * from.length)];
-  return { map, seen: [...(fresh.length ? seen : []), nameOf(map)] };
+  const again = new Set(fresh.length ? [] : maps.map(nameOf));
+  return { map, seen: [...seen.filter((name) => !again.has(name)), nameOf(map)] };
+}
+
+/**
+ * Whether the next game is one with a church. One of every two games is, in random order, so he never goes more than two
+ * games without. It counts across the levels that have churches. `rest` is what is left of the current pair.
+ */
+export function nextChurch(rest: boolean | null, rand: () => number = Math.random): { church: boolean; rest: boolean | null } {
+  if (rest !== null) return { church: rest, rest: null };
+  const church = rand() < 0.5;
+  return { church, rest: !church };
+}
+const CHURCH_KEY = 'herosJourney.nextChurch';
+function takeChurch(): boolean {
+  let saved: unknown = null;
+  try { saved = JSON.parse(localStorage.getItem(CHURCH_KEY) ?? 'null'); } catch { /* starts a new pair */ }
+  const { church, rest } = nextChurch(typeof saved === 'boolean' ? saved : null);
+  try { localStorage.setItem(CHURCH_KEY, JSON.stringify(rest)); } catch { /* private mode */ }
+  return church;
 }
 
 export function toJourney(map: string, axe = false, fences: number[] = []): Journey {
@@ -70,9 +89,12 @@ export function prepareJourney(level: Level) {
   load(level).catch(() => { /* takeJourney tries again */ });
 }
 
-/** A new board. */
-export async function takeJourney(level: Level): Promise<Journey> {
-  const maps = await load(level), { map, seen } = pickMap([...maps.keys()], savedSeen(level));
+/** A new board. For a game, every other one has a church on the levels that have them; the map editor takes any. */
+export async function takeJourney(level: Level, game = false): Promise<Journey> {
+  const maps = await load(level), all = [...maps.keys()], churches = all.filter((m) => readMap(m).includes('church'));
+  const church = game && churches.length ? takeChurch() : null;
+  const from = church === null ? all : church ? churches : all.filter((m) => !churches.includes(m));
+  const { map, seen } = pickMap(from, savedSeen(level));
   saveSeen(seen, level);
   return { ...toJourney(map, level === 'very-hard', maps.get(map)!.fences), ...maps.get(map), level };
 }
