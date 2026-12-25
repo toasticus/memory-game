@@ -204,6 +204,8 @@ export interface PipesRoundStats {
 export interface KingdomRoundStats {
   /** Index into KINGDOM_LEVELS. */
   level: number;
+  /** Answers asked for (1.9 on). Before that a level had 5 to 8, one more for each level up. */
+  total?: number;
   hideMs: number;
   /** Time allowed per question; null = no limit. */
   answerMs: number | null;

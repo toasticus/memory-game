@@ -2,7 +2,7 @@ import type { ActivityId, HiddenRoundStats, RoundResult } from '../model/types';
 import { weekKey } from './day';
 import { FACE_LEVELS } from './faces';
 import { FC_LEVELS, fcPoints } from './foodchain';
-import { KINGDOM_LEVELS, answerCount } from './kingdom';
+import { KINGDOM_LEVELS } from './kingdom';
 import type { Level } from './journey';
 import type { PlayRecord } from './journeyRecords';
 import { PIPE_LEVELS, pipesPoints } from './pipes';
@@ -101,7 +101,7 @@ export function runDetails(r: RoundResult): string {
     parts.push(`${p.placed} of ${p.total} pieces`, PIPE_LEVELS[p.level]?.name.toLowerCase() ?? null);
   } else if (r.kingdom) {
     const k = r.kingdom;
-    parts.push(`${k.animalsRight + k.mealsRight} of ${answerCount(k.level)} right`, k.mealsNear ? `${k.mealsNear} close` : null,
+    parts.push(`${k.animalsRight + k.mealsRight} of ${k.total ?? k.level + 5} right`, k.mealsNear ? `${k.mealsNear} close` : null,
       KINGDOM_LEVELS[k.level].name.toLowerCase());
   } else if (r.answers.length) {
     const right = r.answers.filter((a) => a.correct);

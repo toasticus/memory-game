@@ -587,6 +587,8 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .ak-ask h2 { margin: 0; font-family: var(--display); font-weight: 600; font-size: clamp(21px, 6.1vw, 24px); line-height: 1.1; }
 .ak-ask p { margin: 3px 0 0; font-size: 16px; color: var(--muted); font-style: italic; }
 .ak-dots { margin-left: auto; flex: none; display: flex; gap: 7px; }
+/* Four sit two by two, so the title keeps to one line and the board below doesn't move. */
+.ak-dots.stacked { display: grid; grid-template-columns: repeat(2, auto); }
 .ak-dots i { width: 11px; height: 11px; transform: rotate(45deg); border: 1.5px solid var(--gold); }
 .ak-dots i.on { background: var(--ink); border-color: var(--ink); }
 .ak-timer { height: 14px; }

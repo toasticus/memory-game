@@ -4,14 +4,16 @@ import { ActivityHeader } from './Activity';
 import { Result } from './Result';
 import { Diamond, nextFrame, play, wait } from './FoodChain';
 import {
-  ANIMALS, ANSWER_CHOICES, DEFAULT_ANSWER, DEFAULT_GROUP, DEFAULT_KINGDOM_HIDE, GROUP_SIZES, KINDS, KINGDOM_HIDE_CHOICES, KINGDOM_LEVELS, LION, SCENERY, SIZE,
+  ANIMALS, ANSWER_CHOICES, DEFAULT_ANSWER, DEFAULT_KINGDOM_HIDE, DEFAULT_LEVEL, KINGDOM_HIDE_CHOICES, KINGDOM_LEVELS, LION, SCENERY, SIZE,
   answerCount, colOf, kingdomPoints, makeKingdom, nearMiss, remaining, rowOf,
   type Animal, type Direction, type KingdomGame,
 } from '../logic/kingdom';
 import * as sfx from '../logic/sfx';
 
 /**
- * Animal Kingdom 1.8: on Very Hard, animals appear faster and the lion moves faster and stays a shorter time after a meal.
+ * Animal Kingdom 1.9: close groups appear within a section of the board, set by the level. Very Hard is called Expert,
+ * and has four groups of three.
+ * 1.8: on Very Hard, animals appear faster and the lion moves faster and stays a shorter time after a meal.
  * 1.6: scored, with levels named like the other games. A lion answer one square off gets an arrow and half the points.
  * 1.5: the far group always comes second, and each question opens with its animal's sound.
  * 1.4: two groups appear in loose clusters and one spread out, and no animal is boxed in by others.
@@ -25,14 +27,16 @@ import * as sfx from '../logic/sfx';
 const info = ACTIVITIES.find((a) => a.id === 'animal-kingdom')!;
 const OPTIONS_KEY = 'animalKingdom.options';
 
-interface Options { groupSize: number; hideMs: number | null; answerMs: number | null }
-const DEFAULTS: Options = { groupSize: DEFAULT_GROUP, hideMs: DEFAULT_KINGDOM_HIDE, answerMs: DEFAULT_ANSWER };
+interface Options { level: number; hideMs: number | null; answerMs: number | null }
+const DEFAULTS: Options = { level: DEFAULT_LEVEL, hideMs: DEFAULT_KINGDOM_HIDE, answerMs: DEFAULT_ANSWER };
 
 function savedOptions(): Options {
   try {
-    const o = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? '{}') } as Options;
+    const saved = JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? '{}');
+    // Before 1.9 the level was saved as its group size, 3 to 6.
+    const o = { ...DEFAULTS, ...(saved.groupSize && { level: saved.groupSize - 3 }), ...saved } as Options;
     return {
-      groupSize: GROUP_SIZES.includes(o.groupSize) ? o.groupSize : DEFAULTS.groupSize,
+      level: KINGDOM_LEVELS[o.level] ? o.level : DEFAULTS.level,
       hideMs: KINGDOM_HIDE_CHOICES.includes(o.hideMs) ? o.hideMs : DEFAULTS.hideMs,
       answerMs: ANSWER_CHOICES.includes(o.answerMs) ? o.answerMs : DEFAULTS.answerMs,
     };
@@ -48,14 +52,14 @@ const START_MS = 900, TILE_MS = 900, GROUP_GAP_MS = 900;
 const STEP_MS = 330, GLIDE = 0.9, CHEW_MS = 700;
 /** How long it stays after a meal before moving on, and the pause between its leaving the board and the first question. */
 const FED_MS = 750, LION_GONE_MS = 1000;
-/** Very Hard places animals and moves the lion a third faster, and cuts a third off its stay after a meal. */
+/** Expert places animals and moves the lion a third faster, and cuts a third off its stay after a meal. */
 const FAST_LEVEL = 3, FASTER = 4 / 3, SHORTER = 2 / 3;
 /** Lets the last pick show before the answers. */
 const LAST_PICK_MS = 450;
 /** Answers: time per answer shown, the pause before the lion question, and before the end screen. */
 const REVEAL_MS = 900, NEXT_QUESTION_MS = 2000, END_MS = 1500;
 
-const newGame = (options: Options) => ({ options, board: makeKingdom(options.groupSize), startedAt: Date.now() });
+const newGame = (options: Options) => ({ options, board: makeKingdom(options.level), startedAt: Date.now() });
 
 export function AnimalKingdom({ onExit }: { onExit: () => void }) {
   const [game, setGame] = useState<ReturnType<typeof newGame> | null>(null);
@@ -66,11 +70,12 @@ export function AnimalKingdom({ onExit }: { onExit: () => void }) {
 }
 
 const Emoji = ({ e }: { e: string }) => <span class="fc-emoji">{e}</span>;
-const levelOf = (groupSize: number) => KINGDOM_LEVELS.findIndex((l) => l.groupSize === groupSize);
+const NUMBER_WORDS: Record<number, string> = { 3: 'three', 4: 'four' };
 const color = (a: Animal | 'lion') => ({ background: `var(--a-${a})` });
 
 function Intro({ onStart, onExit }: { onStart: (o: Options) => void; onExit: () => void }) {
   const [o, setO] = useState(savedOptions);
+  const { groups, groupSize } = KINGDOM_LEVELS[o.level];
   const set = (part: Partial<Options>) => setO((prev) => ({ ...prev, ...part }));
   return (
     <div class="screen activity animal-kingdom">
@@ -78,21 +83,21 @@ function Intro({ onStart, onExit }: { onStart: (o: Options) => void; onExit: () 
       <div class="fc-intro fade-in-late">
         <div class="deco fc-rules">
           <h2>How to play</h2>
-          <p>Three groups of animals appear, one tile at a time. {o.hideMs === null ? 'They stay in view.' : 'Each group hides once it is complete.'}</p>
+          <p>{capital(NUMBER_WORDS[groups])} groups of animals appear, one tile at a time. {o.hideMs === null ? 'They stay in view.' : 'Each group hides once it is complete.'}</p>
           <div class="ak-prey" aria-hidden="true">
             {(Object.keys(ANIMALS) as Animal[]).map((a) => <span key={a} style={color(a)}><Emoji e={ANIMALS[a].emoji} /></span>)}
           </div>
           <p>Then a lion {LION} prowls the board and eats one animal of each kind.</p>
-          <p>First, find what is left of one kind. Then find the three squares where the lion ate; one square off earns half.</p>
+          <p>First, find what is left of one kind. Then find the {NUMBER_WORDS[groups]} squares where the lion ate; one square off earns half.</p>
         </div>
         <div class="fc-setting">
           <span class="sc muted fc-small">level</span>
           <div class="fc-choices fc-levels" role="group" aria-label="Level">
-            {KINGDOM_LEVELS.map((l) => (
-              <button key={l.name} type="button" aria-pressed={o.groupSize === l.groupSize} onClick={() => set({ groupSize: l.groupSize })}>{l.name}</button>
+            {KINGDOM_LEVELS.map((l, k) => (
+              <button key={l.name} type="button" aria-pressed={o.level === k} onClick={() => set({ level: k })}>{l.name}</button>
             ))}
           </div>
-          <span class="fc-note">{o.groupSize} animals per group · {answerCount(levelOf(o.groupSize))} answers to find</span>
+          <span class="fc-note">{groups} groups of {groupSize} animals · {answerCount(o.level)} answers to find</span>
         </div>
         <div class="fc-setting">
           <span class="sc muted fc-small">hide each group after</span>
@@ -130,8 +135,9 @@ function Round({ options, board, startedAt, onExit, onAgain }: {
   options: Options; board: KingdomGame; startedAt: number; onExit: () => void; onAgain: () => void;
 }) {
   const app = useApp();
-  const { groupSize, hideMs, answerMs } = options;
-  const level = levelOf(groupSize);
+  const { level, hideMs, answerMs } = options;
+  /** There are as many kinds, and so meals, as groups. */
+  const { groups: kinds, groupSize } = KINGDOM_LEVELS[level];
   const fast = level === FAST_LEVEL;
   const tileMs = fast ? TILE_MS / FASTER : TILE_MS, stepMs = fast ? STEP_MS / FASTER : STEP_MS;
   const fedMs = fast ? FED_MS * SHORTER : FED_MS;
@@ -213,7 +219,7 @@ function Round({ options, board, startedAt, onExit, onAgain }: {
     sfx.call(board.asked);
   };
 
-  const need = phase === 'find' ? answers.length : KINDS;
+  const need = phase === 'find' ? answers.length : kinds;
   const asking = phase === 'find' || phase === 'meals';
   const full = picks.length >= need;
 
@@ -263,7 +269,7 @@ function Round({ options, board, startedAt, onExit, onAgain }: {
     setPhase('fed');
     if (hideMs !== null) {
       const kingdom = {
-        level, hideMs, answerMs, askedSpread: board.groups.find((g) => g.animal === board.asked)!.spread, ...tally(found, given),
+        level, total: answerCount(level), hideMs, answerMs, askedSpread: board.groups.find((g) => g.animal === board.asked)!.spread, ...tally(found, given),
       };
       app.addRound({
         activity: 'animal-kingdom', day: app.day, startedAt, durationMs: now - startedAt, input: 'typing',
@@ -390,7 +396,7 @@ function Round({ options, board, startedAt, onExit, onAgain }: {
           summary={`${foundRight + mealsRight} of ${answerCount(level)} right · ${KINGDOM_LEVELS[level].name.toLowerCase()}`}>
           <p class="ak-tally">
             <span class="of-animals">{capital(asked.many)} {foundRight} of {answers.length}</span>
-            <span class="of-lion">Lion's meals {mealsRight} of {KINDS}{mealsNear ? ` + ${mealsNear} close` : ''}</span>
+            <span class="of-lion">Lion's meals {mealsRight} of {kinds}{mealsNear ? ` + ${mealsNear} close` : ''}</span>
           </p>
           {cells}
           <div class="ak-key">
@@ -412,13 +418,13 @@ function Round({ options, board, startedAt, onExit, onAgain }: {
       <ActivityHeader title={info.title} onExit={onExit} startedAt={startedAt} stopped={endedAt} />
       <div class="fc-body">
         {phase === 'groups' && (placed
-          ? <Ask animal={current} title={capital(ANIMALS[current].many)} note={`Group ${group + 1} of ${KINDS}`} dots={[placed, groupSize]} />
-          : <Ask title="Watch closely" note={`${KINDS} groups of ${groupSize} animals`} />)}
+          ? <Ask animal={current} title={capital(ANIMALS[current].many)} note={`Group ${group + 1} of ${kinds}`} dots={[placed, groupSize]} />
+          : <Ask title="Watch closely" note={`${kinds} groups of ${groupSize} animals`} />)}
         {phase === 'lion' && <Ask animal="lion" title="The lion is hunting" note="Watch where it stops to eat" />}
         {phase === 'find' && <Ask animal={board.asked} title={`Find the ${asked.many}`} note={`${need} are left on the board`} dots={[picks.length, need]} />}
         {phase === 'found' && <Ask animal={board.asked} title={`${foundRight} of ${answers.length} ${asked.many}`} note={allShown ? foundNote(wrong, answers.length - found.length) : '\u00a0'} />}
-        {phase === 'meals' && <Ask animal="lion" title="Where did it eat?" note={`Tap ${KINDS} empty squares`} dots={[picks.length, KINDS]} />}
-        {phase === 'fed' && <Ask animal="lion" title={`${mealsRight} of ${KINDS} meals`} note={mealsNear ? `${mealsNear} more just one square off` : '\u00a0'} />}
+        {phase === 'meals' && <Ask animal="lion" title="Where did it eat?" note={`Tap ${kinds} empty squares`} dots={[picks.length, kinds]} />}
+        {phase === 'fed' && <Ask animal="lion" title={`${mealsRight} of ${kinds} meals`} note={mealsNear ? `${mealsNear} more just one square off` : '\u00a0'} />}
         {/* The bar's place is always kept, so the board doesn't jump when it comes and goes. */}
         <div class="ak-timer">
           {waiting && hideMs !== null && <Countdown key={`group${group}`} ms={hideMs} label="until they hide" />}
@@ -440,7 +446,7 @@ function Ask({ animal, title, note, dots }: { animal?: Animal | 'lion'; title: s
         {animal ? <Emoji e={animal === 'lion' ? LION : ANIMALS[animal].emoji} /> : <Diamond />}
       </span>
       <div aria-live="polite"><h2>{title}</h2><p>{note}</p></div>
-      {dots && <span class="ak-dots" role="img" aria-label={`${dots[0]} of ${dots[1]}`}>{Array.from({ length: dots[1] }, (_, k) => <i key={k} class={k < dots[0] ? 'on' : ''} />)}</span>}
+      {dots && <span class={`ak-dots${dots[1] > 3 ? ' stacked' : ''}`} role="img" aria-label={`${dots[0]} of ${dots[1]}`}>{Array.from({ length: dots[1] }, (_, k) => <i key={k} class={k < dots[0] ? 'on' : ''} />)}</span>}
     </div>
   );
 }
