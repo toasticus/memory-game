@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CELLS, FOES, LINES, SHIELD_WEAPONS, WEAPONS, bare, countSolutions, enter, isDoorway, isFoe, legalPath, neighbors, newKnight, reachableKeys, tryStep, usesEnergy, walk, weaponsOn, type Item, type Knight, type Tile, movesLeft, startOf,
 } from './journey';
@@ -126,7 +126,7 @@ describe('isDoorway', () => {
   });
 });
 
-const boards = [...readMaps(maps).keys()].slice(0, 12).map((m) => toJourney(m));
+const boards = [...readMaps(maps)].filter(([map, { axe, fences }]) => !axe && !fences && !map.includes('H')).map(([m]) => m).slice(0, 12).map((m) => toJourney(m));
 
 describe('pickMap', () => {
   it('gives every map once before any comes back', () => {
@@ -165,6 +165,20 @@ describe('churches', () => {
   });
 });
 
+describe('taking a map', () => {
+  const kept = new Map<string, string>();
+  beforeEach(() => { kept.clear(); vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => kept.set(k, v) }); });
+  afterEach(() => { vi.unstubAllGlobals(); });
+  it('gives the editor one with the axe, or one without', async () => {
+    for (const axe of [true, false]) for (let n = 0; n < 8; n++) expect(!!(await takeJourney(n % 2 ? 'hard' : 'very-hard', false, axe)).axe).toBe(axe);
+  });
+  it('remembers those he had on another level before 2.7', async () => {
+    kept.set('herosJourney.seen', '["a","b"]'); kept.set('herosJourney.axeSeen', '["b","c"]');
+    await takeJourney('very-hard');
+    expect(JSON.parse(kept.get('herosJourney.had')!)).toEqual(['a', 'b', 'c', expect.any(String)]);
+  });
+});
+
 describe('fences', () => {
   const ring = Array<Tile>(CELLS).fill('rock');
   [0, 1, 2, 8, 9, 10].forEach((i) => { ring[i] = 'plain'; });
@@ -187,6 +201,7 @@ describe('fences', () => {
     const line = [...readMaps(maps).keys()][0];
     expect(readMaps(`= 2.0\n${line} D2d A4r`).get(line)).toEqual({ made: '2.0', fences: [readFence('D2d'), readFence('A4r')] });
     expect(readMaps(`= 2.0\n${line}`).get(line)).toEqual({ made: '2.0' });
+    expect(readMaps(`= 2.7\n${line} A4r axe`).get(line)).toEqual({ made: '2.7', fences: [readFence('A4r')], axe: true });
   });
 });
 

@@ -8,7 +8,7 @@ import { DIVIDED, LATE_WEAPON, baited, easy, gentle, makeAxeMap, makeMap, simple
  * Makes maps and prints them one per line, in the letters of the map editor: npm run maps -- <count> <seed> [divided|late-weapon] [gentle|easy] [teased|baited] [2-locks] [1-hole] [axe]
  * Maps for the easy level, with their fences: npm run maps -- <count> <seed> level-1
  * A map takes a few seconds, so run a few at once with different seeds and put the results together in
- * the journey...Maps.txt of their level in src/logic, journeyAxeMaps.txt for those with `axe`, where he has to cut down a tree.
+ * the journey...Maps.txt of their level in src/logic, with ` axe` after those made with `axe`, where he has to cut down a tree.
  * Then `npm run fences` puts fences on medium and hard ones.
  */
 /** Random numbers that don't repeat. The app's own ones start over after 4 billion, which a few hundred maps use up. */

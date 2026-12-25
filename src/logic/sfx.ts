@@ -403,3 +403,20 @@ export function chime() {
     o.start(t); o.stop(t + decay + 0.05);
   }
 }
+
+/** A bell's tones against the note it seems to ring: the hum an octave below, the minor third, the fifth, and so on. The low ones last longest. */
+const BELL: [ratio: number, loud: number, lasts: number][] = [[.5, .5, 1], [1, .9, .75], [1.19, .5, .6], [1.5, .28, .45], [2, .75, .4], [2.52, .22, .25], [2.67, .2, .22], [3.01, .28, .2], [4.1, .2, .13], [5.4, .12, .08], [6.8, .08, .05]];
+/** One stroke of a church bell, for the axe in his pack when a new map opens. */
+export function dong() {
+  const c = audio(); if (!c) return;
+  const t = c.currentTime + 0.005, note = 262, loud = 0.3, lasts = 3.2;
+  for (const [ratio, part, share] of BELL) for (const beat of [-.35, .35]) {
+    const o = c.createOscillator();
+    o.frequency.value = note * ratio + beat;
+    o.connect(env(c, t, loud * part * .5, .006, lasts * share));
+    o.start(t); o.stop(t + lasts * share + .1);
+  }
+  const n = noiseSource(c, t, .05), f = c.createBiquadFilter();
+  f.type = 'bandpass'; f.frequency.value = note * 5; f.Q.value = 1;
+  n.connect(f); f.connect(env(c, t, loud * .5, .002, .04));
+}

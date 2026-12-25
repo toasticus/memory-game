@@ -22,7 +22,9 @@ import { CheckRow } from './HiddenPipes';
 import { MapEditor } from './MapEditor';
 
 /**
- * Hero's Journey 2.6: one of every two games above easy has a church, to find out more about them.
+ * Hero's Journey 2.7: new maps for Hard and Very Hard, where the last monster can fall anywhere near the end, axe maps on Hard too,
+ * and maps sorted anew by how long he took. The axe in his pack rings after the weapons. Each kind of tile has its color.
+ * 2.6: one of every two games above easy has a church, to find out more about them.
  * 2.5: maps from the editor can give him an axe, and very hard boards can be edited too.
  * 2.4: he can be dragged along his path. Levels sorted by how many wrong positions a careful player can get into,
  * churches from Medium up, no key that gives away the first step, and axes that are needed early on. Grass and wheat on the tiles,
@@ -130,7 +132,7 @@ function Intro({ making, onStart, onContinue, onEdit, onExit }: {
   onStart: () => void; onContinue: (saved: SavedJourney) => void; onEdit: () => void; onExit: () => void;
 }) {
   const [options, setOptions] = useState(savedOptions);
-  const { editor, level } = options, axe = level === 'very-hard';
+  const { editor, level } = options, axe = level === 'hard' || level === 'very-hard';
   const set = (part: Partial<Options>) => { const o = { ...options, ...part }; setOptions(o); saveOptions(o); };
   const [unfinished] = useState(savedJourney);
   useEffect(() => { if (!editor) prepareJourney(level); }, [editor, level]);
@@ -154,8 +156,8 @@ function Intro({ making, onStart, onContinue, onEdit, onExit }: {
             {row(['sword', 'zombie'], 'He needs the sword to defeat the zombie.')}
             {row(['candle', 'ghost'], 'With the candle, he casts a spell on the ghost.')}
             {row(['garlic', 'vampire'], 'The vampire takes the sword and the garlic.')}
-            {!axe && <><span class="hj-row"><span class="hj-tile is-fence"><FencePicture /></span></span><span>He can't climb over fences.</span></>}
-            {axe && row(['axe', 'rock'], 'He sets out with an axe. It cuts a way through one blocked tile, and he will need it.')}
+            <span class="hj-row"><span class="hj-tile is-fence"><FencePicture /></span></span><span>He can't climb over fences.</span>
+            {axe && row(['axe', 'rock'], 'On some maps he sets out with an axe. It cuts a way through one blocked tile, and he will need it.')}
           </div>
           <p>He keeps the sword, the candle and the garlic, but can carry only one {level === 'easy' ? 'key' : 'shovel and one key'} at a time. Tiles he can enter next are outlined in blue. Tap a tile, or drag him along. Tap anywhere on his path to go back there, or tap the castle to start over.</p>
         </div>
@@ -278,6 +280,8 @@ function Flight({ item, at, onLand }: { item: Item; at: number; onLand: () => vo
 
 /** One weapon after another rings when a new map opens. */
 const PING_WAIT_MS = 400, PING_EVERY_MS = 500, PING_MS = 1100;
+/** Then the axe in his pack, louder. */
+const RING_AFTER_MS = 900, RING_MS = 1900;
 const PINGED: Tile[] = ['sword', 'candle', 'garlic'];
 
 /** How long he takes for each tile when the finger is ahead of him. */
@@ -293,7 +297,7 @@ function Round({ saved, making, test = false, onExit: exit, onAgain, onEdit }: {
   const { day, openDailyStats } = useApp();
   const { journey } = saved;
   const { tiles, solution, axe, fences } = journey;
-  const digs = tiles.includes('shovel');
+  const digs = tiles.includes('shovel'), locks = tiles.includes('key');
   const name = useMemo(() => boardName(tiles), [tiles]);
   const [path, setPath] = useState(saved.path);
   useEffect(() => { if (!test) prepareJourney(savedOptions().level); }, []);
@@ -368,15 +372,24 @@ function Round({ saved, making, test = false, onExit: exit, onAgain, onEdit }: {
   const walkedAt = useRef(0);
 
   const [pings, setPings] = useState<number[]>([]);
+  const [ringing, setRinging] = useState(false);
   useEffect(() => {
     if (test || saved.path.length > 1 || saved.elapsedMs) return;
-    const timers = PINGED.map((w) => tiles.indexOf(w)).filter((i) => i >= 0).flatMap((i, n) => {
+    const weapons = PINGED.map((w) => tiles.indexOf(w)).filter((i) => i >= 0);
+    const timers = weapons.flatMap((i, n) => {
       const at = PING_WAIT_MS + n * PING_EVERY_MS;
       return [
         setTimeout(() => { if (live.current.playing && !live.current.path.includes(i)) { sfx.chime(); setPings((all) => [...all, i]); } }, at),
         setTimeout(() => setPings((all) => all.filter((p) => p !== i)), at + PING_MS),
       ];
     });
+    if (axe) {
+      const at = PING_WAIT_MS + (weapons.length - 1) * PING_EVERY_MS + RING_AFTER_MS;
+      timers.push(
+        setTimeout(() => { if (live.current.playing && !live.current.path.some((i) => tiles[i] === 'rock')) { sfx.dong(); setRinging(true); } }, at),
+        setTimeout(() => setRinging(false), at + RING_MS),
+      );
+    }
     return () => timers.forEach(clearTimeout);
   }, []);
 
@@ -532,7 +545,7 @@ function Round({ saved, making, test = false, onExit: exit, onAgain, onEdit }: {
     <div class="screen activity heros-journey">
       <ActivityHeader title={info.title} onExit={() => { save(); onExit(); }} startedAt={startedAt} stopped={pausedAt} />
       <div class="fc-body">
-        {!hunting ? <Status knight={knight} flight={flight} axe={axe} digs={digs} />
+        {!hunting ? <Status knight={knight} flight={flight} axe={axe} digs={digs} locks={locks} ringing={ringing} />
           : knight.beaten === foes.length ? <GoHome left={isRoundTrip(tiles) ? left - 1 : left} />
           : weapons ? <Hunt weapons={weapons} foes={foes} beaten={path.map((i) => tiles[i]).filter(isFoe)} pack={knight.pack} />
           : <Target beaten={knight.beaten} />}
@@ -540,7 +553,7 @@ function Round({ saved, making, test = false, onExit: exit, onAgain, onEdit }: {
           <Board journey={journey} path={path} shine pings={pings} next={next} refused={said?.at} cheer={cheer} onTap={tap} />
         </div>
         {!test && <MapName name={name} level={journey.level} />}
-        {hunting && <Status knight={knight} flight={flight} axe={axe} digs={digs} />}
+        {hunting && <Status knight={knight} flight={flight} axe={axe} digs={digs} locks={locks} ringing={ringing} />}
         {flight && !flight.landed && <Flight key={flight.id} item={flight.item} at={flight.at} onLand={() => setFlight((f) => f && { ...f, landed: true })} />}
         {/* While he hunts he doesn't speak. His lines may come back as captions over the board. */}
         {!hunting && (
@@ -626,12 +639,12 @@ function GoHome({ left }: { left: number }) {
   );
 }
 
-function Status({ knight, flight, axe, digs }: { axe?: boolean; /** There are holes, so he needs room for a shovel. */ digs: boolean; knight: Knight; flight: { item: Item; landed: boolean } | null }) {
+function Status({ knight, flight, axe, digs, locks, ringing }: { axe?: boolean; /** There are holes, so he needs room for a shovel. */ digs: boolean; /** The same for a key. */ locks: boolean; /** The axe calls for attention. */ ringing: boolean; knight: Knight; flight: { item: Item; landed: boolean } | null }) {
   const { energy, pack, weapons } = knight;
-  const useful: Item[] = [...(axe ? ['axe' as const] : []), ...(digs ? ['shovel' as const] : []), 'key', ...(weapons ? Object.values(weapons).flat() : ['sword' as const, 'shield' as const])];
+  const useful: Item[] = [...(axe ? ['axe' as const] : []), ...(digs ? ['shovel' as const] : []), ...(locks ? ['key' as const] : []), ...(weapons ? Object.values(weapons).flat() : ['sword' as const, 'shield' as const])];
   const items = ITEMS.filter((i) => useful.includes(i));
   const slot = (item: Item): ComponentChildren => (
-    <span key={item} data-slot={item} class={`hj-slot${flight?.item !== item ? (pack[item] ? ' has' : '') : flight.landed ? ' has landed' : ''}`} role="img" aria-label={`${NAMES[item]}: ${pack[item] ? 'carried' : 'none'}`}>
+    <span key={item} data-slot={item} class={`hj-slot is-${item}${item === 'axe' && ringing ? ' ring' : ''}${flight?.item !== item ? (pack[item] ? ' has' : '') : flight.landed ? ' has landed' : ''}`} role="img" aria-label={`${NAMES[item]}: ${pack[item] ? 'carried' : 'none'}`}>
       <Picture tile={item} monster="" />
     </span>
   );
