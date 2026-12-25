@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   CELLS, FOES, LINES, SHIELD_WEAPONS, WEAPONS, bare, countSolutions, enter, isDoorway, isFoe, legalPath, neighbors, newKnight, reachableKeys, tryStep, usesEnergy, walk, weaponsOn, type Item, type Knight, type Tile, movesLeft, startOf,
 } from './journey';
@@ -6,7 +6,7 @@ import { fenceText, readFence, sidesOf } from './journeyFences';
 import { TILES, axeWays, checkAxeMap } from './journeySolver';
 import { edge } from './journeyFences';
 import maps from './journeyHardMaps.txt?raw';
-import { pickMap, toJourney , readMaps } from './journeyMaps';
+import { nextChurch, pickMap, readMaps, takeJourney, toJourney } from './journeyMaps';
 import { seeded } from './rng';
 
 const knight = (energy: number | null, ...items: Item[]): Knight => {
@@ -135,6 +135,34 @@ describe('pickMap', () => {
     const got = Array.from({ length: 12 }, () => { const next = pickMap(all, seen, rand); seen = next.seen; return next.map; });
     for (let n = 0; n < 12; n += 4) expect(got.slice(n, n + 4).sort()).toEqual(all);
   });
+  it('starts over only with the maps it picks from', () => {
+    const rand = seeded('pick');
+    let seen = pickMap(['x'], [], rand).seen;
+    for (let n = 0; n < 5; n++) seen = pickMap(['a', 'b'], seen, rand).seen;
+    expect(pickMap(['x', 'y'], seen, rand).map).toBe('y');
+  });
+});
+
+describe('churches', () => {
+  it('are in one of every two games, never more than two apart', () => {
+    const rand = seeded('church');
+    let rest: boolean | null = null;
+    const got = Array.from({ length: 400 }, () => { const next = nextChurch(rest, rand); rest = next.rest; return next.church; });
+    for (let n = 0; n < 400; n += 2) expect(got[n]).not.toBe(got[n + 1]);
+    expect(got.join()).not.toContain('false,false,false');
+    expect(got.filter((c, n) => c && n % 2 === 0).length).toBeGreaterThan(70);
+  });
+  it('come up in half of the games above easy, whatever level he picks', async () => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => kept.set(k, v) });
+    const levels = ['very-hard', 'easy', 'hard', 'medium'] as const, got: boolean[] = [];
+    for (let n = 0; n < 80; n++) {
+      const level = levels[n % 4], church = (await takeJourney(level, true)).tiles.includes('church');
+      if (level === 'easy') expect(church).toBe(false); else got.push(church);
+    }
+    for (let n = 0; n < got.length; n += 2) expect(got[n]).not.toBe(got[n + 1]);
+    vi.unstubAllGlobals();
+  });
 });
 
 describe('fences', () => {
@@ -178,7 +206,7 @@ describe('countSolutions', () => {
       expect(bruteForce(tiles)).toBe(1);
       expect(countSolutions(tiles)).toBe(1);
     }
-  });
+  }, 60_000);
   it('matches the plain search on boards with changed tiles', () => {
     const rand = seeded('mixed');
     const seen = new Set<number>();

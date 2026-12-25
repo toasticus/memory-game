@@ -22,7 +22,8 @@ import { CheckRow } from './HiddenPipes';
 import { MapEditor } from './MapEditor';
 
 /**
- * Hero's Journey 2.5: maps from the editor can give him an axe, and very hard boards can be edited too.
+ * Hero's Journey 2.6: one of every two games above easy has a church, to find out more about them.
+ * 2.5: maps from the editor can give him an axe, and very hard boards can be edited too.
  * 2.4: he can be dragged along his path. Levels sorted by how many wrong positions a careful player can get into,
  * churches from Medium up, no key that gives away the first step, and axes that are needed early on. Grass and wheat on the tiles,
  * and each weapon rings when a new map opens.
@@ -80,7 +81,7 @@ export function HerosJourney({ onExit }: { onExit: () => void }) {
     sfx.unlockAudio(); // has to happen during the tap, before any wait
     leaveUnfinished();
     setMaking(true);
-    const journey = await takeJourney(savedOptions().level);
+    const journey = await takeJourney(savedOptions().level, true);
     setMaking(false);
     open({ journey, path: [journey.solution[0]], elapsedMs: 0 });
   };
