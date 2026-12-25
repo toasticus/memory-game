@@ -28,14 +28,14 @@ describe('paint', () => {
 
 describe('undo', () => {
   it('goes back one change at a time', () => {
-    const first: Draft = { tiles: blankMap(), fences: [], past: [] };
+    const first: Draft = { tiles: blankMap(), fences: [], axe: false, past: [] };
     const second = change(first, { tiles: paint(first.tiles, 3, 'rock') }), third = change(second, { fences: toggleFence(second.fences, readFence('A4r')) });
     expect(undo(third)).toEqual(second);
     expect(undo(undo(third))).toEqual(first);
     expect(undo(first)).toEqual(first);
   });
   it('skips changes that change nothing and forgets the oldest', () => {
-    let draft: Draft = { tiles: blankMap(), fences: [], past: [] };
+    let draft: Draft = { tiles: blankMap(), fences: [], axe: false, past: [] };
     expect(change(draft, { tiles: blankMap(), fences: [] })).toBe(draft);
     for (let n = 0; n < MOST_UNDO + 10; n++) draft = change(draft, { tiles: paint(draft.tiles, 3, n % 2 ? 'key' : 'rock') });
     expect(draft.past).toHaveLength(MOST_UNDO);
@@ -113,22 +113,23 @@ describe('fences', () => {
     expect(toggleFence(two, readFence('C4r')).map(fenceText)).toEqual(['C4d']);
   });
   it('are copied with the map', () => {
-    expect(planText({ tiles: blankMap(), fences: [] })).toBe(mapText(blankMap()));
-    expect(planText({ tiles: blankMap(), fences: [readFence('D2d'), readFence('A1r')] })).toBe(`${mapText(blankMap())}\nFences: A1r D2d`);
+    expect(planText({ tiles: blankMap(), fences: [], axe: false })).toBe(mapText(blankMap()));
+    expect(planText({ tiles: blankMap(), fences: [readFence('D2d'), readFence('A1r')], axe: false })).toBe(`${mapText(blankMap())}\nFences: A1r D2d`);
+    expect(planText({ tiles: blankMap(), fences: [readFence('D2d')], axe: true })).toBe(`${mapText(blankMap())}\nFences: D2d\nAxe: yes`);
   });
 });
 
 describe('savedDraft', () => {
-  it('keeps the fences, and reads maps from before 2.3', () => {
+  it('keeps the fences and the axe, and reads maps from before', () => {
     const kept = new Map<string, string>();
     vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => kept.set(k, v) });
-    const draft = change({ tiles: blankMap(), fences: [], past: [] }, { tiles: paint(blankMap(), 9, 'church'), fences: [readFence('A4r')] });
+    const draft = change({ tiles: blankMap(), fences: [], axe: false, past: [] }, { tiles: paint(blankMap(), 9, 'church'), fences: [readFence('A4r')], axe: true });
     saveDraft(draft);
     expect(savedDraft()).toEqual(draft);
     const old = paint(blankMap(), 3, 'rock');
     kept.set('herosJourney.map', JSON.stringify(old));
     kept.set('herosJourney.mapPast', JSON.stringify([blankMap()]));
-    expect(savedDraft()).toEqual({ tiles: old, fences: [], past: [{ tiles: blankMap(), fences: [] }] });
+    expect(savedDraft()).toEqual({ tiles: old, fences: [], axe: false, past: [{ tiles: blankMap(), fences: [], axe: false }] });
     vi.unstubAllGlobals();
   });
 });

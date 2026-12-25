@@ -22,7 +22,8 @@ import { CheckRow } from './HiddenPipes';
 import { MapEditor } from './MapEditor';
 
 /**
- * Hero's Journey 2.4: he can be dragged along his path. Levels sorted by how many wrong positions a careful player can get into,
+ * Hero's Journey 2.5: maps from the editor can give him an axe, and very hard boards can be edited too.
+ * 2.4: he can be dragged along his path. Levels sorted by how many wrong positions a careful player can get into,
  * churches from Medium up, no key that gives away the first step, and axes that are needed early on. Grass and wheat on the tiles,
  * and each weapon rings when a new map opens.
  * 2.3: churches, which he can walk over twice, and fences in the map editor. While playing, one button opens
@@ -89,7 +90,7 @@ export function HerosJourney({ onExit }: { onExit: () => void }) {
   }
   if (editing) return <MapEditor open={editing === 'last' ? undefined : editing} trail={trail} onExit={() => setEditing(null)} onTest={tryOut} />;
   if (!game) return <Intro onExit={onExit} making={making} onStart={start} onContinue={open} onEdit={() => edit('last')} />;
-  return <Round key={game.id} saved={game} making={making} onExit={onExit} onAgain={start} onEdit={game.journey.axe ? undefined : () => edit(game.journey)} />;
+  return <Round key={game.id} saved={game} making={making} onExit={onExit} onAgain={start} onEdit={() => edit(game.journey)} />;
 }
 
 /** Keeps the record of an unfinished board that is about to make way for a new one. */

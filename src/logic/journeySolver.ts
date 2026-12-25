@@ -167,15 +167,21 @@ export function cutDown(tiles: Codes, tree: number): Codes {
  * comes down to trying the map without each of its trees. A round trip on a board without churches always has an even number of
  * steps, so on a map with an odd number of open tiles the axe is needed, and on all others it only does harm.
  */
-export function axeWays(tiles: Codes, effort = 300_000): MapCheck {
-  const castle = tiles.indexOf(CASTLE), churches = tiles.includes(CHURCH), ways: number[][] = [];
+export function axeWays(tiles: Codes, fences: number[] = [], effort = 300_000): MapCheck {
+  const castle = tiles.indexOf(CASTLE), slow = fences.length > 0 || tiles.includes(CHURCH), ways: number[][] = [];
   let sure = true;
   for (let tree = 0; tree < CELLS && ways.length < 2; tree++) {
     if (tiles[tree] !== ROCK) continue;
     const cut = cutDown(tiles, tree), limit = 2 - ways.length;
-    const found = churches ? waysAround(cut, [], castle, limit, effort) : waysHome(cut, castle, castle, limit, effort);
+    const found = slow ? waysAround(cut, fences, castle, limit, effort) : waysHome(cut, castle, castle, limit, effort);
     ways.push(...found.ways);
     sure &&= found.sure;
   }
   return { ways, sure: sure || ways.length > 1 };
+}
+
+/** What a map from the editor comes to when he sets out with his axe: the ways home that use it, and whether there is one without. */
+export function checkAxeMap(tiles: Tile[], fences: number[] = []): MapCheck & { without: boolean } {
+  const trees = tiles.filter((t) => t === 'rock').length;
+  return { ...axeWays(Int8Array.from(tiles, (t) => TILES.indexOf(t)), fences, Math.round(1_500_000 / Math.max(5, trees))), without: checkMap(tiles, fences, 500_000).ways.length > 0 };
 }
