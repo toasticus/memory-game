@@ -4,12 +4,14 @@ import { FencePicture } from '../components/Fences';
 import { Clump } from '../components/Forest';
 import { Board, NAMES, Picture, TileFace } from '../components/JourneyBoard';
 import { Gravestone, KnightFigure } from '../components/Knight';
+import { LessonTip, LessonWindow } from '../components/LessonTips';
 import {
   FOES, ITEMS, LINES, MAX_ENERGY, SIZE,
   isFoe, isRoundTrip, movesLeft, neighbors, saveJourney, saveJourneyRun, savedJourney, startOf, tryStep, usesEnergy, walk, weaponsOn,
   type Foe, type Item, type Journey, type Knight, type Level, type SavedJourney, type Tile, type Weapons,
 } from '../logic/journey';
 import { drag, type Point } from '../logic/journeyDrag';
+import { LESSONS, finishLesson, lessonJourney, lessonsDone, refusal, sceneOf, tipFor, type Lesson, type Tip } from '../logic/journeyLessons';
 import { LEVELS, prepareJourney, takeJourney } from '../logic/journeyMaps';
 import { boardName } from '../logic/journeyNames';
 import {
@@ -22,7 +24,8 @@ import { CheckRow } from './HiddenPipes';
 import { MapEditor } from './MapEditor';
 
 /**
- * Hero's Journey 2.7: new maps for Hard and Very Hard, where the last monster can fall anywhere near the end, axe maps on Hard too,
+ * Hero's Journey 2.8: three tutorials, on small maps with captions that answer what the player does.
+ * 2.7: new maps for Hard and Very Hard, where the last monster can fall anywhere near the end, axe maps on Hard too,
  * and maps sorted anew by how long he took. The axe in his pack rings after the weapons. Each kind of tile has its color.
  * 2.6: one of every two games above easy has a church, to find out more about them.
  * 2.5: maps from the editor can give him an axe, and very hard boards can be edited too.
@@ -87,12 +90,16 @@ export function HerosJourney({ onExit }: { onExit: () => void }) {
     setMaking(false);
     open({ journey, path: [journey.solution[0]], elapsedMs: 0 });
   };
+  /** The tutorial being played. */
+  const [lesson, setLesson] = useState<{ id: number; lesson: Lesson } | null>(null);
+  const teach = (which: Lesson) => { sfx.unlockAudio(); setLesson({ id: Date.now(), lesson: which }); saveOptions({ ...savedOptions(), lesson: which.id }); window.scrollTo(0, 0); };
+  if (lesson) return <LessonRound key={lesson.id} lesson={lesson.lesson} onTeach={teach} onExit={() => { setLesson(null); window.scrollTo(0, 0); }} />;
   if (test) {
     const back = (path: number[]) => { setTest(null); setTrail(path); window.scrollTo(0, 0); };
     return <Round key={test.id} test saved={{ journey: test.journey, path: [startOf(test.journey.tiles)], elapsedMs: 0 }} making={false} onExit={back} onAgain={() => tryOut(test.journey)} />;
   }
   if (editing) return <MapEditor open={editing === 'last' ? undefined : editing} trail={trail} onExit={() => setEditing(null)} onTest={tryOut} />;
-  if (!game) return <Intro onExit={onExit} making={making} onStart={start} onContinue={open} onEdit={() => edit('last')} />;
+  if (!game) return <Intro onExit={onExit} making={making} onStart={start} onContinue={open} onEdit={() => edit('last')} onTeach={teach} />;
   return <Round key={game.id} saved={game} making={making} onExit={onExit} onAgain={start} onEdit={() => edit(game.journey)} />;
 }
 
@@ -108,14 +115,14 @@ function leaveUnfinished() {
 const MAKING = 'Drawing the map…';
 
 const OPTIONS_KEY = 'herosJourney.options';
-/** What is ticked on the intro screen: the map editor, or the level. */
-interface Options { editor: boolean; level: Level }
+/** What is ticked on the intro screen: the map editor, or the tutorials and which one, or the level. */
+interface Options { editor: boolean; tutorials: boolean; lesson: string; level: Level }
 function savedOptions(): Options {
   try {
     // Before 2.2 there was a checkbox for the axe.
-    const { editor, level, axe } = JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? '{}');
-    return { editor: editor === true, level: LEVELS.find((l) => l.id === level)?.id ?? (axe === true ? 'very-hard' : 'easy') };
-  } catch { return { editor: false, level: 'easy' }; }
+    const { editor, tutorials, lesson, level, axe } = JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? '{}');
+    return { editor: editor === true, tutorials: tutorials === true, lesson: LESSONS.find((l) => l.id === lesson)?.id ?? LESSONS[0].id, level: LEVELS.find((l) => l.id === level)?.id ?? (axe === true ? 'very-hard' : 'easy') };
+  } catch { return { editor: false, tutorials: false, lesson: LESSONS[0].id, level: 'easy' }; }
 }
 function saveOptions(options: Options) {
   try { localStorage.setItem(OPTIONS_KEY, JSON.stringify(options)); } catch { /* private mode */ }
@@ -127,12 +134,13 @@ const FOE_INFO: Record<Foe, { name: string; rank: string }> = {
   vampire: { name: 'Vampire', rank: 'The strongest' },
 };
 
-function Intro({ making, onStart, onContinue, onEdit, onExit }: {
+function Intro({ making, onStart, onContinue, onEdit, onTeach, onExit }: {
   making: boolean;
-  onStart: () => void; onContinue: (saved: SavedJourney) => void; onEdit: () => void; onExit: () => void;
+  onStart: () => void; onContinue: (saved: SavedJourney) => void; onEdit: () => void; onTeach: (lesson: Lesson) => void; onExit: () => void;
 }) {
   const [options, setOptions] = useState(savedOptions);
-  const { editor, level } = options, axe = level === 'hard' || level === 'very-hard';
+  const { editor, tutorials, level } = options, lesson = LESSONS.find((l) => l.id === options.lesson)!, [done] = useState(lessonsDone);
+  const axe = level === 'hard' || level === 'very-hard';
   const set = (part: Partial<Options>) => { const o = { ...options, ...part }; setOptions(o); saveOptions(o); };
   const [unfinished] = useState(savedJourney);
   useEffect(() => { if (!editor) prepareJourney(level); }, [editor, level]);
@@ -161,17 +169,28 @@ function Intro({ making, onStart, onContinue, onEdit, onExit }: {
           </div>
           <p>He keeps the sword, the candle and the garlic, but can carry only one {level === 'easy' ? 'key' : 'shovel and one key'} at a time. Tiles he can enter next are outlined in blue. Tap a tile, or drag him along. Tap anywhere on his path to go back there, or tap the castle to start over.</p>
         </div>
-        <span class="fc-note center">Every board has exactly one solution. Leave any time and your path is saved.</span>
-        <div class="fc-setting">
+        <span class="fc-note center">{tutorials ? 'Three small maps teach the rules, a few at a time.' : 'Every board has exactly one solution. Leave any time and your path is saved.'}</span>
+        {tutorials ? (
+          <div class="fc-setting">
+            <span class="sc muted fc-small">tutorial</span>
+            <div class="fc-choices fc-levels hj-lessons" role="group" aria-label="Tutorial">
+              {LESSONS.map((l) => <button key={l.id} type="button" aria-pressed={l === lesson} onClick={() => set({ lesson: l.id })}>{l.name}{done.includes(l.id) && <span class="hj-taught" role="img" aria-label="done"> ✓</span>}</button>)}
+            </div>
+            <span class="fc-note">{lesson.note}</span>
+          </div>
+        ) : <div class="fc-setting">
           <span class="sc muted fc-small">level</span>
           <div class="fc-choices fc-levels" role="group" aria-label="Level">
             {LEVELS.map((l) => <button key={l.id} type="button" aria-pressed={l.id === level} onClick={() => set({ level: l.id })}>{l.name}</button>)}
           </div>
           <span class="fc-note">{LEVELS.find((l) => l.id === level)!.note}</span>
-        </div>
+        </div>}
         <CopyRecords />
-        <CheckRow label="Map editor" on={editor} onChange={(on) => set({ editor: on })} />
-        {editor ? <button type="button" class="btn-ink btn-wide fc-start" onClick={onEdit}>Open the editor</button> : unfinished ? (
+        <div class="hp-checks">
+          <CheckRow label="Tutorials" on={tutorials} onChange={(on) => set({ tutorials: on, ...(on ? { editor: false } : {}) })} />
+          <CheckRow label="Map editor" on={editor} onChange={(on) => set({ editor: on, ...(on ? { tutorials: false } : {}) })} />
+        </div>
+        {tutorials ? <button type="button" class="btn-ink btn-wide fc-start" onClick={() => onTeach(lesson)}>Start tutorial</button> : editor ? <button type="button" class="btn-ink btn-wide fc-start" onClick={onEdit}>Open the editor</button> : unfinished ? (
           <div class="result-actions fc-start">
             <button type="button" class="btn-ink btn-wide" onClick={() => onContinue(unfinished)}>Continue journey</button>
             <button type="button" class="btn-line" disabled={making} onClick={() => onStart()}>{making ? MAKING : 'New board'}</button>
@@ -180,6 +199,12 @@ function Intro({ making, onStart, onContinue, onEdit, onExit }: {
       </div>
     </div>
   );
+}
+
+/** A tutorial. Nothing about it is recorded except that it was finished. */
+function LessonRound({ lesson, onTeach, onExit }: { lesson: Lesson; onTeach: (lesson: Lesson) => void; onExit: () => void }) {
+  const [journey] = useState(() => lessonJourney(lesson));
+  return <Round test lesson={lesson} onTeach={onTeach} saved={{ journey, path: [journey.solution[0]], elapsedMs: 0 }} making={false} onExit={onExit} onAgain={() => onTeach(lesson)} />;
 }
 
 /** Copies the games played since the last time, to send them on. A second tap copies the same ones again. */
@@ -290,10 +315,15 @@ const WALK_MS = 55;
 /** So many moves from home, tapping the castle no longer takes him back to the start. */
 const HOME_STRETCH = 5;
 
+const WEAPON_ITEMS: Tile[] = ['sword', 'candle', 'garlic'];
+
 type Phase = 'play' | 'home' | 'shown';
 
-/** One board. A `test` of a map from the editor isn't saved or counted, and exits to the editor. */
-function Round({ saved, making, test = false, onExit: exit, onAgain, onEdit }: { saved: SavedJourney; making: boolean; test?: boolean; /** Gets the path he took. */ onExit: (path: number[]) => void; onAgain: () => void; onEdit?: () => void }) {
+/** For so many moves a caption stays when there is no new one. */
+const TIP_MOVES = 2;
+
+/** One board. A `test` of a map from the editor isn't saved or counted, and exits to the editor. The same goes for a tutorial, which exits to the intro. */
+function Round({ saved, making, test = false, lesson, onTeach, onExit: exit, onAgain, onEdit }: { saved: SavedJourney; making: boolean; test?: boolean; lesson?: Lesson; /** Opens another tutorial. */ onTeach?: (lesson: Lesson) => void; /** Gets the path he took. */ onExit: (path: number[]) => void; onAgain: () => void; onEdit?: () => void }) {
   const { day, openDailyStats } = useApp();
   const { journey } = saved;
   const { tiles, solution, axe, fences } = journey;
@@ -373,8 +403,10 @@ function Round({ saved, making, test = false, onExit: exit, onAgain, onEdit }: {
 
   const [pings, setPings] = useState<number[]>([]);
   const [ringing, setRinging] = useState(false);
+  /** A tutorial begins when its window is closed. */
+  const [begun, setBegun] = useState(!lesson);
   useEffect(() => {
-    if (test || saved.path.length > 1 || saved.elapsedMs) return;
+    if ((test && !lesson) || !begun || saved.path.length > 1 || saved.elapsedMs) return;
     const weapons = PINGED.map((w) => tiles.indexOf(w)).filter((i) => i >= 0);
     const timers = weapons.flatMap((i, n) => {
       const at = PING_WAIT_MS + n * PING_EVERY_MS;
@@ -391,7 +423,25 @@ function Round({ saved, making, test = false, onExit: exit, onAgain, onEdit }: {
       );
     }
     return () => timers.forEach(clearTimeout);
-  }, []);
+  }, [begun]);
+
+  /** The caption of a tutorial, and those read before. */
+  const [tip, setTip] = useState<Tip | null>(null);
+  const seen = useRef(new Set<string>()), tipAge = useRef(0);
+  // This comes before the effect that walks along a drawn path, so that he stops for a new caption.
+  useEffect(() => {
+    if (!lesson || !begun || phase !== 'play') return;
+    const found = tipFor(lesson, sceneOf(journey, path, knight), seen.current);
+    if (found) {
+      seen.current.add(found.id);
+      tipAge.current = 0;
+      plan.current = null;
+      finger.current = null;
+      setTip(found);
+    } else if (++tipAge.current >= TIP_MOVES || tip?.id === 'stuck' || tip?.id === 'refused') setTip(null);
+  }, [path, begun]);
+  /** How much each tile matters now, so that a caption covers what doesn't. */
+  const worth = useMemo(() => tiles.map((t, i) => (next.has(i) && t !== 'rock' ? 100 : i === at ? 60 : t === 'rock' ? 0 : path.includes(i) ? 4 : 15)), [path]);
 
   const go = (p: number[]) => {
     setFlight(null);
@@ -416,6 +466,7 @@ function Round({ saved, making, test = false, onExit: exit, onAgain, onEdit }: {
     }
     const step = tryStep(tiles, path, i, axe, fences, knight);
     if (step === null) return;
+    if (step !== 'ok' && lesson) { tipAge.current = 0; setTip(refusal(step, tiles[i], i)); return; }
     if (step !== 'ok') { setSaid({ at: i, text: LINES[step] }); return; }
     advance(i);
   };
@@ -431,6 +482,7 @@ function Round({ saved, making, test = false, onExit: exit, onAgain, onEdit }: {
     sfx.cleared();
     setEndedAt(now);
     setPhase('home');
+    if (lesson) finishLesson(lesson.id);
     if (!test) saveJourneyRun({ day, endedAt: now, durationMs: now - startedAt, energy: usesEnergy(tiles) });
     end('home', now, [...path, i]);
   };
@@ -514,6 +566,26 @@ function Round({ saved, making, test = false, onExit: exit, onAgain, onEdit }: {
     setPhase('shown');
   };
 
+  if (lesson && phase !== 'play') {
+    const following = LESSONS[LESSONS.indexOf(lesson) + 1];
+    return (
+      <div class="screen activity heros-journey">
+        <ActivityHeader title={lesson.title} onExit={onExit} />
+        <div class="result fade-in">
+          <span class="sc big-label" role="status">{phase === 'home' ? 'well done' : 'the way home'}</span>
+          <span class="muted" style={{ fontSize: '17px' }}>{phase !== 'home' ? 'This was the only path to the castle' : following ? 'Like every map, this one had only one way home' : 'Now you know everything there is to know'}</span>
+          <Board journey={journey} path={phase === 'home' ? path : solution} />
+          <div class="result-actions">
+            {following && <button type="button" class="btn-ink btn-wide" onClick={() => onTeach!(following)}>Next: {following.title}</button>}
+            <div class="result-pair hj-tools">
+              <button type="button" class="btn-line" onClick={onAgain}>Play again</button>
+              <button type="button" class="btn-line" onClick={onExit}>{following ? 'Back' : 'Choose a map'}</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
   if (phase !== 'play') {
     const seconds = Math.floor((endedAt! - startedAt) / 1000);
     const home = phase === 'home';
@@ -543,17 +615,22 @@ function Round({ saved, making, test = false, onExit: exit, onAgain, onEdit }: {
   const line = said?.text ?? (next.size === 0 ? "I'm stuck! Let's go back a little." : null);
   return (
     <div class="screen activity heros-journey">
-      <ActivityHeader title={info.title} onExit={() => { save(); onExit(); }} startedAt={startedAt} stopped={pausedAt} />
+      <ActivityHeader title={lesson?.title ?? info.title} onExit={() => { save(); onExit(); }} startedAt={lesson ? undefined : startedAt} stopped={pausedAt} />
+      {lesson && <LessonWindow lesson={lesson} onStart={() => setBegun(true)} />}
       <div class="fc-body">
         {!hunting ? <Status knight={knight} flight={flight} axe={axe} digs={digs} locks={locks} ringing={ringing} />
-          : knight.beaten === foes.length ? <GoHome left={isRoundTrip(tiles) ? left - 1 : left} />
+          : knight.beaten === foes.length ? <GoHome left={isRoundTrip(tiles) ? left - 1 : left} peace={!foes.length} />
           : weapons ? <Hunt weapons={weapons} foes={foes} beaten={path.map((i) => tiles[i]).filter(isFoe)} pack={knight.pack} />
           : <Target beaten={knight.beaten} />}
-        <div class="hj-drag" onPointerDown={grab} onPointerMove={draw} onPointerUp={release} onPointerCancel={release}>
-          <Board journey={journey} path={path} shine pings={pings} next={next} refused={said?.at} cheer={cheer} onTap={tap} />
+        <div class="hj-stage">
+          <div class="hj-drag" onPointerDown={grab} onPointerMove={draw} onPointerUp={release} onPointerCancel={release}>
+            <Board journey={journey} path={path} shine pings={pings} next={next} refused={said?.at} cheer={cheer} onTap={tap} />
+          </div>
+          {tip && <LessonTip tip={tip} worth={worth} />}
+          {lesson && <span class="visually-hidden" aria-live="polite">{tip?.text}</span>}
         </div>
         {!test && <MapName name={name} level={journey.level} />}
-        {hunting && <Status knight={knight} flight={flight} axe={axe} digs={digs} locks={locks} ringing={ringing} />}
+        {hunting && <Status knight={knight} flight={flight} axe={axe} digs={digs} locks={locks} peace={!foes.length && !tiles.some((t) => WEAPON_ITEMS.includes(t))} ringing={ringing} />}
         {flight && !flight.landed && <Flight key={flight.id} item={flight.item} at={flight.at} onLand={() => setFlight((f) => f && { ...f, landed: true })} />}
         {/* While he hunts he doesn't speak. His lines may come back as captions over the board. */}
         {!hunting && (
@@ -567,7 +644,7 @@ function Round({ saved, making, test = false, onExit: exit, onAgain, onEdit }: {
         <div class="result-pair hj-tools">
           <button type="button" class="btn-line" disabled={path.length === 1} onClick={() => { plan.current = null; go(path.slice(0, 1)); }}>Start over</button>
           {free && onEdit && <button type="button" class="btn-line" onClick={onEdit}>Edit map</button>}
-          {test ? <button type="button" class="btn-line" onClick={onExit}>End test</button>
+          {test ? <button type="button" class="btn-line" onClick={onExit}>{lesson ? 'End tutorial' : 'End test'}</button>
             : <button type="button" class="btn-line" onClick={showSolution}>{giveUp ? 'Tap again' : 'Show solution'}</button>}
         </div>
         {!test && (
@@ -626,22 +703,22 @@ function Target({ beaten }: { beaten: number }) {
 }
 
 /** Once every foe is defeated. */
-function GoHome({ left }: { left: number }) {
+function GoHome({ left, peace }: { left: number; /** There was none on this map. */ peace?: boolean }) {
   return (
     <div class="deco hj-target" aria-live="polite">
       <span class="hj-foe is-home"><Picture tile="castle" monster="" /></span>
       <span class="hj-aim">
-        <span class="sc muted fc-small">evil vanquished</span>
-        <b>Time to go home</b>
+        <span class="sc muted fc-small">{peace ? 'no monsters here' : 'evil vanquished'}</span>
+        <b>{peace ? 'Find the way home' : 'Time to go home'}</b>
         <span class="fc-note">{left ? `${left} ${left === 1 ? 'tile' : 'tiles'} left to explore` : 'One last step'}</span>
       </span>
     </div>
   );
 }
 
-function Status({ knight, flight, axe, digs, locks, ringing }: { axe?: boolean; /** There are holes, so he needs room for a shovel. */ digs: boolean; /** The same for a key. */ locks: boolean; /** The axe calls for attention. */ ringing: boolean; knight: Knight; flight: { item: Item; landed: boolean } | null }) {
+function Status({ knight, flight, axe, digs, locks, peace, ringing }: { /** No monsters, so no weapons. */ peace?: boolean; axe?: boolean; /** There are holes, so he needs room for a shovel. */ digs: boolean; /** The same for a key. */ locks: boolean; /** The axe calls for attention. */ ringing: boolean; knight: Knight; flight: { item: Item; landed: boolean } | null }) {
   const { energy, pack, weapons } = knight;
-  const useful: Item[] = [...(axe ? ['axe' as const] : []), ...(digs ? ['shovel' as const] : []), ...(locks ? ['key' as const] : []), ...(weapons ? Object.values(weapons).flat() : ['sword' as const, 'shield' as const])];
+  const useful: Item[] = [...(axe ? ['axe' as const] : []), ...(digs ? ['shovel' as const] : []), ...(locks ? ['key' as const] : []), ...(peace ? [] : weapons ? Object.values(weapons).flat() : ['sword' as const, 'shield' as const])];
   const items = ITEMS.filter((i) => useful.includes(i));
   const slot = (item: Item): ComponentChildren => (
     <span key={item} data-slot={item} class={`hj-slot is-${item}${item === 'axe' && ringing ? ' ring' : ''}${flight?.item !== item ? (pack[item] ? ' has' : '') : flight.landed ? ' has landed' : ''}`} role="img" aria-label={`${NAMES[item]}: ${pack[item] ? 'carried' : 'none'}`}>
