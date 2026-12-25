@@ -68,7 +68,7 @@ export const FC_LEVELS: FoodChainLevel[] = [
   { name: 'Easy', tileS: null, tiles: { bear: 3, snail: 0, plant: 7, fish: 7, duck: 7 }, visible: 4, mult: 1 },
   { name: 'Medium', tileS: 10, tiles: { bear: 3, snail: 0, plant: 7, fish: 7, duck: 7 }, visible: 3, mult: 1.25 },
   { name: 'Hard', tileS: 6, tiles: { bear: 4, snail: 1, plant: 6, fish: 6, duck: 7 }, visible: 2, mult: 1.5 },
-  { name: 'Very Hard', tileS: 4, tiles: { bear: 4, snail: 2, plant: 6, fish: 5, duck: 7 }, visible: 1, mult: 1.8 },
+  { name: 'Expert', tileS: 4, tiles: { bear: 4, snail: 2, plant: 6, fish: 5, duck: 7 }, visible: 1, mult: 1.8 },
 ];
 
 export interface FcPuzzle { base: Tile[]; queue: Tile[] }

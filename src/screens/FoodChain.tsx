@@ -12,6 +12,7 @@ import type { FoodChainRoundStats } from '../model/types';
 import * as sfx from '../logic/sfx';
 
 /**
+ * Food Chain 2.14: Very Hard is called Expert.
  * Food Chain 2.13: rounds are dealt from six piles of four with fixed tile counts per level, then repaired so a
  * player who keeps one-tile steps between columns can finish them (see pileQueue and repairQueue).
  * Food Chain 2.12: the tile to place is a large board-style tile under NEXT, with the one after it, small, under THEN;

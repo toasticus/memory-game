@@ -30,6 +30,7 @@ describe('Food Chain rules', () => {
 describe('Food Chain hiding', () => {
   it('hides a tile once enough newer ones are placed', () => {
     expect(FC_LEVELS.map((l) => l.visible)).toEqual([4, 3, 2, 1]);
+    expect(FC_LEVELS.map((l) => l.name)).toEqual(['Easy', 'Medium', 'Hard', 'Expert']);
     expect(hidesNow(['a'], 1)).toBeUndefined();
     expect(hidesNow(['a', 'b'], 1)).toBe('a');
     expect(hidesNow(['a', 'b', 'c', 'd', 'e'], 4)).toBe('a');
