@@ -420,3 +420,46 @@ export function dong() {
   f.type = 'bandpass'; f.frequency.value = note * 5; f.Q.value = 1;
   n.connect(f); f.connect(env(c, t, loud * .5, .002, .04));
 }
+
+/** The sounds for the end of a map, once they are made, and whether that has begun. */
+let victory: { fanfare: AudioBuffer; bang: AudioBuffer } | null = null, victoryBegun = false;
+/** Against the other sounds. */
+const FANFARE_LOUD = 1.25;
+
+/** Works out the fanfare and the bang of a firework in the background, so that they are ready when he comes home. */
+export function prepareFanfare() {
+  const c = audio(); if (!c || victoryBegun || typeof Worker === 'undefined') return;
+  victoryBegun = true;
+  const worker = new Worker(new URL('./fanfare.worker.ts', import.meta.url), { type: 'module' });
+  const buffer = (d: Float32Array<ArrayBuffer>) => {
+    const buf = c.createBuffer(1, d.length, c.sampleRate);
+    buf.copyToChannel(d, 0);
+    return buf;
+  };
+  worker.onmessage = ({ data }) => { victory = { fanfare: buffer(data.fanfare), bang: buffer(data.bang) }; worker.terminate(); };
+  // The next map tries again.
+  worker.onerror = () => { victoryBegun = false; worker.terminate(); };
+  worker.postMessage(c.sampleRate);
+}
+
+/** He is home (Hero's Journey): a brass fanfare, or the short chime if it isn't ready. Returns what cuts it off. */
+export function fanfare(): () => void {
+  const c = audio(); if (!c) return () => {};
+  if (!victory) { cleared(); return () => {}; }
+  const s = c.createBufferSource(), g = c.createGain();
+  s.buffer = victory.fanfare;
+  g.gain.value = FANFARE_LOUD;
+  s.connect(g); g.connect(master!);
+  s.start();
+  return () => { g.gain.setTargetAtTime(0, c.currentTime, 0.08); s.stop(c.currentTime + 0.5); };
+}
+
+/** A firework bursts, far up. */
+export function bang() {
+  const c = audio(); if (!c || !victory) return;
+  const s = c.createBufferSource(), g = c.createGain();
+  s.buffer = victory.bang;
+  g.gain.value = FANFARE_LOUD;
+  s.connect(g); g.connect(master!);
+  s.start();
+}

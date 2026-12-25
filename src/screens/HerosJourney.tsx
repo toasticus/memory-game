@@ -5,6 +5,7 @@ import { Clump } from '../components/Forest';
 import { Board, NAMES, Picture, TileFace } from '../components/JourneyBoard';
 import { Gravestone, KnightFigure } from '../components/Knight';
 import { LessonTip, LessonWindow } from '../components/LessonTips';
+import { Victory } from '../components/Victory';
 import {
   FOES, ITEMS, LINES, MAX_ENERGY, SIZE,
   isFoe, isRoundTrip, movesLeft, neighbors, saveJourney, saveJourneyRun, savedJourney, startOf, tryStep, usesEnergy, walk, weaponsOn,
@@ -26,7 +27,9 @@ import { CheckRow } from './HiddenPipes';
 import { MapEditor } from './MapEditor';
 
 /**
- * Hero's Journey 2.13: shorter rules on the intro, since the tutorials teach the rest.
+ * Hero's Journey 2.14: a map ends with a brass fanfare, three fireworks over the board and his time in large letters.
+ * Tutorials and tests of a map keep the short chime.
+ * 2.13: shorter rules on the intro, since the tutorials teach the rest.
  * 2.12: special maps, each built around an idea, in one of every four games on Hard and Very Hard. They have
  * a title, and there can be several of the same monster, also in the map editor.
  * 2.11: after "I'm stuck" he can write what he noticed, in a box below the board. It is kept with that moment.
@@ -401,6 +404,8 @@ function Round({ saved, making, test = false, challenge, lesson, onTeach, onExit
   const { journey } = saved;
   const { tiles, solution, axe, fences } = journey;
   const digs = tiles.includes('shovel'), locks = tiles.includes('key');
+  /** Whether coming home is a real win, with fireworks. */
+  const celebrated = !test && !lesson;
   const name = useMemo(() => boardName(tiles), [tiles]);
   const [path, setPath] = useState(saved.path);
   useEffect(() => { if (!test && !challenge) prepareJourney(savedOptions().level); }, []);
@@ -470,7 +475,7 @@ function Round({ saved, making, test = false, challenge, lesson, onTeach, onExit
   const hunting = free || tiles.some(isFoe);
   /** Every monster on the map, and the kinds there are. */
   const hunted = tiles.filter(isFoe), foes = FOES.filter((f) => tiles.includes(f));
-  useEffect(() => { const later = setTimeout(() => sfx.prepareDefeats(foes), 300); return () => clearTimeout(later); }, []);
+  useEffect(() => { const later = setTimeout(() => { sfx.prepareDefeats(foes); if (celebrated) sfx.prepareFanfare(); }, 300); return () => clearTimeout(later); }, []);
   /** The words rising from him after a fight. */
   const [cheer, setCheer] = useState<{ id: number; at: number; text: string } | null>(null);
 
@@ -562,7 +567,7 @@ function Round({ saved, making, test = false, challenge, lesson, onTeach, onExit
     if (isFoe(tiles[i])) setCheer({ id: Date.now(), at: i, text: knight.beaten + 1 === hunted.length ? 'Evil vanquished' : 'Level up' });
     if (tiles[i] !== 'castle') { stepSound(tiles[i]); return; }
     const now = Date.now();
-    sfx.cleared();
+    if (!celebrated) sfx.cleared();
     setEndedAt(now);
     setPhase('home');
     if (lesson) finishLesson(lesson.id);
@@ -700,7 +705,7 @@ function Round({ saved, making, test = false, challenge, lesson, onTeach, onExit
           <span class="sc big-label" role="status">{home ? (challenge ? 'challenge beaten' : 'journey complete') : 'the way home'}</span>
           {home && <span class="pts">{seconds >= 60 && `${Math.floor(seconds / 60)} min `}{seconds % 60} s</span>}
           <span class="muted" style={{ fontSize: '17px' }}>{test ? 'A test of your map' : home ? 'No points yet: this game is still being tested' : 'This was the only path to the castle'}</span>
-          <Board journey={journey} path={home ? path : solution} />
+          {home && celebrated ? <Victory time={clock(endedAt! - startedAt)}><Board journey={journey} path={path} /></Victory> : <Board journey={journey} path={home ? path : solution} />}
           {!test && <MapName name={name} title={challenge?.title ?? journey.title} level={journey.level} />}
           <div class="result-actions">
             {!test && <FeedbackButton feedback={feedback} over onTell={tell} onMark={mark} />}
