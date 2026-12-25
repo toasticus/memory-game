@@ -125,7 +125,7 @@ export function recordsText(records: PlayRecord[]): string {
     const d = new Date(r.endedAt);
     return [
       `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`,
-      `app ${r.app}`, `${r.level ? `${r.level} ` : r.axe ? 'axe ' : ''}map ${r.made} ${mapName(r.map)}`, [r.map, ...(r.fences ?? []).map(fenceText)].join(' '), r.end, seconds(r.ms), `first look ${seconds(r.opening ?? r.ms)}`,
+      `app ${r.app}`, `${r.level ? `${r.level} ` : r.axe ? 'axe ' : ''}map ${r.made} ${mapName(r.map)}`, [r.map, ...(r.fences ?? []).map(fenceText), ...(r.axe ? ['axe'] : [])].join(' '), r.end, seconds(r.ms), `first look ${seconds(r.opening ?? r.ms)}`,
       ...r.waits.map((w) => `wait ${seconds(w.ms)} at ${pathText(w.path)}`),
       ...(r.marks ?? []).map((m) => `${m.kind} after ${seconds(m.ms)} at ${pathText(m.path)}`),
       `steps ${r.steps}`, `back ${r.backs}`, `start over ${r.startOvers}`, `reset ${r.resets}`,

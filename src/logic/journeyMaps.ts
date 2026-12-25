@@ -5,16 +5,17 @@ import { TILES, axeWays, checkMap } from './journeySolver';
 
 /**
  * The boards of Hero's Journey. They were made ahead of time (tools/journey), because good ones take too long to make on
- * a phone. Each is a line of 64 letters, and its fences after that. He gets every one of a level once before any comes back.
- * A line like "= 2.0" says which version the maps below it came with.
+ * a phone. Each is a line of 64 letters, then its fences, then "axe" if he sets out with one. He gets every one of a level
+ * once before any comes back. A line like "= 2.0" says which version the maps below it came with.
  */
-export function readMaps(text: string): Map<string, { made: string; fences?: number[] }> {
-  const maps = new Map<string, { made: string; fences?: number[] }>();
+export interface MapInfo { made: string; fences?: number[]; axe?: boolean }
+export function readMaps(text: string): Map<string, MapInfo> {
+  const maps = new Map<string, MapInfo>();
   let made = '';
   for (const line of text.trim().split('\n')) {
     if (line.startsWith('= ')) { made = line.slice(2); continue; }
-    const [map, ...fences] = line.split(' ');
-    maps.set(map, { made, ...(fences.length ? { fences: fences.map(readFence) } : {}) });
+    const [map, ...rest] = line.split(' '), fences = rest.filter((word) => word !== 'axe');
+    maps.set(map, { made, ...(fences.length ? { fences: fences.map(readFence) } : {}), ...(rest.includes('axe') ? { axe: true } : {}) });
   }
   return maps;
 }
@@ -22,34 +23,33 @@ export function readMaps(text: string): Map<string, { made: string; fences?: num
 export const LEVELS: { id: Level; name: string; note: string }[] = [
   { id: 'easy', name: 'Easy', note: 'Many trees, a few fences, no holes' },
   { id: 'medium', name: 'Medium', note: 'Some fences to guide him, and now and then a church' },
-  { id: 'hard', name: 'Hard', note: 'Hardly any fences, and now and then a church' },
-  { id: 'very-hard', name: 'Very Hard', note: 'No fences, and he needs his axe' },
+  { id: 'hard', name: 'Hard', note: 'Few fences, and now and then a church or an axe' },
+  { id: 'very-hard', name: 'Very Hard', note: 'Long wrong ways, and most often an axe that he needs' },
 ];
 const FILES: Record<Level, () => Promise<{ default: string }>> = {
   easy: () => import('./journeyEasyMaps.txt?raw'),
   medium: () => import('./journeyMediumMaps.txt?raw'),
   hard: () => import('./journeyHardMaps.txt?raw'),
-  'very-hard': () => import('./journeyAxeMaps.txt?raw'),
+  'very-hard': () => import('./journeyVeryHardMaps.txt?raw'),
 };
 const load = (level: Level) => FILES[level]().then((m) => readMaps(m.default));
 
-/** Medium and hard maps were one set until 2.2. */
-const SEEN: Record<Level, string> = { easy: 'easySeen', medium: 'mediumSeen', hard: 'seen', 'very-hard': 'axeSeen' };
-const seenKey = (level: Level) => `herosJourney.${SEEN[level]}`;
+/** The maps he has had, of all levels, because a map can move to another level. Until 2.7 each level had its own list. */
+const SEEN_KEY = 'herosJourney.had', OLD_SEEN_KEYS = ['easySeen', 'mediumSeen', 'seen', 'axeSeen'].map((key) => `herosJourney.${key}`);
 /** A short name for a map, which still fits when maps are added or taken out. */
 function nameOf(map: string): string {
   let h = 2166136261;
   for (let i = 0; i < map.length; i++) h = Math.imul(h ^ map.charCodeAt(i), 16777619);
   return (h >>> 0).toString(36);
 }
-function savedSeen(level: Level): string[] {
-  try {
-    const seen = JSON.parse(localStorage.getItem(seenKey(level)) ?? (level === 'medium' ? localStorage.getItem(seenKey('hard')) : null) ?? '[]');
-    return Array.isArray(seen) ? seen : [];
-  } catch { return []; }
+function savedSeen(): string[] {
+  const read = (key: string): string[] | null => {
+    try { const seen = JSON.parse(localStorage.getItem(key) ?? 'null'); return Array.isArray(seen) ? seen : null; } catch { return null; }
+  };
+  return read(SEEN_KEY) ?? [...new Set(OLD_SEEN_KEYS.flatMap((key) => read(key) ?? []))];
 }
-function saveSeen(seen: string[], level: Level) {
-  try { localStorage.setItem(seenKey(level), JSON.stringify(seen)); } catch { /* private mode */ }
+function saveSeen(seen: string[]) {
+  try { localStorage.setItem(SEEN_KEY, JSON.stringify(seen)); } catch { /* private mode */ }
 }
 
 /** Picks a map he hasn't had yet, or starts over once he has had them all. Gives the names of those he has had by now too. */
@@ -89,12 +89,13 @@ export function prepareJourney(level: Level) {
   load(level).catch(() => { /* takeJourney tries again */ });
 }
 
-/** A new board. For a game, every other one has a church on the levels that have them; the map editor takes any. */
-export async function takeJourney(level: Level, game = false): Promise<Journey> {
-  const maps = await load(level), all = [...maps.keys()], churches = all.filter((m) => readMap(m).includes('church'));
+/** A new board. For a game, every other one has a church on the levels that have them. The map editor asks for one with or without the axe. */
+export async function takeJourney(level: Level, game = false, axe?: boolean): Promise<Journey> {
+  const maps = await load(level), all = [...maps.keys()].filter((m) => axe === undefined || axe === !!maps.get(m)!.axe), churches = all.filter((m) => readMap(m).includes('church'));
   const church = game && churches.length ? takeChurch() : null;
   const from = church === null ? all : church ? churches : all.filter((m) => !churches.includes(m));
-  const { map, seen } = pickMap(from, savedSeen(level));
-  saveSeen(seen, level);
-  return { ...toJourney(map, level === 'very-hard', maps.get(map)!.fences), ...maps.get(map), level };
+  const { map, seen } = pickMap(from, savedSeen());
+  saveSeen(seen);
+  const info = maps.get(map)!;
+  return { ...toJourney(map, info.axe, info.fences), ...info, level };
 }

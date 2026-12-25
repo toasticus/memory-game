@@ -628,7 +628,7 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 @media (prefers-reduced-motion: reduce) { .ak-lion { transition: none; } .ak-tile.pop, .ak-tile.turned { animation: none; } }
 
 /* Hero's Journey */
-.heros-journey { --hj-hole: #EBA55C; --hj-lock: #F3D65B; --hj-church: #D9CDEF; --hj-grass: #D3DFB9; --hj-grass-dark: #C3D2A5; --hj-monster: #D98C86; --hj-trail: #2A55A5; --hj-open: #2F74DE; --hj-here: #D2DFF5; --hj-won: #2F6B4F; --hj-won-bg: #CFE3D6; --hj-refused: #B4532A; }
+.heros-journey { --hj-weapon: #EBA55C; --hj-hole: #9D9C99; --hj-shovel: #D3D2CE; --hj-key: #FBF0B4; --hj-axe: #BFD69A; --hj-lock: #F3D65B; --hj-church: #D9CDEF; --hj-grass: #D3DFB9; --hj-grass-dark: #C3D2A5; --hj-monster: #D98C86; --hj-trail: #2A55A5; --hj-open: #2F74DE; --hj-here: #D2DFF5; --hj-won: #2F6B4F; --hj-won-bg: #CFE3D6; --hj-refused: #B4532A; }
 .heros-journey .fc-body { gap: 14px; }
 .heros-journey .fc-intro { gap: 13px; }
 .heros-journey .fc-rules p { margin: 5px 0; }
@@ -648,15 +648,27 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .hj-pips i.low { background: var(--hj-refused); border-color: var(--hj-refused); }
 .hj-slots { flex: 1; min-width: 0; display: flex; gap: clamp(4px, 2.2vw, 9px); }
 .hj-slot { flex: 1; min-width: 0; height: 45px; display: flex; align-items: center; justify-content: center; font-size: clamp(20px, 6.4vw, 25px); line-height: 1; border: 1px dashed var(--future); }
-.hj-slot.has { border: 1.5px solid var(--ink); }
+.hj-slot.has { border: 1.5px solid var(--ink); background: var(--hj-weapon); }
+.hj-slot.has.is-axe { background: var(--hj-axe); }
+.hj-slot.has.is-shovel { background: var(--hj-shovel); }
+.hj-slot.has.is-key { background: var(--hj-key); }
 .hj-slot.landed .hj-pic { animation: hj-land .16s ease-out; }
+/* The axe swings out of the pack over a glow, with a ring that spreads from it. */
+.hj-slot.ring { position: relative; z-index: 9; }
+.hj-slot.ring .hj-pic { position: relative; z-index: 2; animation: hj-ring 1.9s both; }
+.hj-slot.ring::before, .hj-slot.ring::after { content: ''; position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px; border-radius: 50%; pointer-events: none; }
+.hj-slot.ring::before { z-index: 1; background: radial-gradient(circle, #FFE9A8 0 35%, rgba(255, 214, 110, .55) 60%, transparent 72%); animation: hj-glow 1.9s both; }
+.hj-slot.ring::after { border: 3px solid var(--gold); animation: hj-wave 1.5s ease-out both; }
+@keyframes hj-ring { 0% { transform: none; animation-timing-function: cubic-bezier(.2, .9, .4, 1); } 9% { transform: scale(3.2) rotate(-16deg); } 22% { transform: scale(3.1) rotate(11deg); } 35% { transform: scale(3) rotate(-6deg); } 48% { transform: scale(2.9); animation-timing-function: cubic-bezier(.45, 0, .4, 1); } 100% { transform: none; } }
+@keyframes hj-glow { 0% { transform: scale(.4); opacity: 0; } 9% { transform: scale(2.9); opacity: 1; } 50% { transform: scale(2.6); opacity: .9; } 100% { transform: scale(.8); opacity: 0; } }
+@keyframes hj-wave { 0% { transform: scale(.8); opacity: 1; } 100% { transform: scale(5); opacity: 0; } }
 @keyframes hj-land { 40% { transform: scale(1.22); } }
 .hj-flight { position: fixed; z-index: 30; left: 0; top: 0; line-height: 1; pointer-events: none; transform-origin: 0 0; }
 .hj-slot:not(.has) .hj-pic { opacity: .17; filter: grayscale(1); }
 .hj-pic { display: flex; filter: drop-shadow(0 0 .5px #24160C) drop-shadow(0 0 .5px #24160C) drop-shadow(0 0 .4px #24160C); }
-/* An outline would turn the glow around its flame into smoke. */
-.hj-pic.is-candle { filter: none; }
-.hj-shovel { display: block; width: 1.15em; height: 1.15em; }
+/* These have an outline in the drawing itself. */
+.hj-pic.is-drawn { filter: none; }
+.hj-shovel { display: block; overflow: visible; width: 1.15em; height: 1.15em; }
 .hj-board {
   position: relative; width: 100%; aspect-ratio: 1; display: grid; grid-template: repeat(8, minmax(0, 1fr)) / repeat(8, minmax(0, 1fr));
   border: 1px solid var(--gold); outline: 1px solid rgba(var(--gold-rgb), .45); outline-offset: 3px; background: var(--card);
@@ -671,6 +683,10 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .hj-cell > button { position: absolute; inset: 0; z-index: 5; border: none; background: transparent; padding: 0; touch-action: manipulation; }
 .hj-tile { position: absolute; inset: 5%; display: flex; align-items: center; justify-content: center; font-size: clamp(18px, 6.2vw, 28px); line-height: 1; border: 1px solid var(--gold); background: var(--card); }
 .hj-tile b { position: absolute; right: 2px; bottom: 0; font: 600 12.5px/1.1 var(--body); font-variant-numeric: lining-nums; }
+.hj-tile.is-sword, .hj-tile.is-candle, .hj-tile.is-garlic { background: var(--hj-weapon); }
+.hj-tile.is-shovel { background: var(--hj-shovel); }
+.hj-tile.is-key { background: var(--hj-key); }
+.hj-tile.is-axe { background: var(--hj-axe); }
 .hj-tile.is-hole { background: var(--hj-hole); }
 .hj-tile.is-lock { background: var(--hj-lock); }
 .hj-tile.is-church { background: var(--hj-church); }
@@ -689,7 +705,7 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .hj-cell.refused:has(.is-rock)::after { content: ''; position: absolute; inset: 0; z-index: 3; border: 2.5px solid var(--hj-refused); }
 /* Seven rays under a weapon, reaching a little into the tiles around it. They lie over all tiles but under everything on them. */
 .hj-board .hj-pic { position: relative; z-index: 2; }
-.hj-shine { position: absolute; inset: -30%; z-index: 1; pointer-events: none; animation: hj-rock 4s ease-in-out var(--hj-late, 0s) infinite; }
+.hj-shine { position: absolute; inset: -30%; z-index: 1; opacity: .7; pointer-events: none; animation: hj-rock 4s ease-in-out var(--hj-late, 0s) infinite; }
 .hj-shine i {
   position: absolute; inset: 0;
   /* As pale as still shows on ivory. */
@@ -715,7 +731,7 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .hj-say { position: relative; padding: 10px 16px; font: 600 21px/1.15 var(--display); background: var(--card); border: 1.5px solid var(--ink); border-radius: 12px; }
 .hj-say::before { content: ''; position: absolute; left: -8px; top: 50%; width: 13px; height: 13px; margin-top: -7px; transform: rotate(45deg); background: var(--card); border: solid var(--ink); border-width: 0 0 1.5px 1.5px; }
 .heros-journey .result { gap: 7px; padding-top: 8px; }
-@media (prefers-reduced-motion: reduce) { .hj-knight { transition: none; } .hj-slot.landed .hj-pic, .hj-cell.ping .hj-pic { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .hj-knight { transition: none; } .hj-slot.landed .hj-pic, .hj-cell.ping .hj-pic, .hj-slot.ring .hj-pic { animation: none; } .hj-slot.ring::before, .hj-slot.ring::after { display: none; } }
 /* 2.9: Next sits left of Now on the light card, its tile in a small coloured square; a plant over a snail flashes the column */
 .fc-next-tile { width: 46px; height: 46px; display: grid; place-items: center; border: 1px solid rgba(var(--gold-rgb), .55); background: var(--slot); }
 .fc-colflash { position: absolute; top: 0; width: calc(100% / 6); background: rgba(241, 198, 211, .62); box-shadow: inset 0 0 0 2px rgba(229, 143, 176, .9); pointer-events: none; z-index: 2; }
@@ -738,6 +754,9 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .hj-palette > button .hj-shovel { height: 1.15em; }
 .hj-palette > .is-plain { background: var(--hj-grass); }
 .hj-palette > .is-rock { background: #84956C; }
+.hj-palette > :is(.is-sword, .is-candle, .is-garlic) { background: var(--hj-weapon); }
+.hj-palette > .is-shovel { background: var(--hj-shovel); }
+.hj-palette > .is-key { background: var(--hj-key); }
 .hj-palette > .is-hole { background: var(--hj-hole); }
 .hj-palette > .is-lock { background: var(--hj-lock); }
 .hj-palette > .is-church { background: var(--hj-church); }

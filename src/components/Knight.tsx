@@ -62,10 +62,27 @@ export function Gravestone() {
 export function Axe() {
   return (
     <svg class="hj-shovel" viewBox="0 0 40 40" aria-hidden="true">
-      <g transform="rotate(38 20 20)" stroke={INK} stroke-width="1.5" stroke-linejoin="round">
+      <g transform="rotate(38 20 20)" stroke={INK} stroke-width="1.15" stroke-linejoin="round">
         <rect x="18" y="-1" width="4.4" height="42" rx="2" fill="#B5793F" />
         <path d="M16.5 3H24V15H16.5C12 15 8 17.5 4.5 21C2.5 13 2.5 5 4.5 -3C8 0.5 12 3 16.5 3Z" fill="#A9B4C0" />
         <path d="M4.5 21C2.5 13 2.5 5 4.5 -3C5.6 -1.9 6.7 -0.9 7.8 0C6.6 6 6.6 12 7.8 18C6.7 18.9 5.6 19.9 4.5 21Z" fill="#E6ECF1" />
+      </g>
+    </svg>
+  );
+}
+
+/** Drawn, because the glow around the flame of the emoji leaves no clean edge for an outline. */
+export function Candle() {
+  return (
+    <svg class="hj-shovel" viewBox="0 0 40 40" aria-hidden="true">
+      <g stroke={INK} stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round">
+        <path d="M20 0C23.5 4 25.6 6.6 25.6 9.4A5.6 5.4 0 0 1 14.4 9.4C14.4 6.6 16.5 4 20 0Z" fill="#F6A62B" />
+        <path d="M20 5.6C21.8 7.7 22.7 9 22.7 10.5A2.7 2.7 0 0 1 17.3 10.5C17.3 9 18.2 7.7 20 5.6Z" fill="#FFEE9B" stroke="none" />
+        <path d="M20 11V18" fill="none" stroke-width="1.8" />
+        <path d="M13 19.5V37C13 40 27 40 27 37V19.5Z" fill="#F4EEDD" />
+        <path d="M22.6 20V38.9C25.2 38.6 27 38 27 37V19.5Z" fill="#D8CDB2" stroke="none" />
+        <path d="M13 19.5C13 16.5 27 16.5 27 19.5V26C27 28.4 23.9 28.4 23.9 26V24.4C23.9 22.4 20.9 22.4 20.9 24.4V29.4C20.9 31.8 17.4 31.8 17.4 29.4V24C17.4 22.3 15.8 22.4 15.6 24C15.4 25.4 13 25.4 13 23.6Z" fill="#FFFDF4" stroke-width="1.1" />
+        <path d="M13 19.5V37C13 40 27 40 27 37V19.5" fill="none" />
       </g>
     </svg>
   );
@@ -90,7 +107,7 @@ export function Stump() {
 export function Shovel() {
   return (
     <svg class="hj-shovel" viewBox="0 0 40 40" aria-hidden="true">
-      <g transform="rotate(45 20 20)" stroke={INK} stroke-width="1.5" stroke-linejoin="round">
+      <g transform="rotate(45 20 20)" stroke={INK} stroke-width="1.15" stroke-linejoin="round">
         <rect x="14.5" y="-1.5" width="11" height="5.5" rx="2.5" fill="#B5793F" />
         <rect x="18" y="4" width="4" height="18" fill="#B5793F" />
         <path d="M12.5 21H27.5V32C27.5 37 23.5 40 20 42C16.5 40 12.5 37 12.5 32Z" fill="#A9B4C0" />

@@ -2,10 +2,10 @@ import { useMemo } from 'preact/hooks';
 import { FOOD, SIZE, isFoe, isRoundTrip, type Item, type Journey, type Tile } from '../logic/journey';
 import { Fences } from './Fences';
 import { Forest } from './Forest';
-import { Axe, KnightFigure, Shovel, Stump } from './Knight';
+import { Axe, Candle, KnightFigure, Shovel, Stump } from './Knight';
 
 const EMOJI: Partial<Record<Tile, string>> = {
-  zombie: '🧟', ghost: '👻', vampire: '🧛', ham: '🍖', hole: '🕳️', key: '🗝️', lock: '🔒', sword: '🗡️', shield: '🛡️', candle: '🕯️', garlic: '🧄', church: '⛪', castle: '🏰',
+  zombie: '🧟', ghost: '👻', vampire: '🧛', ham: '🍖', hole: '🕳️', key: '🗝️', lock: '🔒', sword: '🗡️', shield: '🛡️', garlic: '🧄', church: '⛪', castle: '🏰',
 };
 export const NAMES: Record<Tile | Item, string> = {
   axe: 'axe', church: 'church',
@@ -13,7 +13,8 @@ export const NAMES: Record<Tile | Item, string> = {
 };
 
 export function Picture({ tile, monster }: { tile: Tile | Item; monster?: string }) {
-  return <span class={`hj-pic${tile === 'candle' ? ' is-candle' : ''}`}>{tile === 'shovel' ? <Shovel /> : tile === 'axe' ? <Axe /> : tile === 'monster' ? monster : EMOJI[tile]}</span>;
+  const drawn = tile === 'shovel' ? <Shovel /> : tile === 'axe' ? <Axe /> : tile === 'candle' ? <Candle /> : null;
+  return <span class={`hj-pic${drawn ? ' is-drawn' : ''}`}>{drawn ?? (tile === 'monster' ? monster : EMOJI[tile as Tile])}</span>;
 }
 
 export function TileFace({ tile, monster, cut }: { tile: Tile; monster?: string; cut?: boolean }) {

@@ -78,7 +78,7 @@ export function MapEditor({ open, trail, onExit, onTest }: { /** Starts from thi
 
   const generate = async () => {
     setMaking(true);
-    const journey = await takeJourney(axe ? 'very-hard' : 'hard');
+    const journey = await takeJourney(axe ? 'very-hard' : 'hard', false, axe);
     setWalked(null);
     setDraft((d) => change(d, { tiles: journey.tiles, fences: journey.fences ?? [] }));
     setMaking(false);

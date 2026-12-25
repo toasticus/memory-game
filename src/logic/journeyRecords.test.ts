@@ -80,9 +80,11 @@ describe('records', () => {
     expect(line.endsWith(' | Noteworthy map | note: Two starts / both wrong. Loved it!')).toBe(true);
     expect(rest).toEqual([]);
   });
-  it('name the level and the fences', () => {
+  it('name the level, the fences and the axe', () => {
     record({ tiles, made: '2.0', level: 'hard', fences: [readFence('A4r'), readFence('D2d')] }, '2.2', 'home', track, [15], 9000, 2000);
     expect(recordsText(savedRecords())).toContain(`| hard map 2.0 ${mapName(map)} | ${map} A4r D2d | home |`);
+    record({ tiles, made: '2.7', level: 'hard', fences: [readFence('A4r')], axe: true }, '2.7', 'home', track, [15], 9000, 3000);
+    expect(recordsText(savedRecords())).toContain(`| ${map} A4r axe | home |`);
   });
   it('leave out boards with tiles from old versions', () => {
     record({ tiles: tiles.map((t) => (t === 'candle' ? 'shield' : t)) }, '2.1', 'home', track, [15], 1);

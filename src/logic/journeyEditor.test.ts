@@ -6,6 +6,9 @@ import { readMaps } from './journeyMaps';
 import maps from './journeyHardMaps.txt?raw';
 import { TILES, checkMap, waysAround } from './journeySolver';
 
+/** Hard maps without fences, churches or an axe. */
+const plainMaps = [...readMaps(maps)].filter(([map, { axe, fences }]) => !axe && !fences && !map.includes('H')).map(([map]) => map);
+
 describe('paint', () => {
   it('moves what there can only be one of', () => {
     for (const tile of PALETTE.filter((t) => t !== 'fence').filter(isSingle)) {
@@ -53,7 +56,7 @@ describe('line', () => {
 
 describe('checkMap', () => {
   it('agrees with the plain solver on changed boards', () => {
-    const boards = [...readMaps(maps).keys()].slice(0, 20).map(readMap);
+    const boards = plainMaps.slice(0, 20).map(readMap);
     const seen = new Set<number>();
     for (let n = 0; n < boards.length; n++) {
       let tiles: Tile[] = boards[n];
@@ -160,7 +163,7 @@ describe('churches', () => {
 
 describe('waysAround', () => {
   it('agrees with the quick solver, and a fence off the way home changes nothing', () => {
-    for (const text of [...readMaps(maps).keys()].slice(0, 15)) {
+    for (const text of plainMaps.slice(0, 15)) {
       const tiles = readMap(text), codes = Int8Array.from(tiles, (t) => TILES.indexOf(t)), castle = tiles.indexOf('castle'), { ways } = checkMap(tiles);
       expect(waysAround(codes, [], castle, 2, 400_000)).toEqual({ ways, sure: true });
       const [a, b] = ways[0];
