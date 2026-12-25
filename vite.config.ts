@@ -13,9 +13,9 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icons/*.png', 'icons/*.svg'],
       manifest: {
-        name: 'Memory Game: Names and Faces',
-        short_name: 'Memory',
-        description: 'A morning workout for remembering names and faces.',
+        name: 'Brain Games',
+        short_name: 'Brain Games',
+        description: 'A morning workout for your memory and your wits.',
         theme_color: '#1B2333',
         background_color: '#F7F3EA',
         display: 'standalone',
