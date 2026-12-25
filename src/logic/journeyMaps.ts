@@ -21,8 +21,8 @@ export function readMaps(text: string): Map<string, { made: string; fences?: num
 
 export const LEVELS: { id: Level; name: string; note: string }[] = [
   { id: 'easy', name: 'Easy', note: 'Many trees, a few fences, no holes' },
-  { id: 'medium', name: 'Medium', note: 'Some fences to guide him' },
-  { id: 'hard', name: 'Hard', note: 'Hardly any fences' },
+  { id: 'medium', name: 'Medium', note: 'Some fences to guide him, and now and then a church' },
+  { id: 'hard', name: 'Hard', note: 'Hardly any fences, and now and then a church' },
   { id: 'very-hard', name: 'Very Hard', note: 'No fences, and he needs his axe' },
 ];
 const FILES: Record<Level, () => Promise<{ default: string }>> = {
@@ -59,10 +59,10 @@ export function pickMap(maps: string[], seen: string[], rand: () => number = Mat
   return { map, seen: [...(fresh.length ? seen : []), nameOf(map)] };
 }
 
-export function toJourney(map: string, axe = false): Journey {
+export function toJourney(map: string, axe = false, fences: number[] = []): Journey {
   const tiles: Tile[] = readMap(map);
   if (axe) return { tiles, axe, solution: axeWays(Int8Array.from(tiles, (t) => TILES.indexOf(t))).ways[0] };
-  return { tiles, solution: checkMap(tiles).ways[0] };
+  return { tiles, solution: checkMap(tiles, fences).ways[0] };
 }
 
 /** Loads the maps ahead of time, so that a new board opens at once. */
@@ -74,5 +74,5 @@ export function prepareJourney(level: Level) {
 export async function takeJourney(level: Level): Promise<Journey> {
   const maps = await load(level), { map, seen } = pickMap([...maps.keys()], savedSeen(level));
   saveSeen(seen, level);
-  return { ...toJourney(map, level === 'very-hard'), ...maps.get(map), level };
+  return { ...toJourney(map, level === 'very-hard', maps.get(map)!.fences), ...maps.get(map), level };
 }

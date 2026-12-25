@@ -36,7 +36,7 @@ export const ACTIVITIES: ActivityInfo[] = [
   { id: 'food-chain', title: 'Food Chain', ready: true, people: false, version: '2.9' },
   { id: 'hidden-pipes', title: 'Hidden Pipes', ready: true, people: false, version: '1.4' },
   { id: 'animal-kingdom', title: 'Animal Kingdom', ready: true, people: false, version: '1.6' },
-  { id: 'heros-journey', title: "Hero's Journey", ready: true, people: false, version: '2.3', unscored: true },
+  { id: 'heros-journey', title: "Hero's Journey", ready: true, people: false, version: '2.4', unscored: true },
 ];
 
 /** Shown beside the Stats page's title; raise it with every update to Stats. */
