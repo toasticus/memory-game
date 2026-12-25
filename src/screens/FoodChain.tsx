@@ -4,7 +4,7 @@ import { ActivityHeader } from './Activity';
 import { Result } from './Result';
 import {
   COLS, EATS, EMOJI, FC_LEVELS, MAX_MISTAKES, MISTAKE_COST, NEEDS, QUEUE_LEN, ROWS, check, currentFcLevel, fcPoints,
-  DEFAULT_HIDE_MS, HIDE_CHOICES, anyFits, clearRows, dealUnlimited, makeFcPuzzle, neighbours, randomBase, startBoard,
+  anyFits, hidesNow, clearRows, dealUnlimited, makeFcPuzzle, neighbours, randomBase, startBoard,
   unlimitedPoints, unlimitedTileMs,
   type Board, type FcPuzzle, type Spot, type Tile,
 } from '../logic/foodchain';
@@ -12,6 +12,8 @@ import type { FoodChainRoundStats } from '../model/types';
 import * as sfx from '../logic/sfx';
 
 /**
+ * Food Chain 2.11: tiles hide by count, like Hidden Pipes: once 4 / 3 / 2 / 1 newer tiles are placed (Easy to Very Hard).
+ * The hide-delay buttons gave way to a Practice checkbox.
  * Food Chain 2.7: Unlimited Chain, an endless mode picked on the intro screen. A full row with a full row above it
  * drops off the board, tiles are dealt one at a time so each fits somewhere, the timer shrinks after the first
  * round's worth of tiles, and the round ends on the third mistake. Its rounds are kept apart from the app's.
@@ -23,20 +25,7 @@ import * as sfx from '../logic/sfx';
  */
 
 const info = ACTIVITIES.find((a) => a.id === 'food-chain')!;
-const HIDE_KEY = 'foodChain.hideMs';
 const EAT_SOUND: Record<Tile, (() => void) | null> = { duck: sfx.quack, fish: sfx.splash, bear: sfx.growl, snail: sfx.crunch, plant: null };
-
-function savedHide(): number | null {
-  try {
-    const v = localStorage.getItem(HIDE_KEY);
-    if (v === 'never') return null;
-    const n = Number(v);
-    return v && HIDE_CHOICES.includes(n) ? n : DEFAULT_HIDE_MS;
-  } catch { return DEFAULT_HIDE_MS; }
-}
-function saveHide(ms: number | null) {
-  try { localStorage.setItem(HIDE_KEY, ms === null ? 'never' : String(ms)); } catch { /* private mode */ }
-}
 const PEEK_MS = 1200;
 const HUH_MS = 1300;
 /** The end-of-round reveal spreads out from the last tile over about this long. */
@@ -48,20 +37,19 @@ export function FoodChain({ onExit }: { onExit: () => void }) {
     .sort((a, b) => a.startedAt - b.startedAt).map((r) => r.foodChain!));
   const [game, setGame] = useState<ReturnType<typeof newGame> | null>(null);
   if (!game) {
-    return <Intro earned={level()} onExit={onExit} onStart={(lv, hideMs, unlimited) => {
+    return <Intro earned={level()} onExit={onExit} onStart={(lv, practice, unlimited) => {
       sfx.unlockAudio();
-      saveHide(hideMs);
-      setGame(newGame(lv, hideMs, unlimited));
+      setGame(newGame(lv, practice, unlimited));
     }} />;
   }
-  return <Round key={game.id} level={game.level} hideMs={game.hideMs} unlimited={game.unlimited} puzzle={game.puzzle}
+  return <Round key={game.id} level={game.level} practice={game.practice} unlimited={game.unlimited} puzzle={game.puzzle}
     startedAt={game.startedAt} onExit={onExit}
-    onAgain={() => setGame(newGame(game.unlimited || game.hideMs === null ? game.level : level(), game.hideMs, game.unlimited))} />;
+    onAgain={() => setGame(newGame(game.unlimited || game.practice ? game.level : level(), game.practice, game.unlimited))} />;
 }
 
-function newGame(level: number, hideMs: number | null, unlimited: boolean) {
+function newGame(level: number, practice: boolean, unlimited: boolean) {
   const puzzle: FcPuzzle = unlimited ? { base: randomBase(), queue: [], traps: 0 } : makeFcPuzzle(FC_LEVELS[level]);
-  return { id: Date.now(), level, hideMs, unlimited, puzzle, startedAt: Date.now() };
+  return { id: Date.now(), level, practice, unlimited, puzzle, startedAt: Date.now() };
 }
 
 /** Unlimited rounds are kept here, apart from the app's rounds, so they stay out of Stats, levels and rewards. */
@@ -77,10 +65,10 @@ function saveUnlimited(r: FoodChainRoundStats & { startedAt: number; durationMs:
 const LEVEL_NOTES = ['No timer · no snails', '10 s per tile · no snails', '6 s per tile · 1 snail', '4 s per tile · 2 snails'];
 
 function Intro({ earned, onStart, onExit }: {
-  earned: number; onStart: (level: number, hideMs: number | null, unlimited: boolean) => void; onExit: () => void;
+  earned: number; onStart: (level: number, practice: boolean, unlimited: boolean) => void; onExit: () => void;
 }) {
   const [level, setLevel] = useState(earned);
-  const [hideMs, setHideMs] = useState<number | null>(savedHide);
+  const [practice, setPractice] = useState(false);
   const [unlimited, setUnlimited] = useState(false);
   return (
     <div class="screen activity food-chain">
@@ -95,7 +83,7 @@ function Intro({ earned, onStart, onExit }: {
             <li>{EMOJI.fish} and {EMOJI.snail} eat {EMOJI.plant}</li>
             <li>{EMOJI.plant} goes anywhere, except above a {EMOJI.snail}</li>
           </ul>
-          <p>Tiles hide after they land. Three mistakes end the round.</p>
+          <p>{practice ? 'Tiles stay visible.' : hideRule(FC_LEVELS[level].visible)} Three mistakes end the round.</p>
         </div>
         <div class="fc-setting">
           <span class="sc muted fc-small">level</span>
@@ -108,28 +96,24 @@ function Intro({ earned, onStart, onExit }: {
           </div>
           <span class="fc-note">{LEVEL_NOTES[level]}{level === earned ? ' · your level' : ''}</span>
         </div>
-        <div class="fc-setting">
-          <span class="sc muted fc-small">hide tiles after</span>
-          <div class="fc-choices" role="group" aria-label="Hide tiles after">
-            {HIDE_CHOICES.map((ms) => (
-              <button key={String(ms)} type="button" aria-pressed={hideMs === ms} onClick={() => setHideMs(ms)}>
-                {ms === null ? 'Never' : `${ms / 1000} s`}
-              </button>
-            ))}
-          </div>
-          <span class="fc-note">{hideMs === null ? 'Practice: tiles stay visible, no points' : 'Counted from when each tile lands'}</span>
-        </div>
+        <label class="fc-setting fc-check">
+          <input type="checkbox" checked={practice} onChange={(e) => setPractice((e.target as HTMLInputElement).checked)} />
+          <span><b>Practice</b><span class="fc-note">Never hide tiles. No points, and the round isn't saved.</span></span>
+        </label>
         <label class="fc-setting fc-check">
           <input type="checkbox" checked={unlimited} onChange={(e) => setUnlimited((e.target as HTMLInputElement).checked)} />
           <span><b>Unlimited Chain</b>
             <span class="fc-note">A full row with a full row above it drops off. Play until three mistakes; the timer
               speeds up after {QUEUE_LEN} tiles. Not counted in Stats.</span></span>
         </label>
-        <button type="button" class="btn-ink btn-wide fc-start" onClick={() => onStart(level, hideMs, unlimited)}>Start</button>
+        <button type="button" class="btn-ink btn-wide fc-start" onClick={() => onStart(level, practice, unlimited)}>Start</button>
       </div>
     </div>
   );
 }
+
+const hideRule = (visible: number) => (visible === 1
+  ? 'Each tile hides as soon as the next one is placed.' : `Each tile hides once ${visible} more are placed.`);
 
 export const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -149,13 +133,16 @@ type Phase =
 
 interface Feedback { text: string; sub?: string }
 
-function Round({ level, hideMs, unlimited, puzzle, startedAt, onExit, onAgain }: {
-  level: number; hideMs: number | null; unlimited: boolean; puzzle: FcPuzzle; startedAt: number; onExit: () => void; onAgain: () => void;
+function Round({ level, practice, unlimited, puzzle, startedAt, onExit, onAgain }: {
+  level: number; practice: boolean; unlimited: boolean; puzzle: FcPuzzle; startedAt: number; onExit: () => void; onAgain: () => void;
 }) {
   const app = useApp();
   const lvl = FC_LEVELS[level];
   /** Nothing hides, so the round is unscored and isn't saved. */
-  const practice = hideMs === null;
+  /** Tiles hide once this many newer ones are placed; null in practice, where nothing hides. */
+  const visible = practice ? null : lvl.visible;
+  /** Every placement so far, newest last: the keys it hides and the row shift when it was placed. */
+  const laid = useRef<{ keys: string[]; since: number }[]>([]);
   const snails = lvl.snails[1] > 0;
   const [board, setBoard] = useState<Board>(() => startBoard(puzzle.base));
   // The tiles dealt so far. A normal round has its whole queue; an Unlimited one deals the next tile as it goes.
@@ -242,13 +229,13 @@ function Round({ level, hideMs, unlimited, puzzle, startedAt, onExit, onAgain }:
     later(REVEAL_MS + 900, () => {
       const endedAt = Date.now();
       if (unlimited) {
-        const stats: FoodChainRoundStats = { level, placed: finalPlaced, total: finalPlaced, end, mistakes: finalMistakes, hideMs, unlimited: true };
+        const stats: FoodChainRoundStats = { level, placed: finalPlaced, total: finalPlaced, end, mistakes: finalMistakes, visible, unlimited: true };
         const points = practice ? 0 : unlimitedPoints(level, finalPlaced);
         if (!practice) saveUnlimited({ ...stats, startedAt, durationMs: endedAt - startedAt, points });
         setPhase({ k: 'result', stats, points, endedAt });
         return;
       }
-      const stats: FoodChainRoundStats = { level, placed: placedOf(finalBoard), total: QUEUE_LEN, end, mistakes: finalMistakes, hideMs };
+      const stats: FoodChainRoundStats = { level, placed: placedOf(finalBoard), total: QUEUE_LEN, end, mistakes: finalMistakes, visible };
       const points = fcPoints(stats);
       if (!practice) app.addRound({ activity: 'food-chain', day: app.day, startedAt, durationMs: endedAt - startedAt, input: 'typing', points, answers: [], foodChain: stats });
       setPhase({ k: 'result', stats, points, endedAt });
@@ -347,9 +334,11 @@ function Round({ level, hideMs, unlimited, puzzle, startedAt, onExit, onAgain }:
     lastSpot.current = spot;
     const nowPlaced = placed + 1;
     setPlaced(nowPlaced);
-    // The new tile hides after the chosen delay; a bottom-row tile it covers hides with it.
-    const since = shift.current;
-    if (hideMs !== null) later(hideMs, () => hide(moved(spot.r === 1 ? [keyOf(spot), keyOf({ c, r: 0 })] : [keyOf(spot)], since)));
+    // Each tile hides once enough newer ones are placed (wrong drops count too); a bottom-row tile hides with the
+    // tile that covers it.
+    laid.current.push({ keys: spot.r === 1 ? [keyOf(spot), keyOf({ c, r: 0 })] : [keyOf(spot)], since: shift.current });
+    const due = visible === null ? undefined : hidesNow(laid.current, visible);
+    if (due) { const keys = moved(due.keys, due.since); if (keys.length) hide(keys); }
     await nextFrame();
     const el = cellEl(spot);
     const dist = ROWS - res.row;
@@ -534,7 +523,7 @@ function Round({ level, hideMs, unlimited, puzzle, startedAt, onExit, onAgain }:
             ? <span class={phase.end === 'cleared' ? 'right' : 'wrong'}>{phase.end === 'cleared' ? 'Every tile placed' : 'Three mistakes'}</span>
             : fb
               ? <><span class="wrong">{fb.text}</span>{fb.sub && <span class="newfact">{fb.sub}</span>}</>
-              : <span class="newfact">{hideMs === null ? 'Tiles stay visible this round' : 'Remember what lies under each diamond'}</span>}
+              : <span class="newfact">{practice ? 'Tiles stay visible this round' : 'Remember what lies under each diamond'}</span>}
         </div>
       </div>
     </div>

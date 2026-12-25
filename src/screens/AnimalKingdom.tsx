@@ -11,7 +11,8 @@ import {
 import * as sfx from '../logic/sfx';
 
 /**
- * Animal Kingdom 1.6: scored, with levels named like the other games. A lion answer one square off gets an arrow and half the points.
+ * Animal Kingdom 1.8: on Very Hard, animals appear faster and the lion moves faster and stays a shorter time after a meal.
+ * 1.6: scored, with levels named like the other games. A lion answer one square off gets an arrow and half the points.
  * 1.5: the far group always comes second, and each question opens with its animal's sound.
  * 1.4: two groups appear in loose clusters and one spread out, and no animal is boxed in by others.
  * 1.3: the lion's path is drawn as it walks and stays up, and each question's answers have a color.
@@ -43,10 +44,12 @@ function saveOptions(o: Options) {
 
 /** Pauses, in ms: before the first tile, between tiles, and after a group hides. */
 const START_MS = 900, TILE_MS = 900, GROUP_GAP_MS = 900;
-/** The lion: time per square (it glides for 300 of it, see .ak-lion), and how long a meal takes. */
-const STEP_MS = 330, CHEW_MS = 700;
+/** The lion: time per square (it glides for GLIDE of it), and how long a meal takes. */
+const STEP_MS = 330, GLIDE = 0.9, CHEW_MS = 700;
 /** How long it stays after a meal before moving on, and the pause between its leaving the board and the first question. */
 const FED_MS = 750, LION_GONE_MS = 1000;
+/** Very Hard places animals and moves the lion a third faster, and cuts a third off its stay after a meal. */
+const FAST_LEVEL = 3, FASTER = 4 / 3, SHORTER = 2 / 3;
 /** Lets the last pick show before the answers. */
 const LAST_PICK_MS = 450;
 /** Answers: time per answer shown, the pause before the lion question, and before the end screen. */
@@ -129,6 +132,9 @@ function Round({ options, board, startedAt, onExit, onAgain }: {
   const app = useApp();
   const { groupSize, hideMs, answerMs } = options;
   const level = levelOf(groupSize);
+  const fast = level === FAST_LEVEL;
+  const tileMs = fast ? TILE_MS / FASTER : TILE_MS, stepMs = fast ? STEP_MS / FASTER : STEP_MS;
+  const fedMs = fast ? FED_MS * SHORTER : FED_MS;
   const [phase, setPhase] = useState<Phase>('groups');
   /** The group on show and how many of its tiles are down. */
   const [group, setGroup] = useState(0);
@@ -167,7 +173,7 @@ function Round({ options, board, startedAt, onExit, onAgain }: {
     for (const [k, g] of board.groups.entries()) {
       setGroup(k);
       for (const [n, cell] of g.cells.entries()) {
-        if (n && !await pause(TILE_MS)) return;
+        if (n && !await pause(tileMs)) return;
         setPlaced(n + 1);
         setShown((s) => new Set([...s, cell]));
         sfx.call(g.animal);
@@ -190,17 +196,17 @@ function Round({ options, board, startedAt, onExit, onAgain }: {
       // The line follows behind the lion, up to the square it is leaving.
       setWalked(step);
       setLion({ row: rowOf(cell), col: colOf(cell), visible: true });
-      if (!await pause(STEP_MS)) return;
+      if (!await pause(stepMs)) return;
       if (!meals.includes(cell)) continue;
       sfx.growl();
       // The tile empties under the lion, so nothing shows what it was.
       setEaten((e) => new Set([...e, cell]));
       void play(lionRef.current, SHAKE, { duration: CHEW_MS, easing: 'ease-in-out' });
-      if (!await pause(CHEW_MS + FED_MS)) return;
+      if (!await pause(CHEW_MS + fedMs)) return;
     }
     setLion({ ...exit, visible: false });
     setWalked(path.length);
-    if (!await pause(STEP_MS)) return;
+    if (!await pause(stepMs)) return;
     setLion(null);
     if (!await pause(LION_GONE_MS)) return;
     setPhase('find');
@@ -367,7 +373,7 @@ function Round({ options, board, startedAt, onExit, onAgain }: {
           );
         })}
         {lion && (
-          <div class="ak-lion" aria-hidden="true" style={{ left: `${(lion.col * 100) / SIZE}%`, top: `${(lion.row * 100) / SIZE}%`, opacity: lion.visible ? 1 : 0 }}>
+          <div class="ak-lion" aria-hidden="true" style={{ left: `${(lion.col * 100) / SIZE}%`, top: `${(lion.row * 100) / SIZE}%`, opacity: lion.visible ? 1 : 0, '--glide': `${Math.round(stepMs * GLIDE)}ms` } as any}>
             <span ref={lionRef}><Emoji e={LION} /></span>
           </div>
         )}
