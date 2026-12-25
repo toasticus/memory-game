@@ -164,15 +164,16 @@ export function cutDown(tiles: Codes, tree: number): Codes {
 }
 /**
  * Up to two ways home on a map where he has to use his axe once. A tree he cuts is one more tile to walk through, so it
- * comes down to trying the map without each of its trees. A round trip on a board like this always has an even number of
+ * comes down to trying the map without each of its trees. A round trip on a board without churches always has an even number of
  * steps, so on a map with an odd number of open tiles the axe is needed, and on all others it only does harm.
  */
 export function axeWays(tiles: Codes, effort = 300_000): MapCheck {
-  const castle = tiles.indexOf(CASTLE), ways: number[][] = [];
+  const castle = tiles.indexOf(CASTLE), churches = tiles.includes(CHURCH), ways: number[][] = [];
   let sure = true;
   for (let tree = 0; tree < CELLS && ways.length < 2; tree++) {
     if (tiles[tree] !== ROCK) continue;
-    const found = waysHome(cutDown(tiles, tree), castle, castle, 2 - ways.length, effort);
+    const cut = cutDown(tiles, tree), limit = 2 - ways.length;
+    const found = churches ? waysAround(cut, [], castle, limit, effort) : waysHome(cut, castle, castle, limit, effort);
     ways.push(...found.ways);
     sure &&= found.sure;
   }

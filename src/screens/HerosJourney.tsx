@@ -5,10 +5,11 @@ import { Clump } from '../components/Forest';
 import { Board, NAMES, Picture, TileFace } from '../components/JourneyBoard';
 import { Gravestone, KnightFigure } from '../components/Knight';
 import {
-  FOES, ITEMS, LINES, MAX_ENERGY,
+  FOES, ITEMS, LINES, MAX_ENERGY, SIZE,
   isFoe, isRoundTrip, movesLeft, neighbors, saveJourney, saveJourneyRun, savedJourney, startOf, tryStep, usesEnergy, walk, weaponsOn,
   type Foe, type Item, type Journey, type Knight, type Level, type SavedJourney, type Tile, type Weapons,
 } from '../logic/journey';
+import { drag, type Point } from '../logic/journeyDrag';
 import { LEVELS, prepareJourney, takeJourney } from '../logic/journeyMaps';
 import { boardName } from '../logic/journeyNames';
 import {
@@ -21,7 +22,10 @@ import { CheckRow } from './HiddenPipes';
 import { MapEditor } from './MapEditor';
 
 /**
- * Hero's Journey 2.3: churches, which he can walk over twice, and fences in the map editor. While playing, one button opens
+ * Hero's Journey 2.4: he can be dragged along his path. Levels sorted by how many wrong positions a careful player can get into,
+ * churches from Medium up, no key that gives away the first step, and axes that are needed early on. Grass and wheat on the tiles,
+ * and each weapon rings when a new map opens.
+ * 2.3: churches, which he can walk over twice, and fences in the map editor. While playing, one button opens
  * everything he can tell about a map: that he is stuck, a wow, a rating and a note, all kept with the record of the game.
  * After a test of a map, his path stays drawn over it in the editor.
  * 2.2: four levels. Easy ones are new maps with no holes and many trees, and very hard ones need the axe.
@@ -144,13 +148,14 @@ function Intro({ making, onStart, onContinue, onEdit, onExit }: {
           <div class="hj-legend">
             {level !== 'easy' && row(['shovel', 'hole'], 'A shovel gets him across one hole.')}
             {row(['key', 'lock'], 'A key opens one lock.')}
+            {level !== 'easy' && row(['church'], "He can walk over a church twice, but can't turn straight around onto it.")}
             {row(['sword', 'zombie'], 'He needs the sword to defeat the zombie.')}
             {row(['candle', 'ghost'], 'With the candle, he casts a spell on the ghost.')}
             {row(['garlic', 'vampire'], 'The vampire takes the sword and the garlic.')}
             {!axe && <><span class="hj-row"><span class="hj-tile is-fence"><FencePicture /></span></span><span>He can't climb over fences.</span></>}
             {axe && row(['axe', 'rock'], 'He sets out with an axe. It cuts a way through one blocked tile, and he will need it.')}
           </div>
-          <p>He keeps the sword, the candle and the garlic, but can carry only one {level === 'easy' ? 'key' : 'shovel and one key'} at a time. Tiles he can enter next are outlined in blue. Tap anywhere on his path to go back there, or tap the castle to start over.</p>
+          <p>He keeps the sword, the candle and the garlic, but can carry only one {level === 'easy' ? 'key' : 'shovel and one key'} at a time. Tiles he can enter next are outlined in blue. Tap a tile, or drag him along. Tap anywhere on his path to go back there, or tap the castle to start over.</p>
         </div>
         <span class="fc-note center">Every board has exactly one solution. Leave any time and your path is saved.</span>
         <div class="fc-setting">
@@ -269,6 +274,13 @@ function Flight({ item, at, onLand }: { item: Item; at: number; onLand: () => vo
   return <span ref={ref} class="hj-flight" aria-hidden="true"><Picture tile={item} monster="" /></span>;
 }
 
+/** One weapon after another rings when a new map opens. */
+const PING_WAIT_MS = 400, PING_EVERY_MS = 500, PING_MS = 1100;
+const PINGED: Tile[] = ['sword', 'candle', 'garlic'];
+
+/** How long he takes for each tile when the finger is ahead of him. */
+const WALK_MS = 55;
+
 /** So many moves from home, tapping the castle no longer takes him back to the start. */
 const HOME_STRETCH = 5;
 
@@ -347,6 +359,25 @@ function Round({ saved, making, test = false, onExit: exit, onAgain, onEdit }: {
   /** The item flying to the pack, or the last one that landed. */
   const [flight, setFlight] = useState<{ id: number; item: Item; at: number; landed: boolean } | null>(null);
 
+  /** The path drawn by dragging him, which he follows tile by tile. */
+  const plan = useRef<number[] | null>(null);
+  const [drawn, setDrawn] = useState(0);
+  const finger = useRef<(Point & { id: number }) | null>(null);
+  const walkedAt = useRef(0);
+
+  const [pings, setPings] = useState<number[]>([]);
+  useEffect(() => {
+    if (test || saved.path.length > 1 || saved.elapsedMs) return;
+    const timers = PINGED.map((w) => tiles.indexOf(w)).filter((i) => i >= 0).flatMap((i, n) => {
+      const at = PING_WAIT_MS + n * PING_EVERY_MS;
+      return [
+        setTimeout(() => { if (live.current.playing && !live.current.path.includes(i)) { sfx.chime(); setPings((all) => [...all, i]); } }, at),
+        setTimeout(() => setPings((all) => all.filter((p) => p !== i)), at + PING_MS),
+      ];
+    });
+    return () => timers.forEach(clearTimeout);
+  }, []);
+
   const go = (p: number[]) => {
     setFlight(null);
     if (p.length < path.length) setCheer(null);
@@ -359,6 +390,7 @@ function Round({ saved, making, test = false, onExit: exit, onAgain, onEdit }: {
 
   const tap = (i: number) => {
     if (phase !== 'play') return;
+    plan.current = null;
     // The castle takes him back to the start, but near the end it only waits for his last move.
     const castle = isRoundTrip(tiles) && tiles[i] === 'castle';
     // A church he can walk over again takes him there, and otherwise back to when he last stood on it.
@@ -370,6 +402,11 @@ function Round({ saved, making, test = false, onExit: exit, onAgain, onEdit }: {
     const step = tryStep(tiles, path, i, axe, fences, knight);
     if (step === null) return;
     if (step !== 'ok') { setSaid({ at: i, text: LINES[step] }); return; }
+    advance(i);
+  };
+
+  /** One legal step onto a tile. */
+  const advance = (i: number) => {
     go([...path, i]);
     const tile = tiles[i];
     if (isItem(tile)) setFlight({ id: Date.now(), item: tile, at: i, landed: false });
@@ -382,6 +419,41 @@ function Round({ saved, making, test = false, onExit: exit, onAgain, onEdit }: {
     if (!test) saveJourneyRun({ day, endedAt: now, durationMs: now - startedAt, energy: usesEnergy(tiles) });
     end('home', now, [...path, i]);
   };
+
+  /** Where the finger is, in tiles from the top left of the board. */
+  const pointOf = (e: PointerEvent): Point => {
+    const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    return { x: ((e.clientX - box.left) / box.width) * SIZE, y: ((e.clientY - box.top) / box.height) * SIZE };
+  };
+  const grab = (e: PointerEvent) => {
+    if (e.button !== 0 || finger.current) return;
+    const p = pointOf(e), way = plan.current ?? path;
+    if (Math.floor(p.y) * SIZE + Math.floor(p.x) !== way[way.length - 1]) return;
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    finger.current = { ...p, id: e.pointerId };
+    plan.current = way;
+  };
+  const draw = (e: PointerEvent) => {
+    const from = finger.current;
+    if (from?.id !== e.pointerId || !plan.current) return;
+    const to = pointOf(e), way = drag({ tiles, axe, fences }, plan.current, from, to);
+    finger.current = { ...to, id: e.pointerId };
+    if (way === plan.current) return;
+    plan.current = way;
+    setDrawn((n) => n + 1);
+  };
+  const release = (e: PointerEvent) => { if (finger.current?.id === e.pointerId) finger.current = null; };
+  useEffect(() => {
+    const way = plan.current;
+    if (!way || phase !== 'play') return;
+    const back = path.some((i, n) => way[n] !== i);
+    if (!back && way.length === path.length) { if (!finger.current) plan.current = null; return; }
+    const later = setTimeout(() => {
+      walkedAt.current = Date.now();
+      if (back) go(path.slice(0, -1)); else advance(way[path.length]);
+    }, Math.max(0, walkedAt.current + WALK_MS - Date.now()));
+    return () => clearTimeout(later);
+  }, [path, drawn, phase]);
 
   const end = (how: PlayRecord['end'], now: number, last: number[]) => {
     live.current.playing = false;
@@ -402,6 +474,7 @@ function Round({ saved, making, test = false, onExit: exit, onAgain, onEdit }: {
   /** For when real life got in the way: back on the castle with nothing recorded for this map yet. */
   const reset = () => {
     if (!wipe) { setWipe(true); setGiveUp(false); return; }
+    plan.current = null;
     const now = Date.now();
     const { rating, note } = feedback;
     track.current = { ...newTrack(track.current.resets + 1), rating, note };
@@ -418,6 +491,7 @@ function Round({ saved, making, test = false, onExit: exit, onAgain, onEdit }: {
 
   const showSolution = () => {
     if (!giveUp) { setGiveUp(true); setWipe(false); return; }
+    plan.current = null;
     const now = Date.now();
     end('solution', now, path);
     setEndedAt(now);
@@ -460,7 +534,9 @@ function Round({ saved, making, test = false, onExit: exit, onAgain, onEdit }: {
           : knight.beaten === foes.length ? <GoHome left={isRoundTrip(tiles) ? left - 1 : left} />
           : weapons ? <Hunt weapons={weapons} foes={foes} beaten={path.map((i) => tiles[i]).filter(isFoe)} pack={knight.pack} />
           : <Target beaten={knight.beaten} />}
-        <Board journey={journey} path={path} shine next={next} refused={said?.at} cheer={cheer} onTap={tap} />
+        <div class="hj-drag" onPointerDown={grab} onPointerMove={draw} onPointerUp={release} onPointerCancel={release}>
+          <Board journey={journey} path={path} shine pings={pings} next={next} refused={said?.at} cheer={cheer} onTap={tap} />
+        </div>
         {!test && <MapName name={name} level={journey.level} />}
         {hunting && <Status knight={knight} flight={flight} axe={axe} digs={digs} />}
         {flight && !flight.landed && <Flight key={flight.id} item={flight.item} at={flight.at} onLand={() => setFlight((f) => f && { ...f, landed: true })} />}
@@ -474,7 +550,7 @@ function Round({ saved, making, test = false, onExit: exit, onAgain, onEdit }: {
           </div>
         )}
         <div class="result-pair hj-tools">
-          <button type="button" class="btn-line" disabled={path.length === 1} onClick={() => go(path.slice(0, 1))}>Start over</button>
+          <button type="button" class="btn-line" disabled={path.length === 1} onClick={() => { plan.current = null; go(path.slice(0, 1)); }}>Start over</button>
           {free && onEdit && <button type="button" class="btn-line" onClick={onEdit}>Edit map</button>}
           {test ? <button type="button" class="btn-line" onClick={onExit}>End test</button>
             : <button type="button" class="btn-line" onClick={showSolution}>{giveUp ? 'Tap again' : 'Show solution'}</button>}

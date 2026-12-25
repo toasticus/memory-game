@@ -391,3 +391,15 @@ export function call(animal: Animal) {
   s.connect(master!);
   s.start();
 }
+
+/** A small bell, for each weapon when a new map opens in Hero's Journey. */
+export function chime() {
+  const c = audio(); if (!c) return;
+  const t = c.currentTime + 0.005;
+  for (const [hz, peak, decay] of [[1318.5, 0.32, 0.85], [2637, 0.08, 0.45], [3639, 0.07, 0.3], [7120, 0.03, 0.12]]) {
+    const o = c.createOscillator();
+    o.frequency.value = hz;
+    o.connect(env(c, t, peak, 0.004, decay));
+    o.start(t); o.stop(t + decay + 0.05);
+  }
+}

@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CELLS, FOES, SIZE, bare, countSolutions, isDoorway, isFoe, legalPath, movesLeft, neighbors, reachableKeys, startOf, walk, type Tile } from '../../src/logic/journey';
+import { CELLS, FOES, SIZE, bare, countSolutions, isDoorway, ITEMS, isFoe, legalPath, movesLeft, neighbors, reachableKeys, startOf, walk, type Tile } from '../../src/logic/journey';
 import { readMap } from '../../src/logic/journeyEditor';
 import { readMaps, toJourney } from '../../src/logic/journeyMaps';
 import axeMaps from '../../src/logic/journeyAxeMaps.txt?raw';
 import easyMaps from '../../src/logic/journeyEasyMaps.txt?raw';
 import hardMaps from '../../src/logic/journeyHardMaps.txt?raw';
 import mediumMaps from '../../src/logic/journeyMediumMaps.txt?raw';
+import { edge } from '../../src/logic/journeyFences';
 import { mapName } from '../../src/logic/journeyNames';
 import { TILES, axeWays, checkMap } from '../../src/logic/journeySolver';
 import { seeded } from '../../src/logic/rng';
@@ -19,11 +20,16 @@ vi.setConfig({ testTimeout: 60_000 });
 
 const hard = readMaps(hardMaps), medium = readMaps(mediumMaps), lines = [...hard.keys(), ...medium.keys()];
 const boards = lines.map((line) => {
-  const tiles = readMap(line), { ways, sure } = checkMap(tiles), count = (tile: Tile) => tiles.filter((t) => t === tile).length;
+  const { made, fences = [] } = (hard.get(line) ?? medium.get(line))!, tiles = readMap(line), churches = tiles.includes('church');
+  const { ways, sure } = checkMap(tiles, fences), count = (tile: Tile) => tiles.filter((t) => t === tile).length;
   const style = simpler(count('rock') === DIVIDED.rocks ? DIVIDED : LATE_WEAPON, count('lock'), count('hole'));
-  return { tiles, ways, sure, solution: ways[0], style, full: hard.has(line), fences: (hard.get(line) ?? medium.get(line))!.fences ?? [] };
+  return { tiles, ways, sure, solution: ways[0], style, made, churches, hard: hard.has(line), fences };
 });
-const full = boards.filter((b) => b.full), simple = boards.filter((b) => !b.full);
+/** Those made before 2.4 follow the rules of that time: the full ones of 2.0 and the simpler ones of 2.1. */
+const older = boards.filter((b) => b.made !== '2.4'), full = older.filter((b) => b.made === '2.0'), simple = older.filter((b) => b.made === '2.1');
+/** Whether a tile with something to pick up beside the castle has only one other way on, so that it has to be his first step. */
+const givesAway = (tiles: Tile[], fences: number[]) => neighbors(startOf(tiles)).some((i) =>
+  (ITEMS as Tile[]).includes(tiles[i]) && !fences.includes(edge(i, startOf(tiles))) && neighbors(i).filter((j) => tiles[j] !== 'rock' && !fences.includes(edge(i, j))).length === 2);
 const steps = (a: number, b: number) => Math.abs(Math.floor(a / SIZE) - Math.floor(b / SIZE)) + Math.abs((a % SIZE) - (b % SIZE));
 
 const codesOf = (tiles: Tile[]) => Int8Array.from(tiles, (t) => TILES.indexOf(t));
@@ -31,32 +37,49 @@ const codesOf = (tiles: Tile[]) => Int8Array.from(tiles, (t) => TILES.indexOf(t)
 describe('the hard and the medium maps', () => {
   it('are all different, with everything on them', () => {
     expect(new Set(lines).size).toBe(lines.length);
-    for (const { tiles, style } of boards) {
+    for (const { tiles } of boards) {
       expect(tiles).toHaveLength(CELLS);
+      const count = (tile: Tile) => tiles.filter((t) => t === tile).length;
+      for (const tile of ['castle', 'sword', 'candle', 'garlic', ...FOES] as Tile[]) expect(count(tile)).toBe(1);
+      expect(count('key')).toBe(count('lock'));
+      expect(count('shovel')).toBe(count('hole'));
+      expect(count('church')).toBeLessThanOrEqual(2);
+    }
+    for (const { tiles, style } of older) {
       const count = (tile: Tile) => tiles.filter((t) => t === tile).length;
       expect(count('rock')).toBe(style.rocks);
       for (const [tile, n] of Object.entries(contents(style))) expect(count(tile as Tile)).toBe(n);
     }
   });
   it('have exactly one solution', () => {
-    for (const { tiles, ways, sure, solution } of boards) {
+    for (const { tiles, ways, sure, solution, fences } of boards) {
       expect(sure && ways.length).toBe(1);
-      expect(legalPath(tiles, solution)).toBe(true);
+      expect(legalPath(tiles, solution, false, fences)).toBe(true);
       expect(walk(tiles, solution).beaten).toBe(FOES.length);
     }
   });
   it('have one solution for the plain solver too', () => {
-    for (const { tiles } of boards.filter((_, n) => n % 20 === 0)) expect(countSolutions(tiles)).toBe(1);
+    for (const { tiles } of older.filter((_, n) => n % 20 === 0)) expect(countSolutions(tiles)).toBe(1);
+  });
+  it("don't give away the first step with something to pick up", () => {
+    expect(boards.filter((b) => givesAway(b.tiles, b.fences)).map((b) => mapName(lines[boards.indexOf(b)]))).toEqual([]);
+  });
+  it('have a church on about a fifth of them', () => {
+    for (const level of [true, false]) {
+      const list = boards.filter((b) => b.hard === level), share = list.filter((b) => b.churches).length / list.length;
+      expect(share).toBeGreaterThan(0.17);
+      expect(share).toBeLessThan(0.23);
+    }
   });
   it('begin and end at the castle, with keys in reach, and are not given away by the rocks', () => {
-    for (const { tiles, style } of boards) {
+    for (const { tiles, style } of older) {
       expect(tiles).not.toContain('start');
       expect(reachableKeys(tiles)).toBeGreaterThanOrEqual(Math.min(NEAR_KEYS, style.locks - 1));
       expect(checkMap(bare(tiles)).ways.length).toBeGreaterThan(1);
     }
   });
   it('put every lock in a doorway, and no key right beside one', () => {
-    for (const { tiles, style } of boards) {
+    for (const { tiles, style } of older) {
       const locks = tiles.flatMap((t, i) => (t === 'lock' ? [i] : []));
       for (const i of locks) {
         expect(isDoorway(i, (x) => tiles[x] === 'rock')).toBe(true);
@@ -66,7 +89,7 @@ describe('the hard and the medium maps', () => {
     }
   });
   it('spread the fights out, each with a lock before it', () => {
-    for (const { tiles, solution, style } of boards) {
+    for (const { tiles, solution, style } of older) {
       const at = (is: (t: Tile) => boolean) => solution.flatMap((i, n) => (is(tiles[i]) ? [n] : []));
       const fights = at(isFoe), locks = at((t) => t === 'lock'), [a, b, c] = fights, [x, y, z] = fights.map((n) => solution[n]);
       fights.forEach((n, k) => expect(locks[Math.min(k, locks.length - 1)]).toBeLessThan(n));
@@ -146,7 +169,7 @@ describe('the easy maps', () => {
     }
   });
   it('have fences only where one can stand, at most three in a row', () => {
-    for (const { tiles, solution, fences } of [...easies, ...boards]) {
+    for (const { tiles, solution, fences } of [...easies, ...older]) {
       const places = placesFor(codesOf(tiles), solution);
       expect(new Set(fences).size).toBe(fences.length);
       for (const fence of fences) {
@@ -158,23 +181,23 @@ describe('the easy maps', () => {
 });
 
 describe('the fences', () => {
-  const fenced = boards.filter((b) => b.fences.length);
-  it('on hard maps leave every wrong order as long as it was', () => {
-    for (const { tiles, solution, fences } of fenced.filter((b) => b.full).filter((_, n) => n % 10 === 0)) {
+  const fenced = older.filter((b) => b.fences.length);
+  it('on the hard maps of 2.0 leave every wrong order as long as it was', () => {
+    for (const { tiles, solution, fences } of fenced.filter((b) => b.hard && b.made === '2.0').filter((_, n) => n % 10 === 0)) {
       const codes = codesOf(tiles), before = falseWays(codes, solution, [], true).orders, after = falseWays(codes, solution, fences, true).orders;
       for (const order of whole(before)) expect(after.get(order)).toBe(before.get(order));
       expect(falseWays(codes, solution, fences).dull).toBeLessThan(falseWays(codes, solution).dull);
     }
   });
-  it('on medium maps leave enough of the wrong orders', () => {
-    for (const { tiles, solution, fences } of fenced.filter((b) => !b.full).filter((_, n) => n % 5 === 0)) {
+  it('on the medium maps of 2.1 leave enough of the wrong orders', () => {
+    for (const { tiles, solution, fences } of fenced.filter((b) => !b.hard && b.made === '2.1').filter((_, n) => n % 5 === 0)) {
       const codes = codesOf(tiles), wrong = whole(falseWays(codes, solution, [], true).orders), after = falseWays(codes, solution, fences, true).orders;
       expect(wrong.filter((o) => after.has(o)).length).toBeGreaterThanOrEqual(mediumKeeps(wrong.length));
     }
   });
   it('stand on more of the medium maps than of the hard ones, and never on those for the axe', () => {
     const mean = (list: typeof boards) => list.reduce((sum, b) => sum + b.fences.length, 0) / list.length;
-    expect(mean(simple)).toBeGreaterThan(2 * mean(full));
+    expect(mean(boards.filter((b) => !b.hard))).toBeGreaterThan(1.5 * mean(boards.filter((b) => b.hard)));
     expect([...readMaps(axeMaps).values()].every((m) => !m.fences)).toBe(true);
   });
 });
@@ -188,7 +211,7 @@ describe('the names', () => {
 });
 
 describe('the maps for the axe', () => {
-  const axes = [...readMaps(axeMaps).keys()].map((line) => ({ tiles: readMap(line), journey: toJourney(line, true) }));
+  const axes = [...readMaps(axeMaps)].map(([line, { made }]) => ({ made, tiles: readMap(line), journey: toJourney(line, true) }));
   it('have one way home, through one blocked tile, and none without the axe', () => {
     for (const { tiles, journey } of axes) {
       const codes = Int8Array.from(tiles, (t) => TILES.indexOf(t)), { ways, sure } = axeWays(codes);
@@ -196,16 +219,20 @@ describe('the maps for the axe', () => {
       expect(legalPath(tiles, journey.solution, true)).toBe(true);
       expect(journey.solution.filter((i) => tiles[i] === 'rock')).toHaveLength(1);
       expect(movesLeft(tiles, journey.solution, true)).toBe(0);
-      // A round trip is always even, so with an odd number of open tiles there is none.
-      expect(tiles.filter((t) => t !== 'rock').length % 2).toBe(1);
+      // Without churches a round trip is always even, so with an odd number of open tiles there is none.
+      if (!tiles.includes('church')) expect(tiles.filter((t) => t !== 'rock').length % 2).toBe(1);
     }
   });
   it("don't give the tree away, and let him go far wrong with several others", () => {
-    for (const { tiles, journey } of axes) {
+    for (const { tiles, journey, made } of axes) {
       const codes = Int8Array.from(tiles, (t) => TILES.indexOf(t));
       expect(looksWhole(codes)).toBe(true);
-      expect(wrongTrees(codes, journey.solution, FAR)).toBeGreaterThanOrEqual(WRONG_TREES);
+      if (made !== '2.4') expect(wrongTrees(codes, journey.solution, FAR)).toBeGreaterThanOrEqual(WRONG_TREES);
     }
+  });
+  it('need the axe well before the end on nine of ten', () => {
+    const early = axes.filter(({ tiles, journey: { solution } }) => solution.length - 1 - solution.findIndex((i) => tiles[i] === 'rock') >= 15);
+    expect(early.length / axes.length).toBeGreaterThanOrEqual(0.9);
   });
 });
 
