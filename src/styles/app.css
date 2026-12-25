@@ -781,7 +781,10 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .hj-feedback .btn-line, .hj-feedback .btn-ink { min-width: 0; padding: 0 4px; }
 .hj-feedback .btn-line[aria-pressed='true'] { background: var(--hj-here); border: 2px solid var(--hj-trail); }
 .hj-feedback label { display: flex; flex-direction: column; gap: 5px; }
-.hj-feedback textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--gold); border-radius: 0; background: var(--card); color: var(--ink); font: 17px/1.3 var(--body); resize: vertical; }
+.hj-feedback textarea, .hj-stuck textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--gold); border-radius: 0; background: var(--card); color: var(--ink); font: 17px/1.3 var(--body); resize: vertical; }
+.hj-stuck { padding: 13px 14px; display: flex; flex-direction: column; gap: 9px; scroll-margin: 10px; }
+.hj-stuck label { display: flex; flex-direction: column; gap: 6px; font-size: 17.5px; }
+.hj-stuck .btn-ink { min-height: 44px; }
 .hj-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .hj-pair > :only-child { grid-column: span 2; }
 /* Tutorials: a window before each, and captions over the board. */
