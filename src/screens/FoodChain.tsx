@@ -3,7 +3,7 @@ import { ACTIVITIES, useApp } from '../store/app';
 import { ActivityHeader } from './Activity';
 import { Result } from './Result';
 import {
-  COLS, EATS, EMOJI, FC_LEVELS, MAX_MISTAKES, MISTAKE_COST, NEEDS, QUEUE_LEN, ROWS, check, currentFcLevel, fcPoints,
+  COLS, EMOJI, FC_LEVELS, MAX_MISTAKES, MISTAKE_COST, QUEUE_LEN, ROWS, check, currentFcLevel, fcPoints,
   anyFits, hidesNow, clearRows, dealUnlimited, makeFcPuzzle, neighbours, randomBase, startBoard,
   unlimitedPoints, unlimitedTileMs,
   type Board, type FcPuzzle, type Spot, type Tile,
@@ -12,6 +12,8 @@ import type { FoodChainRoundStats } from '../model/types';
 import * as sfx from '../logic/sfx';
 
 /**
+ * Food Chain 2.12: the tile to place is a large board-style tile under NEXT, with the one after it, small, under THEN;
+ * tiles left, difficulty and mistakes stack at the right. The eats panel is gone.
  * Food Chain 2.11: tiles hide by count, like Hidden Pipes: once 4 / 3 / 2 / 1 newer tiles are placed (Easy to Very Hard).
  * The hide-delay buttons gave way to a Practice checkbox.
  * Food Chain 2.7: Unlimited Chain, an endless mode picked on the intro screen. A full row with a full row above it
@@ -143,7 +145,6 @@ function Round({ level, practice, unlimited, puzzle, startedAt, onExit, onAgain 
   const visible = practice ? null : lvl.visible;
   /** Every placement so far, newest last: the keys it hides and the row shift when it was placed. */
   const laid = useRef<{ keys: string[]; since: number }[]>([]);
-  const snails = lvl.snails[1] > 0;
   const [board, setBoard] = useState<Board>(() => startBoard(puzzle.base));
   // The tiles dealt so far. A normal round has its whole queue; an Unlimited one deals the next tile as it goes.
   const [queue, setQueue] = useState<Tile[]>(() => {
@@ -462,42 +463,32 @@ function Round({ level, practice, unlimited, puzzle, startedAt, onExit, onAgain 
   }
 
   const canDrop = !busy && phase.k === 'play';
-  const foods = current ? EATS[current].filter((x) => snails || x !== 'snail') : [];
 
   return (
     <div class="screen activity food-chain">
       <ActivityHeader title={info.title} onExit={onExit} startedAt={startedAt} stopped={stopped} />
       <div class="fc-body">
-        <div class="fc-status">
-          {unlimited
-            ? <span class="fc-left"><b>{placed}</b> placed</span>
-            : <span class="fc-left"><b>{QUEUE_LEN - idx}</b> {QUEUE_LEN - idx === 1 ? 'tile' : 'tiles'} left</span>}
-          <span class="sc muted fc-small">{lvl.name.toLowerCase()}</span>
-          <span class="fc-misses" role="img" aria-label={`${mistakes} of ${MAX_MISTAKES} mistakes`}>
-            {Array.from({ length: MAX_MISTAKES }, (_, k) => <Miss key={k} used={k < mistakes} />)}
-          </span>
-        </div>
-        <div class="fc-boxes">
-          <div class="deco fc-next">
-            <span class="sc muted fc-small">next</span>
-            <span class={`fc-next-tile${next ? ` t-${next}` : ''}`}>
-              <span class="fc-emoji-small" aria-label={next ? `Next: ${next}` : 'Nothing next'}>{next ? EMOJI[next] : '·'}</span>
+        <div class="fc-top">
+          <div class="deco fc-deal">
+            <span class="fc-deal-word" aria-hidden="true">{[...'NEXT'].map((ch, i) => <span key={i}>{ch}</span>)}</span>
+            <span class={`fc-deal-tile${current ? ` t-${current}` : ''}`}>
+              <span class="fc-emoji" aria-label={current ? `Place now: ${current}` : 'Done'}>{current ? EMOJI[current] : ''}</span>
             </span>
           </div>
-          <div class={`deco fc-cur${current ? ` t-${current}` : ''}`}>
-            <span class="sc muted fc-small">now</span>
-            {current && (
-              <span class="fc-eats">
-                {current === 'plant'
-                  ? <><span class="fc-foods" aria-label="goes anywhere">🌍</span>{snails && <span class="fc-except">except above {EMOJI.snail}</span>}</>
-                  : <>
-                      <span class="sc muted fc-small">eats</span>
-                      <span class="fc-foods">{foods.map((x) => EMOJI[x]).join(' ')}</span>
-                      {NEEDS[current] > 1 && <b class="fc-x2" aria-label={`needs ${NEEDS[current]}`}>{NEEDS[current]}×</b>}
-                    </>}
-              </span>
-            )}
-            <span class="fc-emoji-big" aria-label={current ? `Now: ${current}` : 'Done'}>{current ? EMOJI[current] : ''}</span>
+          <div class="fc-then">
+            <span class="fc-then-word" aria-hidden="true">{[...'THEN'].map((ch, i) => <span key={i}>{ch}</span>)}</span>
+            <span class={`fc-deal-after${next ? ` t-${next}` : ''}`}>
+              <span class="fc-emoji" aria-label={next ? `Then: ${next}` : 'Nothing after'}>{next ? EMOJI[next] : ''}</span>
+            </span>
+          </div>
+          <div class="fc-info">
+            {unlimited
+              ? <span class="fc-left"><b>{placed}</b> placed</span>
+              : <span class="fc-left"><b>{QUEUE_LEN - idx}</b> {QUEUE_LEN - idx === 1 ? 'tile' : 'tiles'} left</span>}
+            <span class="sc muted fc-small">{lvl.name.toLowerCase()}</span>
+            <span class="fc-misses" role="img" aria-label={`${mistakes} of ${MAX_MISTAKES} mistakes`}>
+              {Array.from({ length: MAX_MISTAKES }, (_, k) => <Miss key={k} used={k < mistakes} />)}
+            </span>
           </div>
         </div>
         {(lvl.tileS !== null || unlimited) && (

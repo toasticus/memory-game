@@ -888,3 +888,19 @@ html:has(.hj-success) { overflow-x: clip; }
 .hj-code { gap: 10px; }
 .hj-code input { width: 100%; box-sizing: border-box; height: 58px; border: 1px solid var(--gold); border-radius: 0; background: var(--card); color: var(--ink); font: 600 32px/1 var(--display); letter-spacing: .28em; text-indent: .28em; text-align: center; }
 .hj-code-note { min-height: 1.3em; }
+/* 2.12: the tile to place, labelled NEXT, as a board-style tile; the one after it small beside the panel; status to the right */
+.fc-top { display: flex; align-items: flex-end; gap: 10px; }
+.fc-deal { flex: none; display: flex; flex-direction: column; gap: 5px; padding: 8px 10px 10px; }
+.fc-deal-word { display: flex; justify-content: space-between; width: 70px; font: 600 16px/1 var(--display); color: var(--ink); }
+.fc-deal-tile, .fc-deal-after { display: grid; place-items: center; background: var(--slot); border: 1px solid rgba(var(--gold-rgb), .55); }
+.fc-deal-tile { width: 70px; height: 70px; font-size: 42px; line-height: 1; }
+.fc-then { flex: none; display: flex; flex-direction: column; gap: 4px; margin: 0 0 11px 8px; }
+.fc-then-word { display: flex; justify-content: space-between; width: 41px; font: 600 11px/1 var(--display); color: var(--muted); }
+.fc-deal-after { width: 41px; height: 41px; font-size: 24px; line-height: 1; }
+.fc-deal-tile.t-bear, .fc-deal-after.t-bear { background: var(--t-bear); }
+.fc-deal-tile.t-duck, .fc-deal-after.t-duck { background: var(--t-duck); }
+.fc-deal-tile.t-fish, .fc-deal-after.t-fish { background: var(--t-fish); }
+.fc-deal-tile.t-plant, .fc-deal-after.t-plant { background: var(--t-plant); }
+.fc-deal-tile.t-snail, .fc-deal-after.t-snail { background: var(--t-snail); }
+.fc-info { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-end; gap: 5px; margin-bottom: 11px; text-align: right; }
+.fc-info .fc-misses { margin-left: 0; }
