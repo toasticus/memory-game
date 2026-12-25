@@ -26,7 +26,8 @@ import { CheckRow } from './HiddenPipes';
 import { MapEditor } from './MapEditor';
 
 /**
- * Hero's Journey 2.12: special maps, each built around an idea, in one of every four games on Hard and Very Hard. They have
+ * Hero's Journey 2.13: shorter rules on the intro, since the tutorials teach the rest.
+ * 2.12: special maps, each built around an idea, in one of every four games on Hard and Very Hard. They have
  * a title, and there can be several of the same monster, also in the map editor.
  * 2.11: after "I'm stuck" he can write what he noticed, in a box below the board. It is kept with that moment.
  * 2.10: a tab with the hardest maps, to pick from. Each keeps its own path and time until he is home,
@@ -179,20 +180,19 @@ function Intro({ making, onStart, onContinue, onEdit, onTeach, onTake, onExit }:
       {options.tab === 'challenge' ? <Challenges onTake={onTake} /> : <div class="fc-intro fade-in-late">
         <div class="deco fc-rules">
           <h2>How to play</h2>
-          <p>The knight sets out from his castle. Lead him through every tile once, and back home at the end.</p>
+          <p>The knight sets out from his castle on an adventure. Lead him through every tile once, and back home at the end.</p>
           <div class="hj-legend">
             {level !== 'easy' && row(['shovel', 'hole'], 'A shovel gets him across one hole.')}
             {row(['key', 'lock'], 'A key opens one lock.')}
-            {level !== 'easy' && row(['church'], "He can walk over a church twice, but can't turn straight around onto it.")}
-            {row(['sword', 'zombie'], 'He needs the sword to defeat the zombie.')}
-            {row(['candle', 'ghost'], 'With the candle, he casts a spell on the ghost.')}
-            {row(['garlic', 'vampire'], 'The vampire takes the sword and the garlic.')}
+            {level !== 'easy' && row(['church'], 'He can pass through a church tile twice.')}
+            {row(['sword', 'zombie'], 'He needs the sword to defeat zombies.')}
+            {row(['candle', 'ghost'], 'With the candle, he casts a spell on ghosts.')}
+            {row(['garlic', 'vampire'], 'He needs the sword and the garlic to defeat vampires.')}
             <span class="hj-row"><span class="hj-tile is-fence"><FencePicture /></span></span><span>He can't climb over fences.</span>
-            {axe && row(['axe', 'rock'], 'On some maps he sets out with an axe. It cuts a way through one blocked tile, and he will need it.')}
+            {axe && row(['axe', 'rock'], 'The axe can be used to cut a path through one forest tile.')}
           </div>
-          <p>He keeps the sword, the candle and the garlic, but can carry only one {level === 'easy' ? 'key' : 'shovel and one key'} at a time. Tiles he can enter next are outlined in blue. Tap a tile, or drag him along. Tap anywhere on his path to go back there, or tap the castle to start over. If you get stuck, a clue shows a piece of the right path.</p>
         </div>
-        <span class="fc-note center">{tutorials ? 'Three small maps teach the rules, a few at a time.' : 'Every board has exactly one solution. Leave any time and your path is saved.'}</span>
+        {tutorials && <span class="fc-note center">Three small maps teach the rules, a few at a time.</span>}
         {tutorials ? (
           <div class="fc-setting">
             <span class="sc muted fc-small">tutorial</span>
