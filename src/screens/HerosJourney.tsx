@@ -27,7 +27,9 @@ import { CheckRow } from './HiddenPipes';
 import { MapEditor } from './MapEditor';
 
 /**
- * Hero's Journey 2.14: a map ends with a brass fanfare, three fireworks over the board and his time in large letters.
+ * Hero's Journey 2.15: after a map, one button opens a window to pick the level of the next one. The clock stays
+ * only when he didn't get home. Very Hard is called Expert.
+ * 2.14: a map ends with a brass fanfare, three fireworks over the board and his time in large letters.
  * Tutorials and tests of a map keep the short chime.
  * 2.13: shorter rules on the intro, since the tutorials teach the rest.
  * 2.12: special maps, each built around an idea, in one of every four games on Hard and Very Hard. They have
@@ -94,12 +96,14 @@ export function HerosJourney({ onExit }: { onExit: () => void }) {
   /** His path in the last test. */
   const [trail, setTrail] = useState<number[]>();
   const tryOut = (journey: Journey) => { sfx.unlockAudio(); setTest({ id: Date.now(), journey }); setEditing('last'); window.scrollTo(0, 0); };
-  const start = async () => {
+  /** A new map, of the level last chosen or a new choice. */
+  const start = async (level = savedOptions().level) => {
     if (making) return;
     sfx.unlockAudio(); // has to happen during the tap, before any wait
     leaveUnfinished();
+    saveOptions({ ...savedOptions(), level });
     setMaking(true);
-    const journey = await takeJourney(savedOptions().level, true);
+    const journey = await takeJourney(level, true);
     setMaking(false);
     open({ journey, path: [journey.solution[0]], elapsedMs: 0 });
   };
@@ -115,14 +119,14 @@ export function HerosJourney({ onExit }: { onExit: () => void }) {
     setChallenge({ id: Date.now(), map, saved: challengeProgress()[map.id].left ?? { journey, path: [journey.solution[0]], elapsedMs: 0 } });
     window.scrollTo(0, 0);
   };
-  if (challenge) return <Round key={challenge.id} challenge={challenge.map} saved={challenge.saved} making={false} onExit={() => { setChallenge(null); window.scrollTo(0, 0); }} onAgain={() => take(challenge.map)} />;
+  if (challenge) return <Round key={challenge.id} challenge={challenge.map} saved={challenge.saved} making={false} onExit={() => { setChallenge(null); window.scrollTo(0, 0); }} onMenu={onExit} onAgain={() => take(challenge.map)} />;
   if (test) {
     const back = (path: number[]) => { setTest(null); setTrail(path); window.scrollTo(0, 0); };
     return <Round key={test.id} test saved={{ journey: test.journey, path: [startOf(test.journey.tiles)], elapsedMs: 0 }} making={false} onExit={back} onAgain={() => tryOut(test.journey)} />;
   }
   if (editing) return <MapEditor open={editing === 'last' ? undefined : editing} trail={trail} onExit={() => setEditing(null)} onTest={tryOut} />;
-  if (!game) return <Intro onExit={onExit} making={making} onStart={start} onContinue={open} onEdit={() => edit('last')} onTeach={teach} onTake={take} />;
-  return <Round key={game.id} saved={game} making={making} onExit={onExit} onAgain={start} onEdit={() => edit(game.journey)} />;
+  if (!game) return <Intro onExit={onExit} making={making} onStart={() => start()} onContinue={open} onEdit={() => edit('last')} onTeach={teach} onTake={take} />;
+  return <Round key={game.id} saved={game} making={making} onExit={onExit} onMenu={onExit} onAgain={start} onOptions={() => { setGame(null); window.scrollTo(0, 0); }} onEdit={() => edit(game.journey)} />;
 }
 
 /** Keeps the record of an unfinished board that is about to make way for a new one. */
@@ -331,6 +335,33 @@ function FeedbackButton({ feedback: { rating, note }, over, onTell, onMark, onOp
   );
 }
 
+/** The main button after a map, with a window to pick the level of the next one. */
+function NextMap({ played, making, onPick, onOptions }: { /** The level of the map just played. */ played?: Level; making: boolean; onPick: (level: Level) => void; onOptions: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const close = () => dialog.current!.close();
+  return (
+    <>
+      <button type="button" class="btn-ink btn-wide" disabled={making} onClick={() => dialog.current!.showModal()}>{making ? MAKING : 'Play another map'}</button>
+      <dialog ref={dialog} class="hj-feedback hj-next" aria-label="Play another map" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
+        <div class="deco">
+          <h2>Play another map</h2>
+          <div class="fc-choices fc-levels" role="group" aria-label="Level">
+            {LEVELS.map((l) => (
+              <button key={l.id} type="button" class={l.id === played ? 'played' : undefined} onClick={() => { close(); onPick(l.id); }}>
+                {l.name}{l.id === played && <span>just played</span>}
+              </button>
+            ))}
+          </div>
+          <div class="hj-pair">
+            <button type="button" class="btn-line" onClick={onOptions}>Options</button>
+            <button type="button" class="btn-line" onClick={close}>Cancel</button>
+          </div>
+        </div>
+      </dialog>
+    </>
+  );
+}
+
 /** After "I'm stuck", asks what he noticed. It stands below the board, so that he can look at the map while he writes. */
 function StuckNote({ why, onWrite, onDone }: { why?: string; onWrite: (why: string) => void; onDone: () => void }) {
   const box = useRef<HTMLDivElement>(null), field = useRef<HTMLTextAreaElement>(null);
@@ -399,7 +430,7 @@ type Phase = 'play' | 'home' | 'shown';
 const TIP_MOVES = 2;
 
 /** One board. A `test` of a map from the editor isn't saved or counted, and exits to the editor. The same goes for a tutorial, which exits to the intro. */
-function Round({ saved, making, test = false, challenge, lesson, onTeach, onExit: exit, onAgain, onEdit }: { saved: SavedJourney; making: boolean; test?: boolean; /** A map from the list of the hardest, which keeps its own progress and gives no help. */ challenge?: Challenge; lesson?: Lesson; /** Opens another tutorial. */ onTeach?: (lesson: Lesson) => void; /** Gets the path he took. */ onExit: (path: number[]) => void; onAgain: () => void; onEdit?: () => void }) {
+function Round({ saved, making, test = false, challenge, lesson, onTeach, onExit: exit, onAgain, onOptions, onMenu, onEdit }: { saved: SavedJourney; making: boolean; test?: boolean; /** A map from the list of the hardest, which keeps its own progress and gives no help. */ challenge?: Challenge; lesson?: Lesson; /** Opens another tutorial. */ onTeach?: (lesson: Lesson) => void; /** Gets the path he took. */ onExit: (path: number[]) => void; /** The same map, or a new one of this level. */ onAgain: (level?: Level) => void; /** Opens the intro. */ onOptions?: () => void; /** Leaves the game. */ onMenu?: () => void; onEdit?: () => void }) {
   const { day, openDailyStats } = useApp();
   const { journey } = saved;
   const { tiles, solution, axe, fences } = journey;
@@ -687,7 +718,7 @@ function Round({ saved, making, test = false, challenge, lesson, onTeach, onExit
           <div class="result-actions">
             {following && <button type="button" class="btn-ink btn-wide" onClick={() => onTeach!(following)}>Next: {following.title}</button>}
             <div class="result-pair hj-tools">
-              <button type="button" class="btn-line" onClick={onAgain}>Play again</button>
+              <button type="button" class="btn-line" onClick={() => onAgain()}>Play again</button>
               <button type="button" class="btn-line" onClick={onExit}>{following ? 'Back' : 'Choose a map'}</button>
             </div>
           </div>
@@ -700,21 +731,26 @@ function Round({ saved, making, test = false, challenge, lesson, onTeach, onExit
     const home = phase === 'home';
     return (
       <div class="screen activity heros-journey">
-        <ActivityHeader title={info.title} onExit={onExit} startedAt={startedAt} stopped={endedAt} />
+        <ActivityHeader title={info.title} onExit={onExit} startedAt={home && !test ? undefined : startedAt} stopped={endedAt} />
         <div class="result fade-in">
           <span class="sc big-label" role="status">{home ? (challenge ? 'challenge beaten' : 'journey complete') : 'the way home'}</span>
           {home && <span class="pts">{seconds >= 60 && `${Math.floor(seconds / 60)} min `}{seconds % 60} s</span>}
-          <span class="muted" style={{ fontSize: '17px' }}>{test ? 'A test of your map' : home ? 'No points yet: this game is still being tested' : 'This was the only path to the castle'}</span>
+          {(test || !home) && <span class="muted" style={{ fontSize: '17px' }}>{test ? 'A test of your map' : 'This was the only path to the castle'}</span>}
           {home && celebrated ? <Victory time={clock(endedAt! - startedAt)}><Board journey={journey} path={path} /></Victory> : <Board journey={journey} path={home ? path : solution} />}
           {!test && <MapName name={name} title={challenge?.title ?? journey.title} level={journey.level} />}
           <div class="result-actions">
-            {!test && <FeedbackButton feedback={feedback} over onTell={tell} onMark={mark} />}
-            <button type="button" class="btn-ink btn-wide" onClick={onExit}>{test ? 'Back to the editor' : challenge ? 'Back to the challenges' : 'Back to menu'}</button>
-            <div class="result-pair hj-tools">
-              <button type="button" class="btn-line" disabled={making} onClick={onAgain}>{making ? MAKING : test ? 'Test again' : 'Play again'}</button>
-              {free && onEdit && <button type="button" class="btn-line" onClick={onEdit}>Edit map</button>}
-              {!test && <button type="button" class="btn-line" onClick={() => openDailyStats('heros-journey')}>Daily stats</button>}
-            </div>
+            {test ? <>
+              <button type="button" class="btn-ink btn-wide" onClick={onExit}>Back to the editor</button>
+              <button type="button" class="btn-line" onClick={() => onAgain()}>Test again</button>
+            </> : <>
+              {challenge ? <button type="button" class="btn-ink btn-wide" onClick={onExit}>Play another map</button> : <NextMap played={journey.level} making={making} onPick={onAgain} onOptions={onOptions!} />}
+              <div class="result-pair hj-tools">
+                {free && onEdit && <button type="button" class="btn-line" onClick={onEdit}>Edit map</button>}
+                <button type="button" class="btn-line" onClick={() => openDailyStats('heros-journey')}>Stats</button>
+                <button type="button" class="btn-line" onClick={onMenu}>Menu</button>
+              </div>
+              <FeedbackButton feedback={feedback} over onTell={tell} onMark={mark} />
+            </>}
           </div>
         </div>
       </div>

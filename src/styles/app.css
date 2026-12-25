@@ -876,3 +876,12 @@ html:has(.hj-success) { overflow-x: clip; }
 .hj-show.switched .hj-success b, .hj-show.switched .hj-time { transition-duration: .13s; }
 .hj-show.map .hj-dusk, .hj-show.map .hj-success b, .hj-show.map .hj-time { opacity: 0; }
 @media (prefers-reduced-motion: reduce) { @keyframes hj-success { 0% { opacity: 0; } } }
+
+/* The levels' names are short here, so all four buttons are equally wide. */
+.heros-journey .fc-levels:not(.hj-lessons) button { flex: 1 1 0; min-width: 0; padding: 0; }
+.hj-next .deco { gap: 12px; }
+.hj-next .fc-levels { gap: 6px; }
+.hj-next .fc-levels button { min-height: 56px; border-color: var(--gold); }
+.hj-next .fc-levels .played { border: 1.5px solid var(--gold); background: rgba(var(--gold-rgb), .2); }
+.hj-next .played span { display: block; font: italic 400 13px/1 var(--body); color: var(--gold-dark); }
+@media (max-width: 379px) { .hj-next .fc-levels button { font-size: 15.5px; } .hj-next .played span { font-size: 12px; } }
