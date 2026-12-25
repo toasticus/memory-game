@@ -26,7 +26,8 @@ import { CheckRow } from './HiddenPipes';
 import { MapEditor } from './MapEditor';
 
 /**
- * Hero's Journey 2.10: a tab with the hardest maps, to pick from. Each keeps its own path and time until he is home,
+ * Hero's Journey 2.11: after "I'm stuck" he can write what he noticed, in a box below the board. It is kept with that moment.
+ * 2.10: a tab with the hardest maps, to pick from. Each keeps its own path and time until he is home,
  * and has a check mark after that. They have no clues, no solution to look at, and can't be opened in the editor.
  * 2.9: two clues for each map. The first shows eight tiles from the middle of the right path, the second its
  * first eight. They don't tell which way he walks, and the record of the game says when he asked for them.
@@ -325,6 +326,21 @@ function FeedbackButton({ feedback: { rating, note }, over, onTell, onMark, onOp
   );
 }
 
+/** After "I'm stuck", asks what he noticed. It stands below the board, so that he can look at the map while he writes. */
+function StuckNote({ why, onWrite, onDone }: { why?: string; onWrite: (why: string) => void; onDone: () => void }) {
+  const box = useRef<HTMLDivElement>(null), field = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => { field.current!.focus({ preventScroll: true }); box.current!.scrollIntoView({ block: 'nearest' }); }, []);
+  return (
+    <div ref={box} class="deco hj-stuck" role="group" aria-label="I'm stuck" onKeyDown={(e) => { if (e.key === 'Escape') onDone(); }}>
+      <label>
+        <span><b>I'm stuck.</b> What did you notice?</span>
+        <textarea ref={field} rows={2} value={why ?? ''} onInput={(e) => onWrite(e.currentTarget.value)} />
+      </label>
+      <button type="button" class="btn-ink" onClick={onDone}>Done</button>
+    </div>
+  );
+}
+
 /** The sound of stepping onto a tile. */
 function stepSound(tile: Tile) {
   if (tile === 'ham') sfx.crunch();
@@ -411,6 +427,9 @@ function Round({ saved, making, test = false, challenge, lesson, onTeach, onExit
     setPausedAt(undefined);
     setStartedAt((t) => t + gone);
   };
+  /** He has marked that he is stuck and is writing down why. Until then he stays where he is. */
+  const [stuck, setStuck] = useState(false);
+  const explaining = useRef(false);
   /** Wiping the record takes a second tap too. */
   const [wipe, setWipe] = useState(false);
 
@@ -598,8 +617,15 @@ function Round({ saved, making, test = false, challenge, lesson, onTeach, onExit
     track.current = { ...track.current, ...all };
     if (endedAt) amend(endedAt, all); else save();
   };
-  const mark = (kind: Mark['kind']) =>
+  const mark = (kind: Mark['kind']) => {
     tell({ marks: [...(feedback.marks ?? []), { kind, ms: (endedAt ?? paused.current ?? Date.now()) - startedAt, path }] });
+    if (kind === 'stuck') { plan.current = null; explaining.current = true; setStuck(true); }
+  };
+  /** Puts his words with the moment he marked last. */
+  const explain = (why: string) => tell({ marks: feedback.marks!.map((m, i, all) => (i === all.length - 1 ? { ...m, why: why || undefined } : m)) });
+  /** The clock goes on once the window is closed, or once he has written what he noticed. */
+  const feedbackClosed = () => { if (!explaining.current) resume(); };
+  const explained = () => { explaining.current = false; setStuck(false); resume(); };
 
   const nextClue = CLUES[clues.length];
   const askClue = () => {
@@ -698,7 +724,7 @@ function Round({ saved, making, test = false, challenge, lesson, onTeach, onExit
           : knight.beaten === foes.length ? <GoHome left={isRoundTrip(tiles) ? left - 1 : left} peace={!foes.length} />
           : weapons ? <Hunt weapons={weapons} foes={foes} beaten={path.map((i) => tiles[i]).filter(isFoe)} pack={knight.pack} />
           : <Target beaten={knight.beaten} />}
-        <div class="hj-stage">
+        <div class="hj-stage" inert={stuck}>
           <div class="hj-drag" onPointerDown={grab} onPointerMove={draw} onPointerUp={release} onPointerCancel={release}>
             <Board journey={journey} path={path} clues={shownClues} shine pings={pings} next={next} refused={said?.at} cheer={cheer} onTap={tap} />
           </div>
@@ -706,6 +732,7 @@ function Round({ saved, making, test = false, challenge, lesson, onTeach, onExit
           {lesson && <span class="visually-hidden" aria-live="polite">{tip?.text}</span>}
         </div>
         {!test && <MapName name={name} kind={challenge?.title} level={journey.level} />}
+        {stuck && <StuckNote why={feedback.marks?.[feedback.marks.length - 1]?.why} onWrite={explain} onDone={explained} />}
         {hunting && <Status knight={knight} flight={flight} axe={axe} digs={digs} locks={locks} peace={!foes.length && !tiles.some((t) => WEAPON_ITEMS.includes(t))} ringing={ringing} />}
         {flight && !flight.landed && <Flight key={flight.id} item={flight.item} at={flight.at} onLand={() => setFlight((f) => f && { ...f, landed: true })} />}
         {/* While he hunts he doesn't speak. His lines may come back as captions over the board. */}
@@ -717,21 +744,23 @@ function Round({ saved, making, test = false, challenge, lesson, onTeach, onExit
               : <span class="fc-note">{left} {left === 1 ? 'tile' : 'tiles'} left. Tap his path to go back.</span>}
           </div>
         )}
-        <div class="result-pair hj-tools">
-          <button type="button" class="btn-line" disabled={path.length === 1} onClick={() => { plan.current = null; go(path.slice(0, 1)); }}>Start over</button>
-          {challenge && <button type="button" class="btn-line" onClick={reset}>{wipe ? 'Tap again' : 'Reset data'}</button>}
-          {!test && !challenge && <button type="button" class="btn-line" disabled={!nextClue} onClick={askClue}>{asking ? 'Tap again' : !nextClue ? 'No more clues' : clues.length ? 'Second clue' : 'Clue'}</button>}
-          {test ? <button type="button" class="btn-line" onClick={onExit}>{lesson ? 'End tutorial' : 'End test'}</button>
-            : challenge ? <FeedbackButton feedback={feedback} onTell={tell} onMark={mark} onOpen={pause} onClose={resume} />
-            : <button type="button" class="btn-line" onClick={showSolution}>{giveUp ? 'Tap again' : 'Show solution'}</button>}
-        </div>
-        {!test && !challenge && (
+        {!stuck && <>
           <div class="result-pair hj-tools">
-            {free && onEdit && <button type="button" class="btn-line" onClick={onEdit}>Edit map</button>}
-            <button type="button" class="btn-line" onClick={reset}>{wipe ? 'Tap again' : 'Reset data'}</button>
-            <FeedbackButton feedback={feedback} onTell={tell} onMark={mark} onOpen={pause} onClose={resume} />
+            <button type="button" class="btn-line" disabled={path.length === 1} onClick={() => { plan.current = null; go(path.slice(0, 1)); }}>Start over</button>
+            {challenge && <button type="button" class="btn-line" onClick={reset}>{wipe ? 'Tap again' : 'Reset data'}</button>}
+            {!test && !challenge && <button type="button" class="btn-line" disabled={!nextClue} onClick={askClue}>{asking ? 'Tap again' : !nextClue ? 'No more clues' : clues.length ? 'Second clue' : 'Clue'}</button>}
+            {test ? <button type="button" class="btn-line" onClick={onExit}>{lesson ? 'End tutorial' : 'End test'}</button>
+              : challenge ? <FeedbackButton feedback={feedback} onTell={tell} onMark={mark} onOpen={pause} onClose={feedbackClosed} />
+              : <button type="button" class="btn-line" onClick={showSolution}>{giveUp ? 'Tap again' : 'Show solution'}</button>}
           </div>
-        )}
+          {!test && !challenge && (
+            <div class="result-pair hj-tools">
+              {free && onEdit && <button type="button" class="btn-line" onClick={onEdit}>Edit map</button>}
+              <button type="button" class="btn-line" onClick={reset}>{wipe ? 'Tap again' : 'Reset data'}</button>
+              <FeedbackButton feedback={feedback} onTell={tell} onMark={mark} onOpen={pause} onClose={feedbackClosed} />
+            </div>
+          )}
+        </>}
       </div>
     </div>
   );

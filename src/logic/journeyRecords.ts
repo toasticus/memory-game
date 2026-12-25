@@ -17,7 +17,7 @@ export type Rating = (typeof RATINGS)[number];
 /** A stay on one tile, with the path up to there. */
 export interface Wait { ms: number; path: number[] }
 /** A moment he marked himself: his path has failed, or something about the map delighted him. */
-export interface Mark { kind: 'stuck' | 'wow'; ms: number; path: number[] }
+export interface Mark { kind: 'stuck' | 'wow'; ms: number; path: number[]; /** What he noticed, in his own words. */ why?: string }
 /** A clue he asked for. */
 export interface Clue { kind: ClueKind; ms: number; path: number[] }
 /** How many of the longest stays to keep. The first one, on the castle, is kept apart because he looks over the whole map then. */
@@ -121,6 +121,8 @@ export function readPath(text: string, from: number): number[] {
   return path;
 }
 
+/** His words on one line and without the sign between the parts. */
+const words = (text?: string) => (text ?? '').trim().replace(/\s+/g, ' ').replaceAll('|', '/');
 const seconds = (ms: number) => `${Math.round(ms / 1000)}s`;
 /** One line for each game, to paste into a message. */
 export function recordsText(records: PlayRecord[]): string {
@@ -131,14 +133,13 @@ export function recordsText(records: PlayRecord[]): string {
       `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`,
       `app ${r.app}`, `${r.level ? `${r.level} ` : r.axe ? 'axe ' : ''}map ${r.made} ${mapName(r.map)}`, [r.map, ...(r.fences ?? []).map(fenceText), ...(r.axe ? ['axe'] : [])].join(' '), r.end, seconds(r.ms), `first look ${seconds(r.opening ?? r.ms)}`,
       ...r.waits.map((w) => `wait ${seconds(w.ms)} at ${pathText(w.path)}`),
-      ...(r.marks ?? []).map((m) => `${m.kind} after ${seconds(m.ms)} at ${pathText(m.path)}`),
+      ...(r.marks ?? []).map((m) => `${m.kind} after ${seconds(m.ms)} at ${pathText(m.path)}${words(m.why) && `: ${words(m.why)}`}`),
       ...(r.clues ?? []).map((c) => `${c.kind} clue after ${seconds(c.ms)} at ${pathText(c.path)}`),
       `steps ${r.steps}`, `back ${r.backs}`, `start over ${r.startOvers}`, `reset ${r.resets}`,
       ...(r.end === 'home' ? [] : [`ended at ${pathText(r.path)}`]),
       ...(r.partial ? ['tracked in part'] : []),
       r.rating ?? 'not rated',
-      // On one line and without the sign between the parts.
-      ...(r.note?.trim() ? [`note: ${r.note.trim().replace(/\s+/g, ' ').replaceAll('|', '/')}`] : []),
+      ...(words(r.note) ? [`note: ${words(r.note)}`] : []),
     ].join(' | ');
   });
   return [`Hero's Journey play records: ${records.length}`, ...lines].join('\n');

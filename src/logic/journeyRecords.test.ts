@@ -80,6 +80,11 @@ describe('records', () => {
     expect(line.endsWith(' | Noteworthy map | note: Two starts / both wrong. Loved it!')).toBe(true);
     expect(rest).toEqual([]);
   });
+  it('tell what he noticed when he was stuck', () => {
+    const marks = [{ kind: 'stuck' as const, ms: 12_000, path: [15, 14, 13], why: ' No shovel |\nfor the hole ' }, { kind: 'stuck' as const, ms: 20_000, path: [15, 14], why: ' ' }];
+    record({ tiles, made: '2.0' }, '2.11', 'home', { ...track, marks }, [15], 50_000, 2000);
+    expect(recordsText(savedRecords())).toContain(' | stuck after 12s at LL: No shovel / for the hole | stuck after 20s at L | steps 1 | ');
+  });
   it('tell which clues he asked for, and when', () => {
     const clues = [{ kind: 'middle' as const, ms: 90_000, path: [15, 14] }, { kind: 'start' as const, ms: 200_000, path: [15] }];
     record({ tiles, made: '2.0' }, '2.9', 'home', { ...track, clues }, [15], 300_000, 2000);
