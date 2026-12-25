@@ -214,7 +214,8 @@ export function nearMiss(cell: number, meals: number[], picks: number[]): Direct
 }
 
 /** Easy to Very Hard are groups of 3 to 6. The multipliers are Food Chain's, so the top scores match its own. */
-export const KINGDOM_LEVELS = GROUP_SIZES.map((groupSize, k) => ({ name: FC_LEVELS[k].name, groupSize, mult: FC_LEVELS[k].mult }));
+const KINGDOM_NAMES = ['Easy', 'Medium', 'Hard', 'Very Hard'];
+export const KINGDOM_LEVELS = GROUP_SIZES.map((groupSize, k) => ({ name: KINGDOM_NAMES[k], groupSize, mult: FC_LEVELS[k].mult }));
 /** What a near miss is worth, and the bonus for a game with every answer right, both counted in right answers. */
 export const NEAR_WORTH = 0.5, PERFECT_BONUS = 2;
 export const answerCount = (level: number) => KINGDOM_LEVELS[level].groupSize - 1 + KINDS;
