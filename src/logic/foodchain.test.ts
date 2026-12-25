@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COLS, anyFits, hidesNow, bearAllowed, clearRows, dealUnlimited, randomBase, unlimitedPoints, unlimitedTileMs, type Tile, FC_LEVELS, MAX_RUN, QUEUE_LEN, analyse, check, currentFcLevel, fcPoints, makeFcPuzzle, simpleMove, startBoard, type Board } from './foodchain';
+import { COLS, anyFits, hidesNow, bearAllowed, clearRows, dealUnlimited, randomBase, unlimitedPoints, unlimitedTileMs, type Tile, FC_LEVELS, MAX_RUN, QUEUE_LEN, check, currentFcLevel, fcPoints, makeFcPuzzle, pileQueue, queueOk, repairQueue, simpleMove, stairMove, startBoard, winnable, type Board } from './foodchain';
 import { seeded } from './rng';
 
 describe('Food Chain rules', () => {
@@ -53,31 +53,58 @@ describe('Food Chain bears', () => {
 });
 
 describe('Food Chain rounds', () => {
-  it('makes winnable rounds with traps and the right snail count', () => {
+  it('deals exactly the level\'s tiles, keeps the queue rules, and a stairstep player can win', () => {
+    expect(FC_LEVELS.map((l) => Object.values(l.tiles).reduce((x, y) => x + y, 0))).toEqual([24, 24, 24, 24]);
+    expect(FC_LEVELS[3].tiles).toEqual({ bear: 4, snail: 2, plant: 6, fish: 5, duck: 7 });
     const rand = seeded('food');
     FC_LEVELS.forEach((lvl) => {
-      for (let k = 0; k < 4; k++) {
+      for (let k = 0; k < 25; k++) {
         const t0 = performance.now();
         const p = makeFcPuzzle(lvl, rand);
-        const ms = performance.now() - t0;
-        expect(ms).toBeLessThan(4000);
-        expect(p.base).toHaveLength(COLS);
+        expect(performance.now() - t0).toBeLessThan(1000);
         expect([...p.base].sort()).toEqual(['duck', 'duck', 'fish', 'fish', 'plant', 'plant']);
-        for (let i = MAX_RUN; i < p.queue.length; i++) expect(p.queue.slice(i - MAX_RUN, i + 1).every((t) => t === p.queue[i])).toBe(false);
         expect(p.queue).toHaveLength(QUEUE_LEN);
-        const snails = p.queue.filter((t) => t === 'snail').length;
-        expect(snails).toBeGreaterThanOrEqual(lvl.snails[0]);
-        expect(snails).toBeLessThanOrEqual(lvl.snails[1]);
+        for (const t of Object.keys(lvl.tiles) as Tile[]) expect(p.queue.filter((x) => x === t).length).toBe(lvl.tiles[t]);
+        for (let i = MAX_RUN; i < p.queue.length; i++) expect(p.queue.slice(i - MAX_RUN, i + 1).every((t) => t === p.queue[i])).toBe(false);
         // A second snail only after a plant; every bear passes the bear rule at the point it was dealt.
         const second = p.queue.indexOf('snail', p.queue.indexOf('snail') + 1);
         if (second >= 0) expect(p.queue.slice(0, second)).toContain('plant');
         p.queue.forEach((t, i) => { if (t === 'bear') expect(bearAllowed(p.queue.slice(0, i))).toBe(true); });
-        // The simple strategy wins it.
-        let board = startBoard(p.base);
-        for (const t of p.queue) { const c = simpleMove(board, t); expect(c).not.toBeNull(); board = board.map((col, i) => (i === c ? [...col, t] : col)); }
-        expect(analyse(p.base, p.queue).traps).toBe(p.traps);
+        expect(queueOk(p.queue)).toBe(true);
+        expect(winnable(p.base, p.queue)).toBe(true);
       }
     });
+  });
+  it('spreads each kind of tile evenly over six piles of four', () => {
+    const rand = seeded('piles');
+    let made = 0;
+    for (let k = 0; k < 50; k++) {
+      const q = pileQueue(FC_LEVELS[3], rand);
+      if (!q) continue;
+      made++;
+      expect(queueOk(q)).toBe(true);
+      expect(q.filter((t) => t === 'bear')).toHaveLength(4);
+    }
+    expect(made).toBeGreaterThan(40);
+  });
+  it('repairs a queue by swapping a stuck tile with the nearest later tile that fits', () => {
+    const base: Tile[] = ['plant', 'plant', 'fish', 'fish', 'duck', 'duck'];
+    // Two fish cover both plants, so the snail third in line would have nowhere to go.
+    const q: Tile[] = ['fish', 'fish', 'snail', 'duck', 'plant', 'duck', 'plant', 'fish', 'bear', 'plant', 'duck', 'fish',
+      'plant', 'duck', 'bear', 'plant', 'fish', 'duck', 'plant', 'duck', 'bear', 'fish', 'duck', 'bear'];
+    expect(queueOk(q)).toBe(true);
+    const r = repairQueue(base, q, () => 0);
+    expect(r).not.toBeNull();
+    expect(r!.indexOf('snail')).toBeGreaterThan(2);
+    expect([...r!].sort()).toEqual([...q].sort());
+    expect(winnable(base, r!)).toBe(true);
+    expect(queueOk(r!)).toBe(true);
+  });
+  it('makes one-tile steps between columns the stairstep way', () => {
+    const b: Board = [['plant'], ['plant'], ['plant'], ['plant'], ['plant'], ['plant']];
+    expect(stairMove(b, 'fish', () => 0)).toBe(1); // a middle column makes two steps, an end column only one
+    const b2: Board = [['plant', 'fish'], ['plant'], ['plant'], ['plant'], ['plant'], ['plant']];
+    expect(stairMove(b2, 'fish', () => 0)).toBe(2); // three steps; column 1 would leave only one
   });
   it('scores 100 for a perfect level 1 round and levels up after two clears', () => {
     expect(QUEUE_LEN).toBe(24);
@@ -141,7 +168,7 @@ describe('Unlimited Chain', () => {
         const c = simpleMove(b, cur);
         expect(c).not.toBeNull();
         b = clearRows(b.map((col, i) => (i === c ? [...col, cur] : col))).board;
-        expect(b.reduce((s, col) => s + col.filter((t) => t === 'snail').length, 0)).toBeLessThanOrEqual(FC_LEVELS[level].snails[1]);
+        expect(b.reduce((s, col) => s + col.filter((t) => t === 'snail').length, 0)).toBeLessThanOrEqual(FC_LEVELS[level].tiles.snail);
         cur = next; q.push(next);
         next = dealUnlimited(b, cur, q, level, rand);
       }

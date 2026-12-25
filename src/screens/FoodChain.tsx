@@ -12,6 +12,8 @@ import type { FoodChainRoundStats } from '../model/types';
 import * as sfx from '../logic/sfx';
 
 /**
+ * Food Chain 2.13: rounds are dealt from six piles of four with fixed tile counts per level, then repaired so a
+ * player who keeps one-tile steps between columns can finish them (see pileQueue and repairQueue).
  * Food Chain 2.12: the tile to place is a large board-style tile under NEXT, with the one after it, small, under THEN;
  * tiles left, difficulty and mistakes stack at the right. The eats panel is gone.
  * Food Chain 2.11: tiles hide by count, like Hidden Pipes: once 4 / 3 / 2 / 1 newer tiles are placed (Easy to Very Hard).
@@ -50,7 +52,7 @@ export function FoodChain({ onExit }: { onExit: () => void }) {
 }
 
 function newGame(level: number, practice: boolean, unlimited: boolean) {
-  const puzzle: FcPuzzle = unlimited ? { base: randomBase(), queue: [], traps: 0 } : makeFcPuzzle(FC_LEVELS[level]);
+  const puzzle: FcPuzzle = unlimited ? { base: randomBase(), queue: [] } : makeFcPuzzle(FC_LEVELS[level]);
   return { id: Date.now(), level, practice, unlimited, puzzle, startedAt: Date.now() };
 }
 
