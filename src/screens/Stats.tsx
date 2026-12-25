@@ -1,9 +1,11 @@
 import { useState } from 'preact/hooks';
 import { ActivityIcon, Ornament, Stopwatch } from '../components/icons';
 import { formatTime } from '../components/Timer';
-import { longDate } from '../logic/day';
-import { RECENT_RUNS, dailyBoard, runDetails, runMistakes } from '../logic/scoreboard';
+import { longDate, weekKey } from '../logic/day';
+import { RECENT_RUNS, dailyBoard, runDetails, runMistakes, weeklyBoard, weeklyJourney } from '../logic/scoreboard';
 import { savedJourneyRuns } from '../logic/journey';
+import { LEVELS } from '../logic/journeyMaps';
+import { savedRecords } from '../logic/journeyRecords';
 import type { ActivityId, RoundResult } from '../model/types';
 import { SHOWN_ACTIVITIES, STATS_VERSION, useApp } from '../store/app';
 import { MAX_MISTAKES } from '../logic/foodchain';
@@ -11,8 +13,8 @@ import { Miss } from './FoodChain';
 import type { Page } from './Menu';
 import { Nav } from './Nav';
 
-type Tab = 'daily' | 'lifetime';
-const TABS: [Tab, string][] = [['daily', 'Daily'], ['lifetime', 'Lifetime']];
+type Tab = 'daily' | 'weekly' | 'lifetime';
+const TABS: [Tab, string][] = [['daily', 'Daily'], ['weekly', 'Weekly'], ['lifetime', 'Lifetime']];
 
 /** `activity` opens the daily tab on that activity, from its end screen. */
 export function Stats({ activity, onNav }: { activity?: ActivityId; onNav: (p: Page) => void }) {
@@ -29,20 +31,20 @@ export function Stats({ activity, onNav }: { activity?: ActivityId; onNav: (p: P
           <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}>{name}</button>
         ))}
       </div>
-      {tab === 'daily' ? <Daily activity={activity} /> : <p class="center muted st-empty">Lifetime stats will be added in a future update.</p>}
+      {tab !== 'lifetime' ? <Scoreboard weekly={tab === 'weekly'} activity={activity} /> : <p class="center muted st-empty">Lifetime stats will be added in a future update.</p>}
       <Nav current="stats" onNav={onNav} />
     </div>
   );
 }
 
-function Daily({ activity }: { activity?: ActivityId }) {
+/** The Daily and Weekly tabs. They share the chosen activity, so switching between them keeps it. */
+function Scoreboard({ weekly, activity }: { weekly: boolean; activity?: ActivityId }) {
   const { rounds, day } = useApp();
   const activities = SHOWN_ACTIVITIES.filter((a) => a.ready);
   // Unless told which, open on whatever was played last today.
   const [id, setId] = useState<ActivityId>(() => activity ?? rounds.filter((r) => r.day === day && activities.some((a) => a.id === r.activity))
     .reduce<RoundResult | null>((l, r) => (!l || r.startedAt > l.startedAt ? r : l), null)?.activity ?? activities[0].id);
   const info = activities.find((a) => a.id === id)!;
-  const { best, recent, played } = dailyBoard(rounds, id, day);
 
   return (
     <>
@@ -52,21 +54,73 @@ function Daily({ activity }: { activity?: ActivityId }) {
         ))}
       </div>
       <h2 class="st-title">{info.title}</h2>
-      {info.unscored ? <Times day={day} /> : best ? (
-        <>
-          <section class="deco st-best">
-            <h3 class="sc">best today</h3>
-            <Run r={best} />
-          </section>
-          <section>
-            <h3 class="sc st-recent">{played > RECENT_RUNS ? `latest ${RECENT_RUNS} of ${played} runs` : 'latest runs'}</h3>
-            <ol class="st-runs">
-              {recent.map((r) => <li key={r.startedAt}><Run r={r} /></li>)}
-            </ol>
-          </section>
-        </>
-      ) : <p class="center muted st-empty">Not yet played today.</p>}
+      {weekly
+        ? info.unscored ? <WeekTimes /> : <WeekRuns rounds={rounds} id={id} />
+        : info.unscored ? <Times day={day} /> : <DayRuns rounds={rounds} id={id} day={day} />}
     </>
+  );
+}
+
+function DayRuns({ rounds, id, day }: { rounds: RoundResult[]; id: ActivityId; day: string }) {
+  const { best, recent, played } = dailyBoard(rounds, id, day);
+  if (!best) return <p class="center muted st-empty">Not yet played today.</p>;
+  return (
+    <>
+      <section class="deco st-best">
+        <h3 class="sc">best today</h3>
+        <Run r={best} at={clockTime} />
+      </section>
+      <section>
+        <h3 class="sc st-recent">{played > RECENT_RUNS ? `latest ${RECENT_RUNS} of ${played} runs` : 'latest runs'}</h3>
+        <ol class="st-runs">
+          {recent.map((r) => <li key={r.startedAt}><Run r={r} at={clockTime} /></li>)}
+        </ol>
+      </section>
+    </>
+  );
+}
+
+function WeekRuns({ rounds, id }: { rounds: RoundResult[]; id: ActivityId }) {
+  const { best, next, played } = weeklyBoard(rounds, id, weekKey());
+  if (!best) return <p class="center muted st-empty">No scores yet this week.</p>;
+  return (
+    <>
+      <section class="deco st-best">
+        <h3 class="sc">best this week</h3>
+        <Run r={best} at={dayAndTime} />
+      </section>
+      {next.length > 0 && (
+        <section>
+          <h3 class="sc st-recent">{played > next.length + 1 ? `next best ${next.length} of ${played} runs` : 'next best runs'}</h3>
+          <ol class="st-runs">
+            {next.map((r) => <li key={r.startedAt}><Run r={r} at={dayAndTime} /></li>)}
+          </ol>
+        </section>
+      )}
+    </>
+  );
+}
+
+/** The week's fastest journey at each level. Journeys from before there were levels are left out. */
+function WeekTimes() {
+  const records = savedRecords(), week = weekKey();
+  const levels = LEVELS.map(({ id, name }) => ({ id, name, runs: weeklyJourney(records, id, week) }));
+  if (levels.every((l) => !l.runs)) return <p class="center muted st-empty">Not yet finished this week.</p>;
+  return (
+    <section>
+      <h3 class="sc st-recent">fastest this week at each level</h3>
+      <ol class="st-runs">
+        {levels.map(({ id, name, runs }) => runs && (
+          <li key={id}>
+            <div class="st-run">
+              <span class="st-points">{formatTime(Math.floor(runs.fastest.ms / 1000))}</span>
+              <span class="st-side st-at">{dayAndTime(runs.fastest.endedAt)}</span>
+              <span class="st-details">{name.toLowerCase()} · {runs.played} {runs.played === 1 ? 'journey' : 'journeys'}</span>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 
@@ -99,8 +153,10 @@ function Times({ day }: { day: string }) {
 
 const clockTime = (ms: number) => new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 
-function Run({ r }: { r: RoundResult }) {
-  const at = clockTime(r.startedAt + r.durationMs);
+const dayAndTime = (ms: number) => `${new Date(ms).toLocaleDateString('en-US', { weekday: 'short' })} ${clockTime(ms)}`;
+
+/** `at` writes when the run ended. */
+function Run({ r, at }: { r: RoundResult; at: (ms: number) => string }) {
   return (
     <div class="st-run">
       <span class="st-points">{r.points} <small>points</small></span>
@@ -113,7 +169,7 @@ function Run({ r }: { r: RoundResult }) {
         <span class="st-time"><Stopwatch /><span class="visually-hidden">Time </span>{formatTime(Math.floor(r.durationMs / 1000))}</span>
       </span>
       <span class="st-details">{runDetails(r)}</span>
-      <span class="st-at">{at}</span>
+      <span class="st-at">{at(r.startedAt + r.durationMs)}</span>
     </div>
   );
 }
