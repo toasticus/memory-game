@@ -3,7 +3,7 @@ import { FC_LEVELS } from './foodchain';
 import { shuffle } from './rng';
 
 /**
- * Animal Kingdom's board: a 7 × 7 grid with scenery that stays in view, three groups of hidden animals, and a
+ * Animal Kingdom's board: a 7 × 7 grid with scenery that stays in view, three or four groups of hidden animals, and a
  * lion that walks in from one edge, eats one animal of each kind and leaves over an edge. Squares are numbered
  * row by row from the top left.
  */
@@ -28,11 +28,7 @@ export const ANIMALS: Record<Animal, { emoji: string; one: string; many: string 
   zebra: { emoji: '🦓', one: 'zebra', many: 'zebras' },
 };
 export const LION = '🦁';
-/** Kinds of animal in a game, and so also the lion's meals. */
-export const KINDS = 3;
 
-export const GROUP_SIZES = [3, 4, 5, 6];
-export const DEFAULT_GROUP = 4;
 /** How long a full group stays in view; null = never hides, which is practice. */
 export const KINGDOM_HIDE_CHOICES: (number | null)[] = [2000, 4000, 6000, 12000, null];
 export const DEFAULT_KINGDOM_HIDE = 4000;
@@ -72,14 +68,37 @@ export function sceneryOk(cells: number[]): boolean {
   return true;
 }
 
-/** How a group is laid out: one loose cluster, or well apart. */
+/** How a group is laid out: together in one section of the board, or well apart. */
 export type Spread = 'close' | 'far';
-/** In order of appearance: the far group comes second, to split up the close ones. */
-const SPREADS: Spread[] = ['close', 'far', 'close'];
-/** Each animal of a close group is at most this many steps from one placed before it. */
-export const CLOSE_STEPS = 2;
+/** The far group comes second, to split up the close ones. */
+const FAR_GROUP = 1;
 /** Animals of a far group are at least this many steps from each other. */
 export const FAR_STEPS = 3;
+
+/** Easy to Expert. The multipliers are Food Chain's, so the top scores match its own. */
+export const KINGDOM_LEVELS: {
+  name: string; groups: number; groupSize: number; mult: number;
+  /** Close groups whose section must touch the edge of the board. */
+  onBorder: number[];
+  /** The most squares the third group's section may share with the first's. */
+  maxShared: number;
+}[] = [
+  { name: 'Easy', groups: 3, groupSize: 3, mult: FC_LEVELS[0].mult, onBorder: [0, 2], maxShared: 4 },
+  { name: 'Medium', groups: 3, groupSize: 4, mult: FC_LEVELS[1].mult, onBorder: [0], maxShared: 6 },
+  { name: 'Hard', groups: 3, groupSize: 5, mult: FC_LEVELS[2].mult, onBorder: [], maxShared: 8 },
+  { name: 'Expert', groups: 4, groupSize: 3, mult: FC_LEVELS[3].mult, onBorder: [0, 2], maxShared: 8 },
+];
+export const DEFAULT_LEVEL = 1;
+
+/** Every section of one shape (rows × columns) that fits on the board. */
+const sections = (rows: number, cols: number) => CELLS.filter((i) => rowOf(i) + rows <= SIZE && colOf(i) + cols <= SIZE)
+  .map((corner) => CELLS.filter((i) => rowOf(i) >= rowOf(corner) && rowOf(i) < rowOf(corner) + rows
+    && colOf(i) >= colOf(corner) && colOf(i) < colOf(corner) + cols));
+/** A close group's section is 4 × 4 half the time, and otherwise 3 × 5 or 5 × 3. */
+const SHAPES = [sections(4, 4), sections(4, 4), sections(3, 5), sections(5, 3)];
+/** Squares left empty in a section once its group is in. */
+export const SECTION_ROOM = 3;
+export const shared = (a: number[], b: number[]) => a.filter((i) => b.includes(i)).length;
 
 /** Whether an animal stands between two animals of other kinds, above and below it or left and right of it. */
 export function boxedIn(i: number, kindAt: Map<number, unknown>): boolean {
@@ -91,7 +110,7 @@ export function boxedIn(i: number, kindAt: Map<number, unknown>): boolean {
 export interface KingdomGame {
   scenery: Map<number, Scenery>;
   /** In the order they appear, each with its squares in the order they appear. */
-  groups: { animal: Animal; spread: Spread; cells: number[] }[];
+  groups: { animal: Animal; spread: Spread; cells: number[]; /** The part of the board a close group is in; never shown. */ section: number[] | null }[];
   /** Every square the lion steps on, in order. */
   path: number[];
   /** Where the lion eats, in order: one animal of each kind. */
@@ -103,8 +122,8 @@ export interface KingdomGame {
 const pick = <T,>(xs: T[], rand: () => number) => xs[Math.floor(rand() * xs.length)];
 
 const MIN_PATH = 16, MAX_PATH = 28;
-/** Animals the lion walks over in all, so its route doesn't give its meals away. */
-const MIN_CROSSED = KINDS + 2;
+/** Animals the lion walks over without eating them, at the least, so its route doesn't give its meals away. */
+const MIN_SPARED = 2;
 /** Steps between two meals, and from an edge to the nearest one. */
 const MEAL_GAP = 3, EDGE_GAP = 2;
 
@@ -120,10 +139,10 @@ function walk(blocked: Set<number>, rand: () => number): number[] | null {
   return path;
 }
 
-/** Three stops on the path, one per kind, spaced out; null if this path has none. */
+/** Stops on the path, one per kind, spaced out; null if this path has none. */
 function chooseMeals(path: number[], kindAt: Map<number, Animal>, kinds: Animal[], rand: () => number): number[] | null {
   const stops = kinds.map((k) => path.flatMap((cell, at) => (kindAt.get(cell) === k ? [at] : [])));
-  if (stops.some((s) => !s.length) || stops.flat().length < MIN_CROSSED) return null;
+  if (stops.some((s) => !s.length) || stops.flat().length < kinds.length + MIN_SPARED) return null;
   for (let tries = 0; tries < 12; tries++) {
     const at = stops.map((s) => pick(s, rand)).sort((a, b) => a - b);
     if (at[0] >= EDGE_GAP && path.length - 1 - at[at.length - 1] >= EDGE_GAP
@@ -132,20 +151,42 @@ function chooseMeals(path: number[], kindAt: Map<number, Animal>, kinds: Animal[
   return null;
 }
 
+/** The section for a close group, given the sections chosen before it; null if none of the shape drawn fits. */
+function chooseSection(g: number, level: number, chosen: (number[] | null)[], isFree: (i: number) => boolean, rand: () => number): number[] | null {
+  const { groupSize, onBorder, maxShared } = KINGDOM_LEVELS[level];
+  let fits = pick(SHAPES, rand).filter((s) => s.filter(isFree).length >= groupSize + SECTION_ROOM
+    && (!onBorder.includes(g) || s.some(onEdge)));
+  if (g === 2) fits = fits.filter((s) => shared(s, chosen[0]!) <= maxShared);
+  if (g === 3) {
+    // The fourth group goes where the first and third left the most of the board unused.
+    const unused = (s: number[]) => s.filter((i) => !chosen[0]!.includes(i) && !chosen[2]!.includes(i)).length;
+    const most = Math.max(...fits.map(unused));
+    fits = fits.filter((s) => unused(s) === most);
+  }
+  return fits.length ? pick(fits, rand) : null;
+}
+
 /**
- * Squares for each group, in the order given, so that no animal ends up boxed in. The whole board is planned before
- * anything shows. The far group is placed first, while there is room. Null if a group runs out of squares.
+ * Squares for each group, in order of appearance, so that no animal ends up boxed in, and the close groups'
+ * sections. The whole board is planned before anything shows. The far group is placed first, while there is room.
+ * Null if a group runs out of squares.
  */
-function placeGroups(spreads: Spread[], size: number, blocked: Set<number>, rand: () => number): number[][] | null {
-  const groups: number[][] = spreads.map(() => []);
+function placeGroups(level: number, blocked: Set<number>, rand: () => number): { cells: number[]; section: number[] | null }[] | null {
+  const { groups: count, groupSize } = KINGDOM_LEVELS[level];
+  const groups: number[][] = Array.from({ length: count }, () => []);
+  const chosen: (number[] | null)[] = groups.map(() => null);
   const groupAt = new Map<number, number>();
-  const order = [...spreads.keys()].sort((a, b) => Number(spreads[b] === 'far') - Number(spreads[a] === 'far'));
-  for (const g of order) {
+  const isFree = (i: number) => !blocked.has(i) && !groupAt.has(i);
+  for (const g of [FAR_GROUP, ...groups.keys()].filter((g, k) => k === 0 || g !== FAR_GROUP)) {
     const mine = groups[g];
-    while (mine.length < size) {
-      const open = CELLS.filter((i) => {
-        if (blocked.has(i) || groupAt.has(i)) return false;
-        if (mine.length && !(spreads[g] === 'close' ? mine.some((m) => steps(m, i) <= CLOSE_STEPS) : mine.every((m) => steps(m, i) >= FAR_STEPS))) return false;
+    if (g !== FAR_GROUP) {
+      chosen[g] = chooseSection(g, level, chosen, isFree, rand);
+      if (!chosen[g]) return null;
+    }
+    while (mine.length < groupSize) {
+      const open = (chosen[g] ?? CELLS).filter((i) => {
+        if (!isFree(i)) return false;
+        if (g === FAR_GROUP && !mine.every((m) => steps(m, i) >= FAR_STEPS)) return false;
         // Neither this animal nor a neighbor may become boxed in.
         groupAt.set(i, g);
         const boxes = [i, ...NEIGHBOURS[i]].some((j) => groupAt.has(j) && boxedIn(j, groupAt));
@@ -158,7 +199,7 @@ function placeGroups(spreads: Spread[], size: number, blocked: Set<number>, rand
       groupAt.set(cell, g);
     }
   }
-  return groups;
+  return groups.map((cells, g) => ({ cells, section: chosen[g] }));
 }
 
 /** Gives each scenery square its look, with at most one mushroom. */
@@ -172,16 +213,17 @@ function dress(cells: number[], rand: () => number): Map<number, Scenery> {
   }));
 }
 
-export function makeKingdom(groupSize: number, rand: () => number = Math.random): KingdomGame {
+/** A board for a level, an index into KINGDOM_LEVELS. */
+export function makeKingdom(level: number, rand: () => number = Math.random): KingdomGame {
   for (;;) {
     const rocks = shuffle(CELLS, rand).slice(0, SCENERY_COUNT);
     if (!sceneryOk(rocks)) continue;
-    const animals = shuffle(Object.keys(ANIMALS) as Animal[], rand).slice(0, KINDS);
+    const animals = shuffle(Object.keys(ANIMALS) as Animal[], rand).slice(0, KINGDOM_LEVELS[level].groups);
     const blocked = new Set(rocks);
     // Nearly every try works; the rare board where a group runs out of squares starts over.
-    const placed = placeGroups(SPREADS, groupSize, blocked, rand);
+    const placed = placeGroups(level, blocked, rand);
     if (!placed) continue;
-    const groups = animals.map((animal, k) => ({ animal, spread: SPREADS[k], cells: placed[k] }));
+    const groups = animals.map((animal, k) => ({ animal, spread: k === FAR_GROUP ? 'far' as const : 'close' as const, ...placed[k] }));
     const kindAt = new Map(groups.flatMap((g) => g.cells.map((i) => [i, g.animal] as const)));
     // A walk usually turns up within 20 tries. A board that needs far more is dropped for a new one.
     for (let tries = 0; tries < 2000; tries++) {
@@ -213,12 +255,9 @@ export function nearMiss(cell: number, meals: number[], picks: number[]): Direct
   return colOf(to) < colOf(cell) ? 'left' : 'right';
 }
 
-/** Easy to Very Hard are groups of 3 to 6. The multipliers are Food Chain's, so the top scores match its own. */
-const KINGDOM_NAMES = ['Easy', 'Medium', 'Hard', 'Very Hard'];
-export const KINGDOM_LEVELS = GROUP_SIZES.map((groupSize, k) => ({ name: KINGDOM_NAMES[k], groupSize, mult: FC_LEVELS[k].mult }));
 /** What a near miss is worth, and the bonus for a game with every answer right, both counted in right answers. */
 export const NEAR_WORTH = 0.5, PERFECT_BONUS = 2;
-export const answerCount = (level: number) => KINGDOM_LEVELS[level].groupSize - 1 + KINDS;
+export const answerCount = (level: number) => KINGDOM_LEVELS[level].groupSize - 1 + KINGDOM_LEVELS[level].groups;
 
 /** Every answer is worth the same, and all of them right earns the bonus: 100 points in all, times the level. */
 export function kingdomPoints(s: Pick<KingdomRoundStats, 'level' | 'animalsRight' | 'mealsRight' | 'mealsNear'>): number {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ANIMALS, CLOSE_STEPS, FAR_STEPS, GROUP_SIZES, MAX_MUSHROOMS, SCENERY_COUNT, SIZE, adjacent, boxedIn, kingdomPoints, makeKingdom, nearMiss, onEdge, remaining, sceneryOk, steps } from './kingdom';
+import { ANIMALS, FAR_STEPS, KINGDOM_LEVELS, MAX_MUSHROOMS, SCENERY_COUNT, SECTION_ROOM, SIZE, answerCount, adjacent, boxedIn, kingdomPoints, makeKingdom, nearMiss, onEdge, remaining, sceneryOk, shared, steps } from './kingdom';
 import { seeded } from './rng';
 
 const at = (r: number, c: number) => r * SIZE + c;
@@ -30,24 +30,35 @@ describe('boxedIn', () => {
 });
 
 describe('makeKingdom', () => {
-  for (const n of GROUP_SIZES) {
-    it(`makes fair boards with groups of ${n}`, () => {
-      const rand = seeded(`kingdom ${n}`);
+  for (const [level, { name, groups, groupSize: n, onBorder, maxShared }] of KINGDOM_LEVELS.entries()) {
+    it(`makes fair boards on ${name}`, () => {
+      const rand = seeded(`kingdom ${name}`);
       for (let k = 0; k < 300; k++) {
-        const g = makeKingdom(n, rand);
+        const g = makeKingdom(level, rand);
         const rocks = [...g.scenery.keys()], animals = g.groups.flatMap((x) => x.cells);
         expect(rocks).toHaveLength(SCENERY_COUNT);
         expect(sceneryOk(rocks)).toBe(true);
         expect([...g.scenery.values()].filter((x) => x === 'mushroom').length).toBeLessThanOrEqual(MAX_MUSHROOMS);
-        expect(new Set([...rocks, ...animals]).size).toBe(SCENERY_COUNT + 3 * n);
-        expect(new Set(g.groups.map((x) => x.animal)).size).toBe(3);
+        expect(new Set([...rocks, ...animals]).size).toBe(SCENERY_COUNT + groups * n);
+        expect(new Set(g.groups.map((x) => x.animal)).size).toBe(groups);
         g.groups.forEach((x) => { expect(ANIMALS[x.animal]).toBeDefined(); expect(x.cells).toHaveLength(n); });
-        // Two close groups, each one linked cluster, with the far group between them; no animal is boxed in by other kinds.
-        expect(g.groups.map((x) => x.spread)).toEqual(['close', 'far', 'close']);
-        g.groups.forEach((x) => x.cells.forEach((c, j) => {
-          const before = x.cells.slice(0, j).map((b) => steps(b, c));
-          if (j) expect(x.spread === 'close' ? Math.min(...before) <= CLOSE_STEPS : Math.min(...before) >= FAR_STEPS).toBe(true);
-        }));
+        // The second group is spread out, and the others each stay in a section; no animal is boxed in by other kinds.
+        expect(g.groups.map((x) => x.spread)).toEqual(['close', 'far', 'close', 'close'].slice(0, groups));
+        const far = g.groups[1].cells;
+        far.forEach((a, i) => far.slice(0, i).forEach((b) => expect(steps(a, b)).toBeGreaterThanOrEqual(FAR_STEPS)));
+        g.groups.forEach((x, i) => {
+          if (i === 1) { expect(x.section).toBeNull(); return; }
+          const section = x.section!;
+          const rows = new Set(section.map((c) => Math.floor(c / SIZE))).size, cols = new Set(section.map((c) => c % SIZE)).size;
+          expect(['4x4', '3x5', '5x3']).toContain(`${rows}x${cols}`);
+          expect(section).toHaveLength(rows * cols);
+          expect(shared(x.cells, section)).toBe(n);
+          // Room is left for the animals placed so far: the far group, then the close ones in order.
+          const there = [...rocks, ...far, ...g.groups.slice(0, i + 1).flatMap((y) => y.cells)];
+          expect(section.filter((c) => !there.includes(c)).length).toBeGreaterThanOrEqual(SECTION_ROOM);
+          if (onBorder.includes(i)) expect(section.some(onEdge)).toBe(true);
+        });
+        expect(shared(g.groups[0].section!, g.groups[2].section!)).toBeLessThanOrEqual(maxShared);
         const kindAt = new Map(g.groups.flatMap((x) => x.cells.map((c) => [c, x.animal] as const)));
         expect(animals.some((c) => boxedIn(c, kindAt))).toBe(false);
         // The lion walks edge to edge, one square at a time, around the scenery and never over the same square twice.
@@ -60,25 +71,36 @@ describe('makeKingdom', () => {
         // It eats one of each kind, in path order, and walks over at least two animals it spares.
         expect(g.meals.map((m) => g.path.indexOf(m))).toEqual([...g.meals.map((m) => g.path.indexOf(m))].sort((a, b) => a - b));
         g.groups.forEach((x) => expect(x.cells.filter((i) => g.meals.includes(i))).toHaveLength(1));
-        expect(g.path.filter((i) => animals.includes(i)).length).toBeGreaterThanOrEqual(5);
+        expect(g.path.filter((i) => animals.includes(i)).length).toBeGreaterThanOrEqual(groups + 2);
         expect(remaining(g)).toHaveLength(n - 1);
       }
     });
   }
 });
 
+describe('sections', () => {
+  it('are 4 by 4 half the time', () => {
+    const rand = seeded('shapes');
+    const sizes = Array.from({ length: 2000 }, () => makeKingdom(1, rand).groups[0].section!.length);
+    expect(sizes.filter((x) => x === 16).length / sizes.length).toBeCloseTo(0.5, 1);
+  });
+});
+
 describe('scoring', () => {
-  const points = (level: number, animalsMissed: number, mealsRight = 3, mealsNear = 0) =>
-    kingdomPoints({ level, animalsRight: level + 2 - animalsMissed, mealsRight, mealsNear });
+  it('asks for the animals left of one kind and every meal', () => expect([0, 1, 2, 3].map(answerCount)).toEqual([5, 6, 7, 6]));
+  const points = (level: number, animalsMissed: number, mealsMissed = 0, mealsNear = 0) => {
+    const { groups, groupSize } = KINGDOM_LEVELS[level];
+    return kingdomPoints({ level, animalsRight: groupSize - 1 - animalsMissed, mealsRight: groups - mealsMissed, mealsNear });
+  };
   it("tops out at Food Chain's scores", () => {
     expect([0, 1, 2, 3].map((l) => points(l, 0))).toEqual([100, 125, 150, 180]);
   });
   it('loses an answer and the bonus for one mistake, and half an answer less for a near miss', () => {
-    expect([0, 1, 2, 3].map((l) => points(l, 1))).toEqual([57, 78, 100, 126]);
-    expect([0, 1, 2, 3].map((l) => points(l, 0, 2, 0))).toEqual([57, 78, 100, 126]);
-    expect([0, 1, 2, 3].map((l) => points(l, 0, 2, 1))).toEqual([64, 86, 108, 135]);
+    expect([0, 1, 2, 3].map((l) => points(l, 1))).toEqual([57, 78, 100, 113]);
+    expect([0, 1, 2, 3].map((l) => points(l, 0, 1, 0))).toEqual([57, 78, 100, 113]);
+    expect([0, 1, 2, 3].map((l) => points(l, 0, 1, 1))).toEqual([64, 86, 108, 124]);
   });
-  it('gives nothing for nothing', () => expect(points(1, 3, 0)).toBe(0));
+  it('gives nothing for nothing', () => expect(points(1, 3, 3)).toBe(0));
   it('gives no near miss beside a meal that was found', () => {
     const meals = [at(3, 3), at(0, 0), at(6, 6)];
     expect(nearMiss(at(4, 3), meals, [at(4, 3), at(3, 3)])).toBeNull();
