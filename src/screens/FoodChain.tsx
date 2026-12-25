@@ -468,28 +468,32 @@ function Round({ level, practice, unlimited, puzzle, startedAt, onExit, onAgain 
     <div class="screen activity food-chain">
       <ActivityHeader title={info.title} onExit={onExit} startedAt={startedAt} stopped={stopped} />
       <div class="fc-body">
-        <div class="fc-status">
-          {unlimited
-            ? <span class="fc-left"><b>{placed}</b> placed</span>
-            : <span class="fc-left"><b>{QUEUE_LEN - idx}</b> {QUEUE_LEN - idx === 1 ? 'tile' : 'tiles'} left</span>}
-          <span class="sc muted fc-small">{lvl.name.toLowerCase()}</span>
-          <span class="fc-misses" role="img" aria-label={`${mistakes} of ${MAX_MISTAKES} mistakes`}>
-            {Array.from({ length: MAX_MISTAKES }, (_, k) => <Miss key={k} used={k < mistakes} />)}
-          </span>
-        </div>
-        <div class="fc-boxes">
-          <div class="deco fc-next">
-            <span class="sc muted fc-small">next</span>
-            <span class={`fc-next-tile${next ? ` t-${next}` : ''}`}>
-              <span class="fc-emoji-small" aria-label={next ? `Next: ${next}` : 'Nothing next'}>{next ? EMOJI[next] : '·'}</span>
+        <div class="fc-top">
+          <div class="deco fc-deal">
+            <div class="fc-deal-now">
+              <svg class="fc-deal-word" viewBox="0 0 100 22" aria-hidden="true">
+                <text x="0" y="19" textLength="100" lengthAdjust="spacingAndGlyphs">NEXT</text>
+              </svg>
+              <span class={`fc-deal-tile${current ? ` t-${current}` : ''}`}>
+                <span class="fc-emoji" aria-label={current ? `Place now: ${current}` : 'Done'}>{current ? EMOJI[current] : ''}</span>
+              </span>
+            </div>
+            <span class={`fc-deal-after${next ? ` t-${next}` : ''}`} title="After that">
+              <span class="fc-emoji" aria-label={next ? `After that: ${next}` : 'Nothing after'}>{next ? EMOJI[next] : ''}</span>
             </span>
           </div>
-          <div class={`deco fc-cur${current ? ` t-${current}` : ''}`}>
-            <span class="sc muted fc-small">now</span>
+          <div class="fc-info">
+            {unlimited
+              ? <span class="fc-left"><b>{placed}</b> placed</span>
+              : <span class="fc-left"><b>{QUEUE_LEN - idx}</b> {QUEUE_LEN - idx === 1 ? 'tile' : 'tiles'} left</span>}
+            <span class="sc muted fc-small">{lvl.name.toLowerCase()}</span>
+            <span class="fc-misses" role="img" aria-label={`${mistakes} of ${MAX_MISTAKES} mistakes`}>
+              {Array.from({ length: MAX_MISTAKES }, (_, k) => <Miss key={k} used={k < mistakes} />)}
+            </span>
             {current && (
-              <span class="fc-eats">
+              <span class="fc-info-eats">
                 {current === 'plant'
-                  ? <><span class="fc-foods" aria-label="goes anywhere">🌍</span>{snails && <span class="fc-except">except above {EMOJI.snail}</span>}</>
+                  ? <><span class="fc-foods" aria-label="goes anywhere">🌍</span>{snails && <span class="fc-except">not above {EMOJI.snail}</span>}</>
                   : <>
                       <span class="sc muted fc-small">eats</span>
                       <span class="fc-foods">{foods.map((x) => EMOJI[x]).join(' ')}</span>
@@ -497,7 +501,6 @@ function Round({ level, practice, unlimited, puzzle, startedAt, onExit, onAgain 
                     </>}
               </span>
             )}
-            <span class="fc-emoji-big" aria-label={current ? `Now: ${current}` : 'Done'}>{current ? EMOJI[current] : ''}</span>
           </div>
         </div>
         {(lvl.tileS !== null || unlimited) && (
