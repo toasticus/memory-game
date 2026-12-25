@@ -1,6 +1,7 @@
 import type { Journey, Level, Tile } from './journey';
 import { readMap } from './journeyEditor';
 import { readFence } from './journeyFences';
+import { mapName } from './journeyNames';
 import { TILES, axeWays, checkMap } from './journeySolver';
 
 /**
@@ -119,4 +120,15 @@ export async function takeJourney(level: Level, game = false, axe?: boolean): Pr
   saveSeen(seen);
   const info = maps.get(map)!;
   return { ...toJourney(map, info.axe, info.fences), ...info, level };
+}
+
+/** The board with this name, from any level, or null if there is none. It counts as one he has had. */
+export async function findJourney(name: string): Promise<Journey | null> {
+  for (const { id: level } of LEVELS) for (const [map, info] of await load(level)) {
+    if (mapName(map) !== name) continue;
+    const seen = savedSeen(), had = nameOf(map);
+    if (!seen.includes(had)) saveSeen([...seen, had]);
+    return { ...toJourney(map, info.axe, info.fences), ...info, level };
+  }
+  return null;
 }

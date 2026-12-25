@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { CELLS, FOES, SIZE, bare, countSolutions, isDoorway, ITEMS, isFoe, legalPath, movesLeft, neighbors, reachableKeys, startOf, walk, type Tile } from '../../src/logic/journey';
 import { readMap } from '../../src/logic/journeyEditor';
+import { CHALLENGES } from '../../src/logic/journeyChallenges';
 import { readMaps, toJourney } from '../../src/logic/journeyMaps';
 import easyMaps from '../../src/logic/journeyEasyMaps.txt?raw';
 import hardMaps from '../../src/logic/journeyHardMaps.txt?raw';
@@ -208,6 +209,8 @@ describe('the names', () => {
   it('are different for all maps', () => {
     const all = [easyMaps, mediumMaps, hardMaps, veryHardMaps].flatMap((text) => [...readMaps(text).keys()]);
     expect(new Set(all).size).toBe(all.length);
+    // A map can be opened by its name, and the challenges can too.
+    all.push(...CHALLENGES.map(({ line }) => line.split(' ')[0]));
     expect(new Set(all.map(mapName)).size).toBe(all.length);
   });
 });

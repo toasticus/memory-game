@@ -12,11 +12,11 @@ import {
   type Foe, type Item, type Journey, type Knight, type Level, type SavedJourney, type Tile, type Weapons,
 } from '../logic/journey';
 import { drag, type Point } from '../logic/journeyDrag';
-import { CHALLENGES, challengeJourney, challengeProgress, finishChallenge, saveChallenge, type Challenge } from '../logic/journeyChallenges';
+import { CHALLENGES, challengeByCode, challengeJourney, challengeProgress, finishChallenge, saveChallenge, type Challenge } from '../logic/journeyChallenges';
 import { CLUES, clueTiles } from '../logic/journeyClues';
 import { LESSONS, finishLesson, lessonJourney, lessonsDone, refusal, sceneOf, tipFor, type Lesson, type Tip } from '../logic/journeyLessons';
-import { LEVELS, prepareJourney, takeJourney } from '../logic/journeyMaps';
-import { boardName } from '../logic/journeyNames';
+import { LEVELS, findJourney, prepareJourney, takeJourney } from '../logic/journeyMaps';
+import { CODE_LENGTH, boardName } from '../logic/journeyNames';
 import {
   RATINGS, amend, markCopied, moved, newRecords, newTrack, record, recordsText, trackOf, type Clue, type Feedback, type Mark, type PlayRecord,
 } from '../logic/journeyRecords';
@@ -27,7 +27,8 @@ import { CheckRow } from './HiddenPipes';
 import { MapEditor } from './MapEditor';
 
 /**
- * Hero's Journey 2.15: after a map, one button opens a window to pick the level of the next one. The clock stays
+ * Hero's Journey 2.16: any map can be played by its code, from the tab with the challenges.
+ * 2.15: after a map, one button opens a window to pick the level of the next one. The clock stays
  * only when he didn't get home. Very Hard is called Expert.
  * 2.14: a map ends with a brass fanfare, three fireworks over the board and his time in large letters.
  * Tutorials and tests of a map keep the short chime.
@@ -101,7 +102,7 @@ export function HerosJourney({ onExit }: { onExit: () => void }) {
     if (making) return;
     sfx.unlockAudio(); // has to happen during the tap, before any wait
     leaveUnfinished();
-    saveOptions({ ...savedOptions(), level });
+    saveOptions({ ...savedOptions(), tab: 'normal', level });
     setMaking(true);
     const journey = await takeJourney(level, true);
     setMaking(false);
@@ -119,13 +120,25 @@ export function HerosJourney({ onExit }: { onExit: () => void }) {
     setChallenge({ id: Date.now(), map, saved: challengeProgress()[map.id].left ?? { journey, path: [journey.solution[0]], elapsedMs: 0 } });
     window.scrollTo(0, 0);
   };
+  /** Opens the map with this code. A challenge keeps its own progress, and the unfinished map just goes on. */
+  const playCode = async (code: string) => {
+    sfx.unlockAudio();
+    const dare = challengeByCode(code), left = savedJourney();
+    if (dare) { take(dare); return true; }
+    if (left && boardName(left.journey.tiles) === code) { open(left); return true; }
+    const journey = await findJourney(code);
+    if (!journey) return false;
+    leaveUnfinished();
+    open({ journey, path: [journey.solution[0]], elapsedMs: 0 });
+    return true;
+  };
   if (challenge) return <Round key={challenge.id} challenge={challenge.map} saved={challenge.saved} making={false} onExit={() => { setChallenge(null); window.scrollTo(0, 0); }} onMenu={onExit} onAgain={() => take(challenge.map)} />;
   if (test) {
     const back = (path: number[]) => { setTest(null); setTrail(path); window.scrollTo(0, 0); };
     return <Round key={test.id} test saved={{ journey: test.journey, path: [startOf(test.journey.tiles)], elapsedMs: 0 }} making={false} onExit={back} onAgain={() => tryOut(test.journey)} />;
   }
   if (editing) return <MapEditor open={editing === 'last' ? undefined : editing} trail={trail} onExit={() => setEditing(null)} onTest={tryOut} />;
-  if (!game) return <Intro onExit={onExit} making={making} onStart={() => start()} onContinue={open} onEdit={() => edit('last')} onTeach={teach} onTake={take} />;
+  if (!game) return <Intro onExit={onExit} making={making} onStart={() => start()} onContinue={open} onEdit={() => edit('last')} onTeach={teach} onTake={take} onCode={playCode} />;
   return <Round key={game.id} saved={game} making={making} onExit={onExit} onMenu={onExit} onAgain={start} onOptions={() => { setGame(null); window.scrollTo(0, 0); }} onEdit={() => edit(game.journey)} />;
 }
 
@@ -160,9 +173,9 @@ const FOE_INFO: Record<Foe, { name: string; rank: string }> = {
   vampire: { name: 'Vampire', rank: 'The strongest' },
 };
 
-function Intro({ making, onStart, onContinue, onEdit, onTeach, onTake, onExit }: {
+function Intro({ making, onStart, onContinue, onEdit, onTeach, onTake, onCode, onExit }: {
   making: boolean;
-  onStart: () => void; onContinue: (saved: SavedJourney) => void; onEdit: () => void; onTeach: (lesson: Lesson) => void; onTake: (map: Challenge) => void; onExit: () => void;
+  onStart: () => void; onContinue: (saved: SavedJourney) => void; onEdit: () => void; onTeach: (lesson: Lesson) => void; onTake: (map: Challenge) => void; onCode: (code: string) => Promise<boolean>; onExit: () => void;
 }) {
   const [options, setOptions] = useState(savedOptions);
   const { editor, tutorials, level } = options, lesson = LESSONS.find((l) => l.id === options.lesson)!, [done] = useState(lessonsDone);
@@ -184,7 +197,7 @@ function Intro({ making, onStart, onContinue, onEdit, onTeach, onTake, onExit }:
           <button key={tab} type="button" role="tab" aria-selected={tab === options.tab} onClick={() => set({ tab })}>{tab === 'normal' ? 'Normal' : 'Challenge'}</button>
         ))}
       </div>
-      {options.tab === 'challenge' ? <Challenges onTake={onTake} /> : <div class="fc-intro fade-in-late">
+      {options.tab === 'challenge' ? <Challenges onTake={onTake} onCode={onCode} /> : <div class="fc-intro fade-in-late">
         <div class="deco fc-rules">
           <h2>How to play</h2>
           <p>The knight sets out from his castle on an adventure. Lead him through every tile once, and back home at the end.</p>
@@ -232,11 +245,12 @@ function Intro({ making, onStart, onContinue, onEdit, onTeach, onTake, onExit }:
 }
 
 /** The hardest maps, to pick from. */
-function Challenges({ onTake }: { onTake: (map: Challenge) => void }) {
+function Challenges({ onTake, onCode }: { onTake: (map: Challenge) => void; /** Resolves to false if no map has that code. */ onCode: (code: string) => Promise<boolean> }) {
   const [progress] = useState(challengeProgress), beaten = CHALLENGES.filter((c) => progress[c.id].best !== undefined).length;
   return (
     <div class="fc-intro fade-in-late" role="tabpanel">
       <p class="hj-dare">The hardest maps in the land. Play them in any order. If one has you stumped, try another and come back later: each map keeps your path and your time.</p>
+      <CodeButton onCode={onCode} />
       <div class="hj-challenges">
         {CHALLENGES.map((c) => {
           const { left, best } = progress[c.id], begun = !!left && (left.path.length > 1 || !!left.track?.steps);
@@ -256,6 +270,39 @@ function Challenges({ onTake }: { onTake: (map: Challenge) => void }) {
       <span class="fc-note center">{beaten} of {CHALLENGES.length} beaten</span>
       <CopyRecords />
     </div>
+  );
+}
+/** Opens a window to play any map of the game by the code that is shown below it. */
+function CodeButton({ onCode }: { onCode: (code: string) => Promise<boolean> }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const close = () => dialog.current!.close();
+  const [code, setCode] = useState(''), [problem, setProblem] = useState<string | null>(null), [busy, setBusy] = useState(false);
+  const [left] = useState(savedJourney), waiting = left && left.path.length > 1 ? boardName(left.journey.tiles) : null;
+  const play = async (e: Event) => {
+    e.preventDefault();
+    if (busy) return;
+    if (code.length < CODE_LENGTH) { setProblem(`A code has ${CODE_LENGTH} letters.`); return; }
+    setBusy(true);
+    try { if (!await onCode(code)) setProblem(`There is no map with the code ${code}.`); } catch { setProblem('The maps could not be loaded. Please try again.'); }
+    setBusy(false);
+  };
+  return (
+    <>
+      <button type="button" class="btn-line" onClick={() => { setCode(''); setProblem(null); dialog.current!.showModal(); }}>Enter a map code</button>
+      <dialog ref={dialog} class="hj-feedback" aria-label="Enter a map code" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
+        <form class="deco hj-code" onSubmit={play}>
+          <h2>Enter a map code</h2>
+          <span class="fc-note center">Every map has a code of five letters, shown below it.</span>
+          <input type="text" aria-label="Map code" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck={false} enterkeyhint="go" value={code}
+            onInput={(e) => { const typed = e.currentTarget.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, CODE_LENGTH); e.currentTarget.value = typed; setCode(typed); setProblem(null); }} />
+          <span class="fc-note center hj-code-note" role="status">{problem ?? (waiting && code !== waiting ? `Your unfinished map ${waiting} will be given up.` : '')}</span>
+          <div class="hj-pair">
+            <button type="submit" class="btn-ink" disabled={busy}>Play</button>
+            <button type="button" class="btn-line" onClick={close}>Cancel</button>
+          </div>
+        </form>
+      </dialog>
+    </>
   );
 }
 const clock = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
@@ -347,9 +394,7 @@ function NextMap({ played, making, onPick, onOptions }: { /** The level of the m
           <h2>Play another map</h2>
           <div class="fc-choices fc-levels" role="group" aria-label="Level">
             {LEVELS.map((l) => (
-              <button key={l.id} type="button" class={l.id === played ? 'played' : undefined} onClick={() => { close(); onPick(l.id); }}>
-                {l.name}{l.id === played && <span>just played</span>}
-              </button>
+              <button key={l.id} type="button" class={l.id === played ? 'played' : undefined} aria-label={l.id === played ? `${l.name}, just played` : undefined} onClick={() => { close(); onPick(l.id); }}>{l.name}</button>
             ))}
           </div>
           <div class="hj-pair">

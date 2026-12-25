@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { legalPath, type SavedJourney } from './journey';
-import { CHALLENGES, challengeJourney, challengeProgress, finishChallenge, saveChallenge } from './journeyChallenges';
+import { CHALLENGES, challengeByCode, challengeJourney, challengeProgress, finishChallenge, saveChallenge } from './journeyChallenges';
 import { newTrack, record } from './journeyRecords';
 import { TILES, axeWays, checkMap } from './journeySolver';
 import veryHard from './journeyVeryHardMaps.txt?raw';
@@ -16,6 +16,10 @@ describe('the challenge maps', () => {
     const { ways, sure } = axe ? axeWays(Int8Array.from(tiles, (t) => TILES.indexOf(t)), fences) : checkMap(tiles, fences);
     expect([ways.length, sure]).toEqual([1, true]);
     expect(legalPath(tiles, solution, axe, fences)).toBe(true);
+  });
+  it('are found by the code shown below them', () => {
+    expect(challengeByCode('JVZHB')?.id).toBe('peacetime');
+    expect(challengeByCode('HVTMG')).toBeUndefined();
   });
   it('have their own ids and are not among the random ones', () => {
     expect(new Set(CHALLENGES.map((c) => c.id)).size).toBe(CHALLENGES.length);
