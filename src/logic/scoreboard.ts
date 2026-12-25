@@ -1,7 +1,10 @@
 import type { ActivityId, HiddenRoundStats, RoundResult } from '../model/types';
+import { weekKey } from './day';
 import { FACE_LEVELS } from './faces';
 import { FC_LEVELS, fcPoints } from './foodchain';
 import { KINGDOM_LEVELS, answerCount } from './kingdom';
+import type { Level } from './journey';
+import type { PlayRecord } from './journeyRecords';
 import { PIPE_LEVELS, pipesPoints } from './pipes';
 
 /** The daily scoreboard: the day's top run of an activity and its latest runs. */
@@ -21,6 +24,38 @@ export function dailyBoard(rounds: RoundResult[], activity: ActivityId, day: str
   const best = runs.reduce<RoundResult | null>((top, r) =>
     (!top || r.points > top.points || (r.points === top.points && r.durationMs < top.durationMs) ? r : top), null);
   return { best, recent: runs.slice(0, RECENT_RUNS), played: runs.length };
+}
+
+/** When the first version with today's level multipliers went live. Before it, Food Chain and Hidden Pipes paid more at the harder levels. */
+const RESCORED_AT = Date.UTC(2026, 11, 22, 14, 48);
+
+/**
+ * Whether a round was scored under today's rules. The points are checked too, since a phone may have kept the old
+ * version for a while after the change.
+ */
+const scoredAsToday = (r: RoundResult) =>
+  !(r.foodChain ?? r.pipes) || (r.startedAt >= RESCORED_AT && comparablePoints(r) === r.points);
+
+export interface WeeklyBoard {
+  /** Highest score of the week; the faster run wins a tie. */
+  best: RoundResult | null;
+  /** Up to RECENT_RUNS runs that come after it, best first. */
+  next: RoundResult[];
+  /** Every run that was ranked. */
+  played: number;
+}
+
+/** `week` is the day key of its Monday. */
+export function weeklyBoard(rounds: RoundResult[], activity: ActivityId, week: string): WeeklyBoard {
+  const runs = rounds.filter((r) => r.activity === activity && weekKey(new Date(r.startedAt)) === week && scoredAsToday(r))
+    .sort((a, b) => b.points - a.points || a.durationMs - b.durationMs);
+  return { best: runs[0] ?? null, next: runs.slice(1, 1 + RECENT_RUNS), played: runs.length };
+}
+
+/** The week's fastest finished journey at a level, and how many there were. Null if there were none. */
+export function weeklyJourney(records: PlayRecord[], level: Level, week: string): { fastest: PlayRecord; played: number } | null {
+  const runs = records.filter((r) => r.end === 'home' && r.level === level && weekKey(new Date(r.endedAt)) === week);
+  return runs.length ? { fastest: runs.reduce((a, b) => (b.ms < a.ms ? b : a)), played: runs.length } : null;
 }
 
 /**

@@ -23,7 +23,7 @@ Every push to `main` builds and deploys to GitHub Pages (`.github/workflows/depl
 - Animal Kingdom: remember where three kinds of animals hide while a lion prowls the board
 - Rewards: color schemes and background patterns unlocked by lifetime points
 - The menu-to-activity transition from the approved mock-ups
-- Stats: a daily scoreboard per activity, with the day's best run and the five latest runs
+- Stats: a daily scoreboard per activity, with the day's best run and the five latest runs, and a weekly one with the week's highest scoring runs
 - People: everyone you have met in a grid of faces, filtered by region, with a page per person (facts, your clue, your record)
 
 Lifetime stats and the Party arrive in later phases.

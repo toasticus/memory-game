@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { comparablePoints, dailyBoard, runDetails, runMistakes } from './scoreboard';
+import { comparablePoints, dailyBoard, runDetails, runMistakes, weeklyBoard, weeklyJourney } from './scoreboard';
+import type { PlayRecord } from './journeyRecords';
 import type { ActivityId, Answer, RoundResult } from '../model/types';
 
 const run = (startedAt: number, points: number, more: Partial<RoundResult> = {}): RoundResult => ({
@@ -27,6 +28,39 @@ describe('daily board', () => {
   });
   it('keeps a zero-point run as the best when it is the only one', () => {
     expect(dailyBoard([run(1, 0)], 'food-chain', '2026-12-24').best?.points).toBe(0);
+  });
+});
+
+describe('weekly board', () => {
+  const at = (day: number, hour: number) => new Date(2026, 11, day, hour).getTime();
+  const week = '2026-12-21';
+  const pipes = (level: number) => ({ level, placed: 24, total: 24, end: 'cleared' as const, mistakes: 0, visible: 2, rotate: false });
+  const kingdom = (startedAt: number, points: number, durationMs = 60_000) => run(startedAt, points, { activity: 'animal-kingdom', durationMs });
+  it('ranks the week by score, the faster run first on a tie', () => {
+    const rounds = [kingdom(at(21, 5), 50), kingdom(at(22, 9), 80, 90_000), kingdom(at(23, 9), 80, 70_000), ...[10, 20, 30, 40].map((p, i) => kingdom(at(24, 9 + i), p))];
+    const b = weeklyBoard(rounds, 'animal-kingdom', week);
+    expect(b.best?.durationMs).toBe(70_000);
+    expect(b.next.map((r) => r.points)).toEqual([80, 50, 40, 30, 20]);
+    expect(b.played).toBe(7);
+  });
+  it('runs from Monday 4 AM to Monday 4 AM', () => {
+    const rounds = [kingdom(at(21, 3), 99), kingdom(at(21, 4), 1), kingdom(at(28, 3), 2), kingdom(at(28, 4), 98)];
+    const b = weeklyBoard(rounds, 'animal-kingdom', week);
+    expect([b.best, ...b.next].map((r) => r?.points)).toEqual([2, 1]);
+  });
+  it('leaves out Food Chain and Hidden Pipes runs from before the scoring change, and only those', () => {
+    const before = Date.UTC(2026, 11, 22, 14), after = Date.UTC(2026, 11, 22, 15);
+    const p = (startedAt: number, points: number, level: number) => run(startedAt, points, { activity: 'hidden-pipes', pipes: pipes(level) });
+    // The second one was played after the change on a phone that still had the old version.
+    const b = weeklyBoard([p(before, 100, 0), p(after, 160, 2), p(after + 1, 150, 2)], 'hidden-pipes', week);
+    expect(b).toMatchObject({ best: { points: 150 }, next: [], played: 1 });
+    expect(weeklyBoard([kingdom(before, 70)], 'animal-kingdom', week).played).toBe(1);
+  });
+  it('finds the fastest finished journey at a level', () => {
+    const j = (day: number, ms: number, more: Partial<PlayRecord> = {}) => ({ endedAt: at(day, 12), ms, level: 'hard', end: 'home', ...more }) as PlayRecord;
+    const records = [j(24, 90_000), j(24, 80_000), j(24, 10_000, { end: 'left' }), j(24, 20_000, { level: 'easy' }), j(24, 30_000, { level: undefined }), j(20, 40_000)];
+    expect(weeklyJourney(records, 'hard', week)).toMatchObject({ fastest: { ms: 80_000 }, played: 2 });
+    expect(weeklyJourney(records, 'medium', week)).toBeNull();
   });
 });
 

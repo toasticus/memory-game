@@ -492,9 +492,9 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .hp-clash.side-3 { left: 0; top: 50%; }
 @media (prefers-reduced-motion: reduce) { .hp-turn { transition: none; } }
 
-/* Stats: daily scoreboard */
+/* Stats: daily and weekly scoreboards */
 .stats h1 .card-ver, .rewards h1 .card-ver { vertical-align: middle; }
-.st-icons { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.st-icons { display: grid; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
 .st-icons button { min-height: 60px; padding: 0; display: flex; align-items: center; justify-content: center; border: 1px solid var(--future); background: var(--card); }
 .st-icons button[aria-pressed="true"] { border: 1.5px solid var(--gold); background: rgba(var(--gold-rgb), .16); }
 .st-title { margin: 2px 0 0; text-align: center; font-family: var(--display); font-size: 26px; font-weight: 600; line-height: 1.1; }
