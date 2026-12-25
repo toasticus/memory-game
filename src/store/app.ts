@@ -30,12 +30,12 @@ export const useApp = () => useContext(AppCtx);
 /** version shows on the menu card; raise it with every update to that activity. */
 export interface ActivityInfo { id: ActivityId; title: string; ready: boolean; people: boolean; version: string; /** Still being tested: gives a checkmark and times, but no points. */ unscored?: boolean }
 export const ACTIVITIES: ActivityInfo[] = [
-  { id: 'sprint', title: 'Face to Name', ready: true, people: true, version: '2.2' },
-  { id: 'name-face', title: 'Name to Face', ready: true, people: true, version: '1.2' },
-  { id: 'hidden-sums', title: 'Hidden Numbers', ready: true, people: false, version: '2.1' },
-  { id: 'food-chain', title: 'Food Chain', ready: true, people: false, version: '2.9' },
-  { id: 'hidden-pipes', title: 'Hidden Pipes', ready: true, people: false, version: '1.4' },
-  { id: 'animal-kingdom', title: 'Animal Kingdom', ready: true, people: false, version: '1.6' },
+  { id: 'sprint', title: 'Face to Name', ready: true, people: true, version: '2.3' },
+  { id: 'name-face', title: 'Name to Face', ready: true, people: true, version: '1.3' },
+  { id: 'hidden-sums', title: 'Hidden Numbers', ready: true, people: false, version: '2.2' },
+  { id: 'food-chain', title: 'Food Chain', ready: true, people: false, version: '2.10' },
+  { id: 'hidden-pipes', title: 'Hidden Pipes', ready: true, people: false, version: '1.5' },
+  { id: 'animal-kingdom', title: 'Animal Kingdom', ready: true, people: false, version: '1.7' },
   { id: 'heros-journey', title: "Hero's Journey", ready: true, people: false, version: '2.12', unscored: true },
 ];
 

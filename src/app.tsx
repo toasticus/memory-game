@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { loadBank, type Bank } from './data/bank';
 import { loadAll, saveRound, saveSettings, savePeople } from './store/db';
-import { AppCtx, PEOPLE_ON, type AppApi } from './store/app';
+import { ACTIVITIES, AppCtx, PEOPLE_ON, type AppApi } from './store/app';
 import { writeOutEmojiHooks } from './logic/clue';
 import { dayKey } from './logic/day';
 import { lifetimePoints, resumePeople, retireDue, summarizeDays } from './logic/schedule';
@@ -83,7 +83,8 @@ export function App() {
       });
       savePeople(ps);
     },
-    addRound(r) {
+    addRound(round) {
+      const r = { ...round, version: ACTIVITIES.find((a) => a.id === round.activity)?.version };
       setRounds((cur) => [...cur, r]);
       saveRound(r);
     },

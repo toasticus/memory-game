@@ -121,6 +121,8 @@ export interface Answer {
 export interface RoundResult {
   id?: number;
   activity: ActivityId;
+  /** The activity's version on the menu when it was played, to tell apart rounds from before and after a scoring change. Missing on rounds from before 2026-12-25. */
+  version?: string;
   day: string;
   startedAt: number;
   durationMs: number;
