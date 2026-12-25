@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COLS, anyFits, bearAllowed, clearRows, dealUnlimited, randomBase, unlimitedPoints, unlimitedTileMs, type Tile, FC_LEVELS, MAX_RUN, QUEUE_LEN, analyse, check, currentFcLevel, fcPoints, makeFcPuzzle, simpleMove, startBoard, type Board } from './foodchain';
+import { COLS, anyFits, hidesNow, bearAllowed, clearRows, dealUnlimited, randomBase, unlimitedPoints, unlimitedTileMs, type Tile, FC_LEVELS, MAX_RUN, QUEUE_LEN, analyse, check, currentFcLevel, fcPoints, makeFcPuzzle, simpleMove, startBoard, type Board } from './foodchain';
 import { seeded } from './rng';
 
 describe('Food Chain rules', () => {
@@ -24,6 +24,20 @@ describe('Food Chain rules', () => {
   it('refuses a full column', () => {
     const full: Board = [['plant', 'plant', 'plant', 'plant', 'plant', 'plant'], [], [], [], [], []];
     expect(check(full, 0, 'plant')).toMatchObject({ ok: false, reason: 'full' });
+  });
+});
+
+describe('Food Chain hiding', () => {
+  it('hides a tile once enough newer ones are placed', () => {
+    expect(FC_LEVELS.map((l) => l.visible)).toEqual([4, 3, 2, 1]);
+    expect(hidesNow(['a'], 1)).toBeUndefined();
+    expect(hidesNow(['a', 'b'], 1)).toBe('a');
+    expect(hidesNow(['a', 'b', 'c', 'd', 'e'], 4)).toBe('a');
+    expect(hidesNow(['a', 'b', 'c', 'd'], 4)).toBeUndefined();
+  });
+  it('scores nothing for practice', () => {
+    expect(fcPoints({ level: 0, placed: 24, total: 24, end: 'cleared', mistakes: 0, visible: null })).toBe(0);
+    expect(fcPoints({ level: 0, placed: 24, total: 24, end: 'cleared', mistakes: 0, visible: 4 })).toBe(100);
   });
 });
 
