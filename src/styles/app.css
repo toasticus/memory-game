@@ -40,9 +40,10 @@ a { color: var(--ink); }
 .page-head h1 { margin: 0; font-family: var(--display); font-weight: 600; font-size: 40px; line-height: 1.05; }
 
 /* Menu */
-.today { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 12px; }
-.today-top { display: flex; justify-content: space-between; align-items: center; }
-.today-points { font-family: var(--display); font-size: 30px; font-weight: 600; line-height: 1; }
+/* Today so far: centered between double gold lines with no box, so it doesn't look like a game button. */
+.today { border: 0 double var(--gold); border-width: 3px 0; padding: 11px 0 12px; display: flex; flex-direction: column; gap: 12px; }
+.today-top { display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; }
+.today-points { font-family: var(--display); font-size: 34px; font-weight: 600; line-height: 1; }
 .today-points small { font-size: 18px; }
 .day-label { font-family: var(--display); font-size: 22px; font-weight: 600; color: var(--gold-dark); }
 .meter-row { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--rule-light); padding-top: 10px; }
@@ -62,18 +63,6 @@ a { color: var(--ink); }
 .card-note { font-size: 15px; font-style: italic; color: var(--muted); }
 .card-label { font-size: 14px; color: var(--gold-dark); }
 .card-side { position: relative; width: 62px; height: 24px; flex: none; margin-top: 4px; display: flex; justify-content: flex-end; }
-
-/* Draft A: dark panel. In the dark schemes it is a deeper shade of the page instead of the light ink color. */
-.opt-a .today { background: var(--ink); color: var(--on-ink); }
-.opt-a .today .muted { color: inherit; opacity: .8; }
-.opt-a .today .day-label { color: color-mix(in srgb, var(--gold) 62%, white); }
-.opt-a.dark .today { background: color-mix(in srgb, var(--paper) 45%, black); color: var(--ink); }
-/* Draft B: no box, centered between double gold lines. */
-.opt-b .today { background: none; outline: none; border: 0 solid var(--gold); border-width: 3px 0; border-style: double none; padding: 11px 0 12px; }
-.opt-b .today::before, .opt-b .today::after { content: none; }
-.opt-b .today-top { flex-direction: column; gap: 3px; text-align: center; }
-.opt-b .today-top > div { align-items: center; }
-.opt-b .today-points { font-size: 34px; }
 
 nav.main { margin-top: auto; display: flex; gap: 8px; padding-top: 12px; border-top: 1px solid var(--rule); }
 nav.main button {
