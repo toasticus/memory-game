@@ -87,7 +87,7 @@ describe('sections', () => {
 });
 
 describe('scoring', () => {
-  it('asks for the animals left of one kind and every meal', () => expect([0, 1, 2, 3].map(answerCount)).toEqual([5, 6, 7, 6]));
+  it('asks for the animals left of one kind and every meal', () => expect([0, 1, 2, 3].map(answerCount)).toEqual([5, 6, 7, 7]));
   const points = (level: number, animalsMissed: number, mealsMissed = 0, mealsNear = 0) => {
     const { groups, groupSize } = KINGDOM_LEVELS[level];
     return kingdomPoints({ level, animalsRight: groupSize - 1 - animalsMissed, mealsRight: groups - mealsMissed, mealsNear });
@@ -96,9 +96,9 @@ describe('scoring', () => {
     expect([0, 1, 2, 3].map((l) => points(l, 0))).toEqual([100, 125, 150, 180]);
   });
   it('loses an answer and the bonus for one mistake, and half an answer less for a near miss', () => {
-    expect([0, 1, 2, 3].map((l) => points(l, 1))).toEqual([57, 78, 100, 113]);
-    expect([0, 1, 2, 3].map((l) => points(l, 0, 1, 0))).toEqual([57, 78, 100, 113]);
-    expect([0, 1, 2, 3].map((l) => points(l, 0, 1, 1))).toEqual([64, 86, 108, 124]);
+    expect([0, 1, 2, 3].map((l) => points(l, 1))).toEqual([57, 78, 100, 120]);
+    expect([0, 1, 2, 3].map((l) => points(l, 0, 1, 0))).toEqual([57, 78, 100, 120]);
+    expect([0, 1, 2, 3].map((l) => points(l, 0, 1, 1))).toEqual([64, 86, 108, 130]);
   });
   it('gives nothing for nothing', () => expect(points(1, 3, 3)).toBe(0));
   it('gives no near miss beside a meal that was found', () => {

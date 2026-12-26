@@ -29,13 +29,6 @@ export const ANIMALS: Record<Animal, { emoji: string; one: string; many: string 
 };
 export const LION = '🦁';
 
-/** How long a full group stays in view; null = never hides, which is practice. */
-export const KINGDOM_HIDE_CHOICES: (number | null)[] = [2000, 4000, 6000, 12000, null];
-export const DEFAULT_KINGDOM_HIDE = 4000;
-/** Time to answer each question; null = no limit. */
-export const ANSWER_CHOICES: (number | null)[] = [5000, 10000, 20000, null];
-export const DEFAULT_ANSWER = 20000;
-
 export const rowOf = (i: number) => Math.floor(i / SIZE);
 export const colOf = (i: number) => i % SIZE;
 export const onEdge = (i: number) => rowOf(i) === 0 || colOf(i) === 0 || rowOf(i) === SIZE - 1 || colOf(i) === SIZE - 1;
@@ -78,15 +71,17 @@ export const FAR_STEPS = 3;
 /** Easy to Expert. The multipliers are Food Chain's, so the top scores match its own. */
 export const KINGDOM_LEVELS: {
   name: string; groups: number; groupSize: number; mult: number;
+  /** How long a full group stays in view, and the time to answer each question (null = no limit), in ms. */
+  hideMs: number; answerMs: number | null;
   /** Close groups whose section must touch the edge of the board. */
   onBorder: number[];
   /** The most squares the third group's section may share with the first's. */
   maxShared: number;
 }[] = [
-  { name: 'Easy', groups: 3, groupSize: 3, mult: FC_LEVELS[0].mult, onBorder: [0, 2], maxShared: 4 },
-  { name: 'Medium', groups: 3, groupSize: 4, mult: FC_LEVELS[1].mult, onBorder: [0], maxShared: 6 },
-  { name: 'Hard', groups: 3, groupSize: 5, mult: FC_LEVELS[2].mult, onBorder: [], maxShared: 8 },
-  { name: 'Expert', groups: 4, groupSize: 3, mult: FC_LEVELS[3].mult, onBorder: [0, 2], maxShared: 8 },
+  { name: 'Easy', groups: 3, groupSize: 3, mult: FC_LEVELS[0].mult, hideMs: 8000, answerMs: null, onBorder: [0, 2], maxShared: 4 },
+  { name: 'Medium', groups: 3, groupSize: 4, mult: FC_LEVELS[1].mult, hideMs: 6000, answerMs: 30_000, onBorder: [0], maxShared: 6 },
+  { name: 'Hard', groups: 3, groupSize: 5, mult: FC_LEVELS[2].mult, hideMs: 5000, answerMs: 20_000, onBorder: [], maxShared: 8 },
+  { name: 'Expert', groups: 4, groupSize: 4, mult: FC_LEVELS[3].mult, hideMs: 4000, answerMs: 16_000, onBorder: [0, 2], maxShared: 8 },
 ];
 export const DEFAULT_LEVEL = 1;
 
