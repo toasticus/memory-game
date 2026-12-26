@@ -40,9 +40,10 @@ a { color: var(--ink); }
 .page-head h1 { margin: 0; font-family: var(--display); font-weight: 600; font-size: 40px; line-height: 1.05; }
 
 /* Menu */
-.today { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 12px; }
-.today-top { display: flex; justify-content: space-between; align-items: center; }
-.today-points { font-family: var(--display); font-size: 30px; font-weight: 600; line-height: 1; }
+/* Today so far: centered between double gold lines with no box, so it doesn't look like a game button. */
+.today { border: 0 double var(--gold); border-width: 3px 0; padding: 11px 0 12px; display: flex; flex-direction: column; gap: 12px; }
+.today-top { display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; }
+.today-points { font-family: var(--display); font-size: 34px; font-weight: 600; line-height: 1; }
 .today-points small { font-size: 18px; }
 .day-label { font-family: var(--display); font-size: 22px; font-weight: 600; color: var(--gold-dark); }
 .meter-row { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--rule-light); padding-top: 10px; }
@@ -206,12 +207,13 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 
 /* Transitions: menu → activity lifts the card into the header; leaving fades everything out, then the menu in. */
 .fade-in { animation: fade-in .35s ease both; }
-.fade-in-late { animation: fade-in .35s ease .05s both; }
+.fade-in.quick { animation-duration: .175s; }
+.fade-in-late { animation: fade-in .175s ease .025s both; }
 @keyframes fade-in { from { opacity: 0; } }
-.fading-out { opacity: 0; transition: opacity .35s ease; pointer-events: none; }
-.menu-leaving .fade-away { opacity: 0; transition: opacity .3s ease; pointer-events: none; }
-.lift { position: relative; z-index: 2; transition: transform .6s cubic-bezier(.2,.7,.2,1); }
-.lift .fade-away { opacity: 0; transition: opacity .3s ease; }
+.fading-out { opacity: 0; transition: opacity .175s ease; pointer-events: none; }
+.menu-leaving .fade-away { opacity: 0; transition: opacity .15s ease; pointer-events: none; }
+.lift { position: relative; z-index: 2; transition: transform .3s cubic-bezier(.2,.7,.2,1); }
+.lift .fade-away { opacity: 0; transition: opacity .15s ease; }
 
 @media (prefers-reduced-motion: reduce) {
   .fade-in, .fade-in-late, .unlock-backdrop, .meter > div, .check-draw path { animation: none; }
@@ -271,7 +273,7 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
   border: 1px solid var(--gold); background: var(--paper); color: var(--ink); padding: 0; margin: -2px 0 -2px -2px;
 }
 .back-box:active { background: rgba(var(--gold-rgb), .18); }
-.back-box { animation: fade-in .35s ease .1s both; }
+.back-box { animation: fade-in .175s ease .05s both; }
 @media (prefers-reduced-motion: reduce) { .back-box { animation: none; } }
 
 /* ---------- Hidden Numbers ----------

@@ -33,6 +33,8 @@ export function App() {
   const [leaving, setLeaving] = useState(false);
   const [preview, setPreview] = useState<Reward | null>(null);
   const [enterKey, setEnterKey] = useState(0);
+  /** The page showing was reached by leaving a game, so it comes in at the games' quicker pace. */
+  const [fromGame, setFromGame] = useState(false);
   const timers = useRef<number[]>([]);
 
   useEffect(() => {
@@ -103,15 +105,17 @@ export function App() {
     if (opening) return;
     setPreview(null);
     setOpening({ id, dy: HEADER_TOP - cardTop });
-    later(600, () => { window.scrollTo(0, 0); setView({ k: 'activity', id }); setOpening(null); });
+    later(300, () => { window.scrollTo(0, 0); setView({ k: 'activity', id }); setOpening(null); });
   };
   const leaveTo = (next: View) => {
     if (leaving) return;
     setLeaving(true);
-    later(350, () => { window.scrollTo(0, 0); setView(next); setLeaving(false); setEnterKey((k) => k + 1); });
+    later(175, () => { window.scrollTo(0, 0); setView(next); setLeaving(false); setFromGame(true); setEnterKey((k) => k + 1); });
   };
   const exit = () => leaveTo({ k: 'page', page: 'menu' });
-  const goPage = (page: Page) => { window.scrollTo(0, 0); setView({ k: 'page', page }); setEnterKey((k) => k + 1); };
+  const goPage = (page: Page) => { window.scrollTo(0, 0); setView({ k: 'page', page }); setFromGame(false); setEnterKey((k) => k + 1); };
+
+  const pageFade = fromGame ? 'fade-in quick' : 'fade-in';
 
   return (
     <AppCtx.Provider value={api}>
@@ -119,11 +123,11 @@ export function App() {
         {view.k === 'activity'
           ? <div class={leaving ? 'fading-out' : ''}><ActivityScreen id={view.id} onExit={exit} /></div>
           : view.page === 'menu'
-            ? <div key={`m${enterKey}`} class={enterKey ? 'fade-in' : ''}><Menu opening={opening} onOpen={open} onNav={goPage} /></div>
+            ? <div key={`m${enterKey}`} class={enterKey ? pageFade : ''}><Menu opening={opening} onOpen={open} onNav={goPage} /></div>
             : view.page === 'rewards'
               ? <div key={`r${enterKey}`} class="fade-in"><Rewards onNav={goPage} /></div>
               : view.page === 'stats'
-                ? <div key={`s${enterKey}`} class="fade-in"><Stats activity={view.statsFor} onNav={goPage} /></div>
+                ? <div key={`s${enterKey}`} class={pageFade}><Stats activity={view.statsFor} onNav={goPage} /></div>
                 : <div key={`p${enterKey}`} class="fade-in"><People onNav={goPage} /></div>}
         {view.k === 'page' && !opening && <UnlockNotice />}
         {preview && <PreviewBar key={preview.id} reward={preview} onEnd={() => setPreview(null)} />}

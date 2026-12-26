@@ -34,9 +34,9 @@ export function Menu({ opening, onOpen, onNav }: {
         <Ornament />
       </div>
 
-      <div class="deco today fade-away">
+      <div class="today fade-away">
         <div class="today-top">
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px' }}>
             <span class="sc muted" style={{ fontSize: '13px' }}>today so far</span>
             <span class="today-points">{today?.points ?? 0} <small>points</small></span>
           </div>
