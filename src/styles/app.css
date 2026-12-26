@@ -621,6 +621,16 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .ak-path { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
 .ak-lion { position: absolute; z-index: 6; width: calc(100% / 7); height: calc(100% / 7); pointer-events: none; transition: left var(--glide) linear, top var(--glide) linear, opacity calc(var(--glide) * .4) var(--fade-delay); }
 .ak-lion > span { position: absolute; inset: -4%; display: flex; align-items: center; justify-content: center; font-size: clamp(26px, 9vw, 38px); line-height: 1; background: var(--a-lion); border: 2px solid var(--ink); box-shadow: 0 4px 10px rgba(27, 35, 51, .35); }
+/* The phase panel, 88px tall where the phone has room for it. The frame is larger than an entry, so it reaches past the panel's edge and past the dividers. */
+.ak-phases { --over: 5px; position: relative; align-self: stretch; display: grid; grid-template-columns: repeat(var(--phases), 1fr); height: clamp(36px, 100dvh - min(100vw, 440px) - 256px, 88px); margin: var(--over) 0; border: 1px solid var(--gold); background: var(--card); }
+.ak-phases > span { display: flex; align-items: center; justify-content: center; font-size: clamp(22px, 9vw, 38px); line-height: 1; min-width: 0; }
+.ak-phases > span + span { border-left: 1px solid var(--gold); }
+.ak-phases svg { height: 34px; }
+.ak-query { font-family: var(--display); font-weight: 700; }
+.ak-frame { position: absolute; top: calc(-1 * var(--over)); bottom: calc(-1 * var(--over)); left: calc(-1 * var(--over)); width: calc(100% / var(--phases) + 2 * var(--over)); border: 3px solid var(--ink); box-shadow: 0 2px 6px rgba(27, 35, 51, .25); transform: translateX(calc(var(--stage) * (100% - 2 * var(--over)))); transition: transform .3s ease-in-out; pointer-events: none; }
+/* Short phones: the panel gets the height that is left, and the hint below it makes room. */
+@media (max-height: 820px) { .animal-kingdom .fc-fb { display: none; } }
+@media (max-height: 720px) { .animal-kingdom .fc-body { gap: 8px; } .ak-phases > span { font-size: 24px; } .ak-phases svg { height: 24px; } }
 .ak-tally { margin: 0; display: flex; justify-content: center; gap: 4px 18px; flex-wrap: wrap; font-size: 18px; }
 .ak-tally span { display: flex; align-items: center; gap: 7px; color: var(--mark); font-weight: 500; }
 .ak-tally span::before { content: ''; width: 12px; height: 12px; border-radius: 50%; background: var(--mark); }
@@ -629,7 +639,7 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .ak-key i { width: 18px; height: 18px; flex: none; }
 .ak-key .ak-dash { width: 15px; height: 15px; border: 2px dashed var(--ink); }
 @media (max-width: 370px) { .ak-ask { gap: 10px; padding: 10px 12px; } .ak-ask .ak-big { width: 50px; height: 50px; font-size: 34px; } .ak-dots { gap: 5px; } }
-@media (prefers-reduced-motion: reduce) { .ak-lion { transition: none; } .ak-tile.pop, .ak-tile.turned { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .ak-lion, .ak-frame { transition: none; } .ak-tile.pop, .ak-tile.turned { animation: none; } }
 
 /* Hero's Journey */
 .heros-journey { --hj-weapon: #EBA55C; --hj-hole: #9D9C99; --hj-shovel: #D3D2CE; --hj-key: #FBF0B4; --hj-axe: #BFD69A; --hj-lock: #F3D65B; --hj-church: #D9CDEF; --hj-grass: #D3DFB9; --hj-grass-dark: #C3D2A5; --hj-monster: #D98C86; --hj-trail: #2A55A5; --hj-open: #2F74DE; --hj-here: #D2DFF5; --hj-won: #2F6B4F; --hj-won-bg: #CFE3D6; --hj-refused: #B4532A; }

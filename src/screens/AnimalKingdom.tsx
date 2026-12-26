@@ -5,13 +5,14 @@ import { Result } from './Result';
 import { Diamond, nextFrame, play, wait } from './FoodChain';
 import {
   ANIMALS, DEFAULT_LEVEL, KINGDOM_LEVELS, LION, SCENERY, SIZE,
-  answerCount, colOf, kingdomPoints, makeKingdom, nearMiss, remaining, rowOf,
+  answerCount, showsKind, colOf, kingdomPoints, makeKingdom, nearMiss, remaining, rowOf,
   type Animal, type Direction, type KingdomGame,
 } from '../logic/kingdom';
 import * as sfx from '../logic/sfx';
 
 /**
- * Animal Kingdom 1.10: the level sets how long groups stay in view and the time to answer, in place of the selectors,
+ * Animal Kingdom 1.11: a panel below the board shows every phase of the round, with a frame around the current one.
+ * 1.10: the level sets how long groups stay in view and the time to answer, in place of the selectors,
  * and a Practice checkbox keeps animals in view. Expert has four groups of four. The lion's path runs over hidden
  * tiles, and each new piece of it appears while the lion covers it.
  * 1.9: close groups appear within a section of the board, set by the level. Very Hard is called Expert,
@@ -350,6 +351,10 @@ function Round({ options, board, startedAt, onExit, onAgain }: {
     return { label: `${where}: ${name}${picked ? ', picked' : ''}`, tile: <>{face(animal, 'pop')}{picked && <span class="ak-tile picked" style={{ background: 'transparent' }} />}</> };
   };
 
+  const order = board.groups.map((g) => g.animal);
+  /** The entry of the phase panel the game has reached: a group, then the lion, then each question. */
+  const stage = phase === 'groups' ? group : kinds + (phase === 'lion' ? 0 : phase === 'find' || phase === 'found' ? 1 : 2);
+
   const cells = (
     <div class="hp-stage">
       <div class="ak-board">
@@ -385,6 +390,7 @@ function Round({ options, board, startedAt, onExit, onAgain }: {
             <span class="of-lion">Lion's meals {mealsRight} of {kinds}{mealsNear ? ` + ${mealsNear} close` : ''}</span>
           </p>
           {cells}
+          <Phases animals={order} shown={order.map(() => true)} />
           <div class="ak-key">
             <span><i><Mark right /></i>right</span>
             <span><i><Mark right={false} /></i>wrong</span>
@@ -417,10 +423,26 @@ function Round({ options, board, startedAt, onExit, onAgain }: {
           {asking && !full && answerMs !== null && <Countdown key={phase} ms={answerMs} label="to answer" onEnd={() => judge(picks)} />}
         </div>
         {cells}
+        <Phases animals={order} shown={order.map((_, k) => showsKind(level, k, stage))} stage={stage} />
         <div class="feedback compact fc-fb">
           <span class="newfact">{phase === 'groups' ? 'Remember where each animal is' : asking ? `Tap a ${phase === 'find' ? 'tile' : 'square'} again to unselect it` : ''}</span>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Every phase of the round in order, with a frame around the current one. Kinds not shown are hidden like their tiles. */
+function Phases({ animals, shown, stage }: { animals: Animal[]; shown: boolean[]; stage?: number }) {
+  const count = animals.length + 3;
+  const names = [...animals.map((a, k) => (shown[k] ? ANIMALS[a].many : `group ${k + 1}`)), 'the lion', 'animal question', 'lion question'];
+  return (
+    <div class="ak-phases" role="img" aria-label={stage === undefined ? `Phases: ${names.join(', ')}` : `Phase ${stage + 1} of ${count}: ${names[stage]}`} style={{ '--phases': count, '--stage': stage } as any}>
+      {animals.map((a, k) => shown[k] ? <span key={k} style={color(a)}><Emoji e={ANIMALS[a].emoji} /></span> : <span key={k}><Diamond /></span>)}
+      <span style={color('lion')}><Emoji e={LION} /></span>
+      <span class="ak-query">?</span>
+      <span><Emoji e="🍖" /></span>
+      {stage !== undefined && <i class="ak-frame" />}
     </div>
   );
 }
