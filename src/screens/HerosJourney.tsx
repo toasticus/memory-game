@@ -27,7 +27,8 @@ import { CheckRow } from './HiddenPipes';
 import { MapEditor } from './MapEditor';
 
 /**
- * Hero's Journey 2.16: any map can be played by its code, from the tab with the challenges.
+ * Hero's Journey 2.17: no more words over the board after a fight.
+ * 2.16: any map can be played by its code, from the tab with the challenges.
  * 2.15: after a map, one button opens a window to pick the level of the next one. The clock stays
  * only when he didn't get home. Very Hard is called Expert.
  * 2.14: a map ends with a brass fanfare, three fireworks over the board and his time in large letters.
@@ -552,8 +553,6 @@ function Round({ saved, making, test = false, challenge, lesson, onTeach, onExit
   /** Every monster on the map, and the kinds there are. */
   const hunted = tiles.filter(isFoe), foes = FOES.filter((f) => tiles.includes(f));
   useEffect(() => { const later = setTimeout(() => { sfx.prepareDefeats(foes); if (celebrated) sfx.prepareFanfare(); }, 300); return () => clearTimeout(later); }, []);
-  /** The words rising from him after a fight. */
-  const [cheer, setCheer] = useState<{ id: number; at: number; text: string } | null>(null);
 
   /** The item flying to the pack, or the last one that landed. */
   const [flight, setFlight] = useState<{ id: number; item: Item; at: number; landed: boolean } | null>(null);
@@ -608,7 +607,6 @@ function Round({ saved, making, test = false, challenge, lesson, onTeach, onExit
 
   const go = (p: number[]) => {
     setFlight(null);
-    if (p.length < path.length) setCheer(null);
     track.current = moved(track.current, path, p, Date.now() - startedAt);
     setPath(p);
     setSaid(null);
@@ -640,7 +638,6 @@ function Round({ saved, making, test = false, challenge, lesson, onTeach, onExit
     go([...path, i]);
     const tile = tiles[i];
     if (isItem(tile)) setFlight({ id: Date.now(), item: tile, at: i, landed: false });
-    if (isFoe(tiles[i])) setCheer({ id: Date.now(), at: i, text: knight.beaten + 1 === hunted.length ? 'Evil vanquished' : 'Level up' });
     if (tiles[i] !== 'castle') { stepSound(tiles[i]); return; }
     const now = Date.now();
     if (!celebrated) sfx.cleared();
@@ -734,7 +731,6 @@ function Round({ saved, making, test = false, challenge, lesson, onTeach, onExit
     live.current.startedAt = now;
     setStartedAt(now);
     setFlight(null);
-    setCheer(null);
     setSaid(null);
     setWipe(false);
     setPath(path.slice(0, 1));
@@ -814,7 +810,7 @@ function Round({ saved, making, test = false, challenge, lesson, onTeach, onExit
           : <Target beaten={knight.beaten} />}
         <div class="hj-stage" inert={stuck}>
           <div class="hj-drag" onPointerDown={grab} onPointerMove={draw} onPointerUp={release} onPointerCancel={release}>
-            <Board journey={journey} path={path} clues={shownClues} shine pings={pings} next={next} refused={said?.at} cheer={cheer} onTap={tap} />
+            <Board journey={journey} path={path} clues={shownClues} shine pings={pings} next={next} refused={said?.at} onTap={tap} />
           </div>
           {tip && <LessonTip tip={tip} worth={worth} />}
           {lesson && <span class="visually-hidden" aria-live="polite">{tip?.text}</span>}
@@ -904,7 +900,7 @@ function GoHome({ left, peace }: { left: number; /** There was none on this map.
     <div class="deco hj-target" aria-live="polite">
       <span class="hj-foe is-home"><Picture tile="castle" monster="" /></span>
       <span class="hj-aim">
-        <span class="sc muted fc-small">{peace ? 'no monsters here' : 'evil vanquished'}</span>
+        {peace && <span class="sc muted fc-small">no monsters here</span>}
         <b>{peace ? 'Find the way home' : 'Time to go home'}</b>
         <span class="fc-note">{left ? `${left} ${left === 1 ? 'tile' : 'tiles'} left to explore` : 'One last step'}</span>
       </span>
