@@ -601,6 +601,8 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .ak-cell > button:active:not(:disabled) { background: rgba(var(--gold-rgb), .14); }
 .ak-tile { position: absolute; inset: 6%; display: flex; align-items: center; justify-content: center; font-size: clamp(21px, 7.4vw, 31px); line-height: 1; border: 1px solid var(--gold); background: var(--card); }
 .ak-tile.scenery { inset: 0; border: none; background: var(--slot); }
+/* Above the lion's path, which runs over the hidden tiles. */
+.ak-tile.face, .ak-tile.of-lion { z-index: 2; }
 .ak-tile.pop { animation: ak-pop .32s ease-out; }
 @keyframes ak-pop { from { transform: scale(.3); opacity: 0; } 60% { transform: scale(1.16); opacity: 1; } }
 .ak-tile.turned { animation: ak-turn .34s ease-out both; }
@@ -616,8 +618,8 @@ nav.main button[aria-current="page"] { border-color: var(--ink); background: var
 .ak-key .ak-arrow { width: 100%; height: 100%; }
 .animal-kingdom .result { gap: 7px; padding-top: 8px; }
 .animal-kingdom .result .hp-stage { width: 100%; }
-.ak-path { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
-.ak-lion { position: absolute; z-index: 6; width: calc(100% / 7); height: calc(100% / 7); pointer-events: none; transition: left var(--glide) linear, top var(--glide) linear, opacity .3s; }
+.ak-path { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.ak-lion { position: absolute; z-index: 6; width: calc(100% / 7); height: calc(100% / 7); pointer-events: none; transition: left var(--glide) linear, top var(--glide) linear, opacity calc(var(--glide) * .4) var(--fade-delay); }
 .ak-lion > span { position: absolute; inset: -4%; display: flex; align-items: center; justify-content: center; font-size: clamp(26px, 9vw, 38px); line-height: 1; background: var(--a-lion); border: 2px solid var(--ink); box-shadow: 0 4px 10px rgba(27, 35, 51, .35); }
 .ak-tally { margin: 0; display: flex; justify-content: center; gap: 4px 18px; flex-wrap: wrap; font-size: 18px; }
 .ak-tally span { display: flex; align-items: center; gap: 7px; color: var(--mark); font-weight: 500; }

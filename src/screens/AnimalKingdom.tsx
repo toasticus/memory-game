@@ -4,14 +4,17 @@ import { ActivityHeader } from './Activity';
 import { Result } from './Result';
 import { Diamond, nextFrame, play, wait } from './FoodChain';
 import {
-  ANIMALS, ANSWER_CHOICES, DEFAULT_ANSWER, DEFAULT_KINGDOM_HIDE, DEFAULT_LEVEL, KINGDOM_HIDE_CHOICES, KINGDOM_LEVELS, LION, SCENERY, SIZE,
+  ANIMALS, DEFAULT_LEVEL, KINGDOM_LEVELS, LION, SCENERY, SIZE,
   answerCount, colOf, kingdomPoints, makeKingdom, nearMiss, remaining, rowOf,
   type Animal, type Direction, type KingdomGame,
 } from '../logic/kingdom';
 import * as sfx from '../logic/sfx';
 
 /**
- * Animal Kingdom 1.9: close groups appear within a section of the board, set by the level. Very Hard is called Expert,
+ * Animal Kingdom 1.10: the level sets how long groups stay in view and the time to answer, in place of the selectors,
+ * and a Practice checkbox keeps animals in view. Expert has four groups of four. The lion's path runs over hidden
+ * tiles, and each new piece of it appears while the lion covers it.
+ * 1.9: close groups appear within a section of the board, set by the level. Very Hard is called Expert,
  * and has four groups of three.
  * 1.8: on Very Hard, animals appear faster and the lion moves faster and stays a shorter time after a meal.
  * 1.6: scored, with levels named like the other games. A lion answer one square off gets an arrow and half the points.
@@ -27,23 +30,21 @@ import * as sfx from '../logic/sfx';
 const info = ACTIVITIES.find((a) => a.id === 'animal-kingdom')!;
 const OPTIONS_KEY = 'animalKingdom.options';
 
-interface Options { level: number; hideMs: number | null; answerMs: number | null }
-const DEFAULTS: Options = { level: DEFAULT_LEVEL, hideMs: DEFAULT_KINGDOM_HIDE, answerMs: DEFAULT_ANSWER };
+/** With practice on nothing hides, so the round is unscored and isn't saved. */
+interface Options { level: number; practice: boolean }
+const DEFAULTS: Options = { level: DEFAULT_LEVEL, practice: false };
 
 function savedOptions(): Options {
   try {
     const saved = JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? '{}');
     // Before 1.9 the level was saved as its group size, 3 to 6.
-    const o = { ...DEFAULTS, ...(saved.groupSize && { level: saved.groupSize - 3 }), ...saved } as Options;
-    return {
-      level: KINGDOM_LEVELS[o.level] ? o.level : DEFAULTS.level,
-      hideMs: KINGDOM_HIDE_CHOICES.includes(o.hideMs) ? o.hideMs : DEFAULTS.hideMs,
-      answerMs: ANSWER_CHOICES.includes(o.answerMs) ? o.answerMs : DEFAULTS.answerMs,
-    };
+    const level = saved.level ?? saved.groupSize - 3;
+    return KINGDOM_LEVELS[level] ? { ...DEFAULTS, level } : DEFAULTS;
   } catch { return DEFAULTS; }
 }
-function saveOptions(o: Options) {
-  try { localStorage.setItem(OPTIONS_KEY, JSON.stringify(o)); } catch { /* private mode */ }
+/** Practice is picked anew each time. */
+function saveOptions({ level }: Options) {
+  try { localStorage.setItem(OPTIONS_KEY, JSON.stringify({ level })); } catch { /* private mode */ }
 }
 
 /** Pauses, in ms: before the first tile, between tiles, and after a group hides. */
@@ -75,7 +76,7 @@ const color = (a: Animal | 'lion') => ({ background: `var(--a-${a})` });
 
 function Intro({ onStart, onExit }: { onStart: (o: Options) => void; onExit: () => void }) {
   const [o, setO] = useState(savedOptions);
-  const { groups, groupSize } = KINGDOM_LEVELS[o.level];
+  const { groups, groupSize, hideMs, answerMs } = KINGDOM_LEVELS[o.level];
   const set = (part: Partial<Options>) => setO((prev) => ({ ...prev, ...part }));
   return (
     <div class="screen activity animal-kingdom">
@@ -83,7 +84,7 @@ function Intro({ onStart, onExit }: { onStart: (o: Options) => void; onExit: () 
       <div class="fc-intro fade-in-late">
         <div class="deco fc-rules">
           <h2>How to play</h2>
-          <p>{capital(NUMBER_WORDS[groups])} groups of animals appear, one tile at a time. {o.hideMs === null ? 'They stay in view.' : 'Each group hides once it is complete.'}</p>
+          <p>{capital(NUMBER_WORDS[groups])} groups of animals appear, one tile at a time. {o.practice ? 'They stay in view.' : `Each group hides ${hideMs / 1000} seconds after it is complete.`}</p>
           <div class="ak-prey" aria-hidden="true">
             {(Object.keys(ANIMALS) as Animal[]).map((a) => <span key={a} style={color(a)}><Emoji e={ANIMALS[a].emoji} /></span>)}
           </div>
@@ -97,30 +98,12 @@ function Intro({ onStart, onExit }: { onStart: (o: Options) => void; onExit: () 
               <button key={l.name} type="button" aria-pressed={o.level === k} onClick={() => set({ level: k })}>{l.name}</button>
             ))}
           </div>
-          <span class="fc-note">{groups} groups of {groupSize} animals · {answerCount(o.level)} answers to find</span>
+          <span class="fc-note">{groups} groups of {groupSize} animals · {answerCount(o.level)} answers to find<br />{answerMs === null ? 'No time limit to answer' : `${answerMs / 1000} s to answer each question`}</span>
         </div>
-        <div class="fc-setting">
-          <span class="sc muted fc-small">hide each group after</span>
-          <div class="fc-choices" role="group" aria-label="Hide each group after">
-            {KINGDOM_HIDE_CHOICES.map((ms) => (
-              <button key={String(ms)} type="button" aria-pressed={o.hideMs === ms} onClick={() => set({ hideMs: ms })}>
-                {ms === null ? 'Never' : `${ms / 1000} s`}
-              </button>
-            ))}
-          </div>
-          {o.hideMs === null && <span class="fc-note">Practice: animals stay visible, no points</span>}
-        </div>
-        <div class="fc-setting">
-          <span class="sc muted fc-small">time to answer</span>
-          <div class="fc-choices fc-levels" role="group" aria-label="Time to answer">
-            {ANSWER_CHOICES.map((ms) => (
-              <button key={String(ms)} type="button" aria-pressed={o.answerMs === ms} onClick={() => set({ answerMs: ms })}>
-                {ms === null ? 'Unlimited' : `${ms / 1000} s`}
-              </button>
-            ))}
-          </div>
-          <span class="fc-note">{o.answerMs === null ? 'Take as long as you like' : 'For each question. Missing picks count as mistakes'}</span>
-        </div>
+        <label class="fc-setting fc-check">
+          <input type="checkbox" checked={o.practice} onChange={(e) => set({ practice: (e.target as HTMLInputElement).checked })} />
+          <span><b>Practice</b><span class="fc-note">Never hide animals. No points, and the round isn't saved.</span></span>
+        </label>
         <button type="button" class="btn-ink btn-wide fc-start" onClick={() => onStart(o)}>Start</button>
       </div>
     </div>
@@ -135,11 +118,12 @@ function Round({ options, board, startedAt, onExit, onAgain }: {
   options: Options; board: KingdomGame; startedAt: number; onExit: () => void; onAgain: () => void;
 }) {
   const app = useApp();
-  const { level, hideMs, answerMs } = options;
+  const { level, practice } = options;
   /** There are as many kinds, and so meals, as groups. */
-  const { groups: kinds, groupSize } = KINGDOM_LEVELS[level];
+  const { groups: kinds, groupSize, hideMs, answerMs } = KINGDOM_LEVELS[level];
   const fast = level === FAST_LEVEL;
   const tileMs = fast ? TILE_MS / FASTER : TILE_MS, stepMs = fast ? STEP_MS / FASTER : STEP_MS;
+  const glideMs = stepMs * GLIDE;
   const fedMs = fast ? FED_MS * SHORTER : FED_MS;
   const [phase, setPhase] = useState<Phase>('groups');
   /** The group on show and how many of its tiles are down. */
@@ -149,7 +133,7 @@ function Round({ options, board, startedAt, onExit, onAgain }: {
   const [hidden, setHidden] = useState<Set<number>>(new Set());
   const [eaten, setEaten] = useState<Set<number>>(new Set());
   const [lion, setLion] = useState<{ row: number; col: number; visible: boolean } | null>(null);
-  /** How much of the lion's walk is drawn, in squares; it stays up for the rest of the game. */
+  /** How much of the lion's walk is drawn, in squares, plus one once it has left; it stays up for the rest of the game. */
   const [walked, setWalked] = useState(0);
   const [picks, setPicks] = useState<number[]>([]);
   const [found, setFound] = useState<number[]>([]);
@@ -184,10 +168,10 @@ function Round({ options, board, startedAt, onExit, onAgain }: {
         setShown((s) => new Set([...s, cell]));
         sfx.call(g.animal);
       }
-      setWaiting(hideMs !== null);
-      if (!await pause(hideMs ?? DEFAULT_KINGDOM_HIDE)) return;
+      setWaiting(!practice);
+      if (!await pause(hideMs)) return;
       setWaiting(false);
-      if (hideMs !== null) setHidden((h) => new Set([...h, ...g.cells]));
+      if (!practice) setHidden((h) => new Set([...h, ...g.cells]));
       if (!await pause(GROUP_GAP_MS)) return;
       setPlaced(0);
     }
@@ -195,14 +179,18 @@ function Round({ options, board, startedAt, onExit, onAgain }: {
     setPhase('lion');
     const { path, meals } = board;
     const start = outside(path[0]), exit = outside(path[path.length - 1]);
+    /** One move. Halfway, the lion covers all of the line from the square it left to the next, so that is when it is drawn. */
+    const moveLion = async (to: NonNullable<typeof lion>, drawn: number) => {
+      setLion(to);
+      if (!await pause(glideMs / 2)) return false;
+      setWalked(drawn);
+      return pause(stepMs - glideMs / 2);
+    };
     setLion({ ...start, visible: false });
     await nextFrame();
     if (!await pause(700)) return;
     for (const [step, cell] of path.entries()) {
-      // The line follows behind the lion, up to the square it is leaving.
-      setWalked(step);
-      setLion({ row: rowOf(cell), col: colOf(cell), visible: true });
-      if (!await pause(stepMs)) return;
+      if (!await moveLion({ row: rowOf(cell), col: colOf(cell), visible: true }, step + 1)) return;
       if (!meals.includes(cell)) continue;
       sfx.growl();
       // The tile empties under the lion, so nothing shows what it was.
@@ -210,9 +198,7 @@ function Round({ options, board, startedAt, onExit, onAgain }: {
       void play(lionRef.current, SHAKE, { duration: CHEW_MS, easing: 'ease-in-out' });
       if (!await pause(CHEW_MS + fedMs)) return;
     }
-    setLion({ ...exit, visible: false });
-    setWalked(path.length);
-    if (!await pause(stepMs)) return;
+    if (!await moveLion({ ...exit, visible: false }, path.length + 1)) return;
     setLion(null);
     if (!await pause(LION_GONE_MS)) return;
     setPhase('find');
@@ -267,7 +253,7 @@ function Round({ options, board, startedAt, onExit, onAgain }: {
     const now = Date.now();
     setEndedAt(now);
     setPhase('fed');
-    if (hideMs !== null) {
+    if (!practice) {
       const kingdom = {
         level, total: answerCount(level), hideMs, answerMs, askedSpread: board.groups.find((g) => g.animal === board.asked)!.spread, ...tally(found, given),
       };
@@ -314,7 +300,7 @@ function Round({ options, board, startedAt, onExit, onAgain }: {
     if (rock) return { label: `${where}: ${rock}`, tile: <span class="ak-tile scenery"><Emoji e={SCENERY[rock]} /></span> };
     const animal = animalAt.get(i);
     const picked = picks.includes(i);
-    const face = (a: Animal, cls = '') => <span key={`face${cls}`} class={`ak-tile ${cls}`} style={color(a)}><Emoji e={ANIMALS[a].emoji} /></span>;
+    const face = (a: Animal, cls = '') => <span key={`face${cls}`} class={`ak-tile face ${cls}`} style={color(a)}><Emoji e={ANIMALS[a].emoji} /></span>;
     /** Marks are colored by question: one color for the animals, another for the lion's meals. */
     const badge = (of: Question, right: boolean) => <span class={`ak-badge of-${of}`}><Mark right={right} /></span>;
 
@@ -332,7 +318,7 @@ function Round({ options, board, startedAt, onExit, onAgain }: {
       if (meal) {
         return {
           label: `${where}: ${ANIMALS[animal!].one}, eaten, ${picked ? 'found' : 'missed'}`,
-          tile: <><span class={`ak-tile ak-meal turned of-lion ${picked ? 'right' : 'missed'}`} style={color(animal!)}><Emoji e={LION} /></span>{picked && badge('lion', true)}</>,
+          tile: <><span class={`ak-tile face ak-meal turned of-lion ${picked ? 'right' : 'missed'}`} style={color(animal!)}><Emoji e={LION} /></span>{picked && badge('lion', true)}</>,
         };
       }
       if (picked) {
@@ -379,7 +365,7 @@ function Round({ options, board, startedAt, onExit, onAgain }: {
           );
         })}
         {lion && (
-          <div class="ak-lion" aria-hidden="true" style={{ left: `${(lion.col * 100) / SIZE}%`, top: `${(lion.row * 100) / SIZE}%`, opacity: lion.visible ? 1 : 0, '--glide': `${Math.round(stepMs * GLIDE)}ms` } as any}>
+          <div class="ak-lion" aria-hidden="true" style={{ left: `${(lion.col * 100) / SIZE}%`, top: `${(lion.row * 100) / SIZE}%`, opacity: lion.visible ? 1 : 0, '--glide': `${Math.round(glideMs)}ms`, '--fade-delay': lion.visible ? '0ms' : `${Math.round(glideMs * 0.6)}ms` } as any}>
             <span ref={lionRef}><Emoji e={LION} /></span>
           </div>
         )}
@@ -392,7 +378,7 @@ function Round({ options, board, startedAt, onExit, onAgain }: {
       <div class="screen activity animal-kingdom">
         <ActivityHeader title={info.title} onExit={onExit} startedAt={startedAt} stopped={endedAt} />
         <Result activity="animal-kingdom" points={kingdomPoints({ level, animalsRight: foundRight, mealsRight, mealsNear })} answers={[]}
-          onAgain={onAgain} onMenu={onExit} practice={hideMs === null}
+          onAgain={onAgain} onMenu={onExit} practice={practice}
           summary={`${foundRight + mealsRight} of ${answerCount(level)} right · ${KINGDOM_LEVELS[level].name.toLowerCase()}`}>
           <p class="ak-tally">
             <span class="of-animals">{capital(asked.many)} {foundRight} of {answers.length}</span>
@@ -427,7 +413,7 @@ function Round({ options, board, startedAt, onExit, onAgain }: {
         {phase === 'fed' && <Ask animal="lion" title={`${mealsRight} of ${kinds} meals`} note={mealsNear ? `${mealsNear} more just one square off` : '\u00a0'} />}
         {/* The bar's place is always kept, so the board doesn't jump when it comes and goes. */}
         <div class="ak-timer">
-          {waiting && hideMs !== null && <Countdown key={`group${group}`} ms={hideMs} label="until they hide" />}
+          {waiting && <Countdown key={`group${group}`} ms={hideMs} label="until they hide" />}
           {asking && !full && answerMs !== null && <Countdown key={phase} ms={answerMs} label="to answer" onEnd={() => judge(picks)} />}
         </div>
         {cells}
@@ -508,7 +494,7 @@ function outside(cell: number): { row: number; col: number } {
   return { row, col: col === 0 ? -1 : SIZE };
 }
 
-/** The lion's walk so far, drawn under the tiles, with an arrow where it left. */
+/** The lion's walk so far, with an arrow where it left. It runs over hidden tiles but under the ones showing. */
 function Path({ path, walked }: { path: number[]; walked: number }) {
   const mid = ({ row, col }: { row: number; col: number }) => [col * 100 + 50, row * 100 + 50];
   const edge = (cell: number) => {
@@ -516,7 +502,7 @@ function Path({ path, walked }: { path: number[]; walked: number }) {
     return [(x + ox) / 2, (y + oy) / 2];
   };
   const last = path[path.length - 1];
-  const whole = walked >= path.length;
+  const whole = walked > path.length;
   const points = [edge(path[0]), ...path.slice(0, walked).map((i) => mid({ row: rowOf(i), col: colOf(i) })), ...(whole ? [edge(last)] : [])];
   const [[ax, ay], [bx, by]] = points.slice(-2);
   const angle = (Math.atan2(by - ay, bx - ax) * 180) / Math.PI;
