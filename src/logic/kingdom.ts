@@ -260,3 +260,15 @@ export function kingdomPoints(s: Pick<KingdomRoundStats, 'level' | 'animalsRight
   const earned = right + s.mealsNear * NEAR_WORTH + (right === total ? PERFECT_BONUS : 0);
   return Math.round((earned / (total + PERFECT_BONUS)) * 100 * KINGDOM_LEVELS[s.level].mult);
 }
+
+/**
+ * Whether the phase panel shows a group's kind at a stage of the game (the groups come first, then the lion, then the
+ * questions). Easy always shows it, Medium from its turn until the lion has left, Hard from its turn until the lion
+ * comes, and Expert only during its turn.
+ */
+export function showsKind(level: number, group: number, stage: number): boolean {
+  const lion = KINGDOM_LEVELS[level].groups;
+  if (level === 0) return true;
+  if (level === 3) return stage === group;
+  return stage >= group && (level === 1 ? stage <= lion : stage < lion);
+}

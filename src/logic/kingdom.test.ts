@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ANIMALS, FAR_STEPS, KINGDOM_LEVELS, MAX_MUSHROOMS, SCENERY_COUNT, SECTION_ROOM, SIZE, answerCount, adjacent, boxedIn, kingdomPoints, makeKingdom, nearMiss, onEdge, remaining, sceneryOk, shared, steps } from './kingdom';
+import { ANIMALS, FAR_STEPS, KINGDOM_LEVELS, MAX_MUSHROOMS, SCENERY_COUNT, SECTION_ROOM, SIZE, answerCount, adjacent, boxedIn, kingdomPoints, makeKingdom, nearMiss, onEdge, remaining, sceneryOk, shared, steps, showsKind } from './kingdom';
 import { seeded } from './rng';
 
 const at = (r: number, c: number) => r * SIZE + c;
@@ -115,5 +115,21 @@ describe('scoring', () => {
     expect(nearMiss(at(3, 3), meals, [])).toBeNull();
     // Beside two meals, it points at the one not found.
     expect(nearMiss(at(3, 3), [at(3, 2), at(3, 4)], [at(3, 2), at(3, 3)])).toBe('right');
+  });
+});
+
+describe('phase panel', () => {
+  /** The groups shown at each stage: every group in turn, the lion, then the two questions. */
+  const panel = (level: number) => {
+    const groups = Array.from({ length: KINGDOM_LEVELS[level].groups }, (_, k) => k);
+    return [...groups, groups.length, groups.length + 1, groups.length + 2]
+      .map((stage) => groups.map((k) => (showsKind(level, k, stage) ? 'x' : '-')).join(''));
+  };
+
+  it('shows less of the groups at each harder level', () => {
+    expect(panel(0)).toEqual(['xxx', 'xxx', 'xxx', 'xxx', 'xxx', 'xxx']);
+    expect(panel(1)).toEqual(['x--', 'xx-', 'xxx', 'xxx', '---', '---']);
+    expect(panel(2)).toEqual(['x--', 'xx-', 'xxx', '---', '---', '---']);
+    expect(panel(3)).toEqual(['x---', '-x--', '--x-', '---x', '----', '----', '----']);
   });
 });
