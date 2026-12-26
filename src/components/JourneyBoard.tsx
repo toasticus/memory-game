@@ -41,8 +41,8 @@ const x = (i: number) => (i % SIZE) * 100 + 50;
 const y = (i: number) => Math.floor(i / SIZE) * 100 + 50;
 
 /** The board with his path so far. He stands at the end of it. */
-export function Board({ journey, path, clues, traced, shine, pings, next, refused, cheer, onTap }: {
-  journey: Pick<Journey, 'tiles' | 'monster' | 'fences'>; path: number[]; /** Pieces of the right path to draw under his own. */ clues?: number[][]; /** Only draws the line of his path over the map, with a ring where it ends. */ traced?: boolean; /** Rays under the weapons he hasn't picked up yet. */ shine?: boolean; /** Tiles whose items grow for a moment to catch his eye. */ pings?: number[]; next?: Set<number>; refused?: number; cheer?: { id: number; at: number; text: string } | null; onTap?: (i: number) => void;
+export function Board({ journey, path, clues, traced, shine, pings, next, refused, onTap }: {
+  journey: Pick<Journey, 'tiles' | 'monster' | 'fences'>; path: number[]; /** Pieces of the right path to draw under his own. */ clues?: number[][]; /** Only draws the line of his path over the map, with a ring where it ends. */ traced?: boolean; /** Rays under the weapons he hasn't picked up yet. */ shine?: boolean; /** Tiles whose items grow for a moment to catch his eye. */ pings?: number[]; next?: Set<number>; refused?: number; onTap?: (i: number) => void;
 }) {
   const { tiles, monster, fences } = journey;
   const at: number | undefined = path[path.length - 1], round = isRoundTrip(tiles);
@@ -91,15 +91,6 @@ export function Board({ journey, path, clues, traced, shine, pings, next, refuse
           <KnightFigure />
         </div>
       )}
-      {cheer && <Cheer key={cheer.id} at={cheer.at} text={cheer.text} />}
     </div>
   );
-}
-
-/** Rises from his tile and fades. Near an edge it moves inward so that the words stay on the board. */
-function Cheer({ at, text }: { at: number; text: string }) {
-  const half = text.length > 10 ? 45 : 22;
-  const across = Math.min(100 - half, Math.max(half, ((at % SIZE) + 0.5) * 100 / SIZE));
-  const down = Math.max(24, (Math.floor(at / SIZE) * 100) / SIZE);
-  return <span class="hj-cheer" style={{ left: `${across}%`, top: `${down}%` }}>{text}</span>;
 }
