@@ -32,11 +32,11 @@ export interface ActivityInfo { id: ActivityId; title: string; ready: boolean; p
 export const ACTIVITIES: ActivityInfo[] = [
   { id: 'sprint', title: 'Face to Name', ready: true, people: true, version: '2.3' },
   { id: 'name-face', title: 'Name to Face', ready: true, people: true, version: '1.3' },
-  { id: 'hidden-sums', title: 'Hidden Numbers', ready: true, people: false, version: '2.2' },
+  { id: 'heros-journey', title: "Hero's Journey", ready: true, people: false, version: '2.17', unscored: true },
   { id: 'food-chain', title: 'Food Chain', ready: true, people: false, version: '2.14' },
   { id: 'hidden-pipes', title: 'Hidden Pipes', ready: true, people: false, version: '1.5' },
   { id: 'animal-kingdom', title: 'Animal Kingdom', ready: true, people: false, version: '1.11' },
-  { id: 'heros-journey', title: "Hero's Journey", ready: true, people: false, version: '2.17', unscored: true },
+  { id: 'hidden-sums', title: 'Hidden Numbers', ready: true, people: false, version: '2.2' },
 ];
 
 /**
