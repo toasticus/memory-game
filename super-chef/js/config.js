@@ -5,9 +5,9 @@ export const DAY = { length: 180, lastArrival: 145, opensAt: 11, closesAt: 21 };
 
 // k = kitchen rows. The pass (serving counter) is row k. Dining is every row below it.
 export const BUILDINGS = [
-  { name: 'Corner Diner', w: 7, k: 3, h: 9, rent: 25, cost: 0, demand: 1, appealCap: 4 },
-  { name: 'Bistro', w: 9, k: 3, h: 11, rent: 70, cost: 600, demand: 1.6, appealCap: 8 },
-  { name: 'Dining Room', w: 11, k: 4, h: 14, rent: 150, cost: 2000, demand: 2, appealCap: 12 },
+  { name: 'Bistro', w: 9, k: 3, h: 11, rent: 25, cost: 0, demand: 1, appealCap: 4 },
+  { name: 'Dining Room', w: 11, k: 4, h: 14, rent: 70, cost: 600, demand: 1.6, appealCap: 8 },
+  { name: 'Landmark', w: 13, k: 4, h: 16, rent: 150, cost: 2000, demand: 2, appealCap: 12 },
 ];
 
 // q = food quality from 0 to 1 at each tier. alone = food cooks without a cook standing there.
