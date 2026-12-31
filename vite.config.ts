@@ -32,6 +32,8 @@ export default defineConfig({
         // Cache the app, the people bank and every face so it all works offline.
         globPatterns: ['**/*.{js,css,html,woff2,svg,png,json,webp}'],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
+        // Super Chef is a separate game under the same address; leave its pages alone.
+        navigateFallbackDenylist: [/\/super-chef(\/|$)/],
       },
     }),
   ],

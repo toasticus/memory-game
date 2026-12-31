@@ -28,6 +28,11 @@ jobs:
       - run: npm run build
         env:
           BASE_PATH: /${{ github.event.repository.name }}/
+      - name: Add Super Chef
+        run: |
+          node super-chef/tools/test.mjs
+          mkdir -p dist/super-chef
+          cp -r super-chef/index.html super-chef/js dist/super-chef/
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

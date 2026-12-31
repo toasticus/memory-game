@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Super Chef mockup</title>
+<meta name="claude:search" content="Super Chef is a playable restaurant management game seen from above on a tile grid. The player owns the restaurant: hiring cooks and waiters, buying tables and decorations and training staff during a three-minute business day, then upgrading equipment, recipes and the building while closed. Customers are emoji. Similar to a tycoon or diner management game.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800;900&display=swap">
+<style>
+:root{color-scheme:light;--red:#d8352a;--deep:#a92219;--ink:#321329;--soft:#74566b;--sun:#ffc531;--line:#eadfe6;--good:#1e7d38}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{display:flex;flex-direction:column;background:#5d5470;color:var(--ink);font:600 16px/1.4 Nunito,system-ui,sans-serif;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+h1,h2,h3,.num{font-family:"Lilita One",Nunito,sans-serif;font-weight:400;line-height:1.05;margin:0}
+button{font:800 15px/1.15 Nunito,system-ui,sans-serif;color:var(--ink);border:0;border-radius:12px;min-height:44px;padding:8px 14px;background:#f1e8ee;cursor:pointer}
+button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+button.go{background:var(--sun);box-shadow:0 3px 0 #d99a00}button.go:active{transform:translateY(2px);box-shadow:0 1px 0 #d99a00}
+button.off{opacity:.45;box-shadow:none}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:var(--red);color:#fff;padding:max(8px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 8px max(12px,env(safe-area-inset-left));display:grid;grid-template-columns:auto 1fr auto auto;gap:6px 14px;align-items:center}
+header .num{font-size:27px}header small{display:block;font-size:13px;line-height:1.15}
+#stars{text-align:right}#stars b{font:400 20px/1.1 "Lilita One",sans-serif}
+#pause{background:var(--deep);color:#fff;width:44px;padding:0;font-size:18px}
+#bar{grid-column:1/-1;display:flex;align-items:center;gap:10px}
+#track{flex:1;height:14px;border-radius:7px;background:var(--deep);overflow:hidden;position:relative}
+#fill{position:absolute;inset:0 auto 0 0;background:var(--sun);width:0}
+#left{min-width:66px;text-align:right;font-weight:800;font-size:14px}
+</style>
+<header>
+  <div><div class="num" id="cash">$200</div><small id="due"></small></div>
+  <div></div>
+  <div id="stars"><b id="rep">2.0 ★</b><small id="day">Day 1</small></div>
+  <button id="pause" aria-label="Pause">❚❚</button>
+  <div id="bar"><div id="track"><div id="fill"></div></div><span id="left"></span></div>
+</header>
+<style>
+main{flex:1;position:relative;overflow:hidden}
+canvas{display:block;touch-action:none}
+#toast{position:absolute;top:10px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:20px;padding:7px 16px;font-size:14px;font-weight:800;width:max-content;max-width:92%;text-align:center;transition:opacity .25s;pointer-events:none}
+#sheet{position:absolute;left:0;right:0;bottom:0;margin:auto;max-width:560px;max-height:62%;overflow-y:auto;background:#fff;border-radius:20px 20px 0 0;padding:14px 16px 18px;box-shadow:0 -6px 0 rgba(50,19,41,.25)}
+#sheet header{all:unset;display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px}
+#sheet h2{font-size:24px}#sheet p{margin:0 0 10px;color:var(--soft);font-size:14px}
+.row{display:grid;grid-template-columns:44px 1fr auto;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
+.row>i{font-style:normal;font-size:31px;line-height:1;text-align:center}
+.row b{display:block;font-weight:900}.row small{display:block;font-size:13px;color:var(--soft);line-height:1.3}
+.row .acts{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:8px}
+.tiers{display:flex;gap:6px;margin:0 0 8px}.tiers button{flex:1;padding:6px}.tiers .on{background:var(--ink);color:#fff}
+.x{width:44px;padding:0;font-size:20px}
+</style>
+<main>
+  <canvas id="floor" aria-label="Restaurant floor seen from above"></canvas>
+  <div id="toast" role="status" style="opacity:0"></div>
+  <section id="sheet" hidden></section>
+</main>
+<style>
+nav{background:#fff;padding:9px max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));display:flex;gap:8px;justify-content:center;align-items:center}
+nav button{flex:1;max-width:150px;min-height:58px;padding:4px;font-size:14px}nav button span{display:block;font-size:22px;line-height:1.15}
+nav button.go{flex:1.5;font:400 19px/1.05 "Lilita One",sans-serif}
+nav div{flex:2.2;font-size:14px;line-height:1.25}nav div b{display:block;font-weight:900}
+</style>
+<nav id="nav"></nav>
+<style>
+#card{position:fixed;inset:0;background:rgba(50,19,41,.62);display:grid;place-items:center;padding:16px;z-index:5}
+#card>div{background:#fff;border-radius:22px;width:100%;max-width:430px;max-height:100%;overflow-y:auto;padding:20px}
+#card h1{font-size:42px;color:var(--red)}#card h2{font-size:28px}
+#card p,#card ul{margin:10px 0}#card ul{padding-left:20px}#card li{margin:4px 0}
+#card .go{width:100%;min-height:54px;font:400 21px/1 "Lilita One",sans-serif;margin-top:10px}
+#card .duo{display:flex;gap:8px;margin-top:12px}#card .duo button{flex:1}
+dl{display:grid;grid-template-columns:1fr auto;gap:5px 12px;margin:12px 0;font-size:15px}dd{margin:0;text-align:right;font-weight:900}dl .sum{border-top:2px solid var(--ink);padding-top:7px;font:400 21px/1.1 "Lilita One",sans-serif}
+.tip{background:#fff0c4;border-radius:14px;padding:11px 14px;font-size:15px}.tip b{display:block;font-weight:900}
+.scene{font-size:34px;letter-spacing:3px;line-height:1.3;background:#e9b36a;border-radius:14px;text-align:center;padding:12px 4px;margin:12px 0}
+</style>
+<div id="card" hidden><div></div></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
