@@ -11,7 +11,7 @@ const clock = { speed: 1 };
 
 // ---------- saving ----------
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch {} };
-function load() { try { const d = JSON.parse(localStorage.getItem(KEY)); return d?.v === 1 ? d : null; } catch { return null; } }
+function load() { try { const d = JSON.parse(localStorage.getItem(KEY)); return S.migrate(d); } catch { return null; } }
 
 // ---------- sound ----------
 let ac = null;
@@ -40,8 +40,8 @@ function effect(kind, t) {
 }
 const icon = { fridge: '🧊', counter: '🔪', stove: '🍳', oven: '🔥', sink: '🧼', table1: '🪑', table2: '🪑', table4: '🪑' };
 const shop = (list, title, note) => head(title, note) + tiers() + Object.entries(list).map(([k, c]) => {
-  const have = s.items.filter(i => i.kind === k).length;
-  return `<div class="row"><i>${c.icon ? c.icon[tier] : icon[k]}</i><div><b>${c.name}</b><small>${effect(k, tier)}${have ? ` · you have ${have}` : ''}</small></div>${btn(`place ${k}`, money(c.cost[tier]), poor(c.cost[tier]))}</div>`;
+  const have = s.items.filter(i => i.kind === k).length, kept = s.store.filter(i => i.kind === k).length;
+  return `<div class="row"><i>${c.icon ? c.icon[tier] : icon[k]}</i><div><b>${c.name}</b><small>${effect(k, tier)}${have ? ` · ${have} on the floor` : ''}${kept ? ` · ${kept} in storage` : ''}</small></div>${btn(`place ${k}`, money(c.cost[tier]), poor(c.cost[tier]))}</div>`;
 }).join('');
 
 const SHEETS = {
@@ -62,12 +62,17 @@ const SHEETS = {
   }).join(''),
   building: () => head('Building', 'More space, and a busier street. Your layout moves with you.') + BUILDINGS.map((b, i) =>
     `<div class="row"><i>${['🏠', '🏬', '🏛️'][i]}</i><div><b>${b.name}</b><small>${b.w} by ${b.h - b.k - 1} dining tiles · rent ${money(b.rent)} a day</small></div>${i === s.level ? '<small>You are here</small>' : i < s.level ? '<small>Outgrown</small>' : i === s.level + 1 ? btn('build', money(b.cost), poor(b.cost)) : '<small>Later</small>'}</div>`).join(''),
+  store: () => {
+    const piles = {}; for (const i of s.store) (piles[i.kind + i.tier] ??= []).push(i);
+    return head('Storage', s.store.length ? 'Placing something is free, open or closed. Stored items add no appeal.' : 'Nothing here yet. Tap a table, decoration or piece of equipment on the floor, then choose Store.') + Object.values(piles).map(([i, ...more]) =>
+      `<div class="row"><i>${DECOR[i.kind]?.icon[i.tier] || icon[i.kind]}</i><div><b>${TIER[i.tier]} ${S.spec(i.kind).name.toLowerCase()}</b><small>${more.length ? `${more.length + 1} stored · ` : ''}${effect(i.kind, i.tier)}</small></div><span class="pair">${btn(`fetch ${i.id}`, 'Place')}${btn(`scrap ${i.id}`, `Sell ${money(S.refundOf(i))}`, false, '')}</span></div>`).join('');
+  },
   item: () => {
     const it = s.items.find(i => i.id === sheet.id); if (!it) return '';
     const c = S.upgradeCost(it), now = s.phase === 'open', use = S.busy(s, it);
     return head(`${TIER[it.tier]} ${S.spec(it.kind).name.toLowerCase()}`, effect(it.kind, it.tier)) +
       (c === null ? '<p>This is the best version.</p>' : `<div class="row"><i>⬆️</i><div><b>Upgrade to ${TIER[it.tier + 1]}</b><small>${effect(it.kind, it.tier + 1)}${now ? '' : ` · only while open`}</small></div>${btn(`up ${it.id}`, money(c), !now || poor(c))}</div>`) +
-      `<div class="tiers" style="margin:10px 0 0">${btn(`move ${it.id}`, 'Move', use, '')}${btn(`sell ${it.id}`, `Sell for ${money(S.refundOf(it))}`, use, '')}</div>${use ? `<p style="margin-top:8px">${use}. You can move or sell it once it's free.</p>` : ''}`;
+      `<div class="tiers" style="margin:10px 0 0">${btn(`move ${it.id}`, 'Move', use, '')}${btn(`stash ${it.id}`, 'Store', use, '')}${btn(`sell ${it.id}`, `Sell ${money(S.refundOf(it))}`, use, '')}</div>${use ? `<p style="margin-top:8px">${use}. You can move, store or sell it once it's free.</p>` : ''}`;
   },
 };
 
@@ -83,12 +88,13 @@ function refresh() {
   if (down) return; // never swap a button out from under a finger
   const h = sheet && !place ? SHEETS[sheet.k]() : ''; if (h !== lastSheet) { const y = $('sheet').scrollTop; $('sheet').innerHTML = lastSheet = h; $('sheet').hidden = !h; $('sheet').scrollTop = y; }
   const tab = (k, i, t) => `<button data-a="open ${k}"><span>${i}</span>${t}</button>`;
+  const storage = tab('store', '📦' + (s.store.length ? `<em>${s.store.length}</em>` : ''), 'Storage');
   let n;
   if (place) {
-    const c = place.moveId ? 0 : S.priceOf(place.kind, place.tier), bad = S.canPlace(s, place.kind, place.x, place.y, place.rot, place.moveId || 0) || (!place.moveId && poor(c) ? 'Not enough cash' : '');
+    const own = place.moveId || place.storeId, c = own ? 0 : S.priceOf(place.kind, place.tier), bad = S.canPlace(s, place.kind, place.x, place.y, place.rot, place.moveId || 0) || (!own && poor(c) ? 'Not enough cash' : '');
     n = `<div><b>${S.spec(place.kind).name}${c ? ' · ' + money(c) : ''}</b>${bad || 'Tap or drag to choose a spot'}</div>${place.kind === 'table2' ? '<button data-a="turn">Turn</button>' : ''}<button data-a="cancel">${place.bought ? 'Done' : 'Cancel'}</button><button class="go${bad ? ' off' : ''}" data-a="put">${place.moveId ? 'Move' : 'Place'}</button>`;
-  } else n = s.phase === 'open' ? tab('kitchen', '🍳', 'Kitchen') + tab('team', '📖', 'Team') + tab('tables', '🪑', 'Tables') + tab('decor', '🪴', 'Decor')
-    : tab('hire', '🧑‍🍳', 'Hire') + tab('recipes', '🍽️', 'Menu') + tab('building', '🏠', 'Building') + `<button class="go" data-a="day">Open day ${s.day}</button>`;
+  } else n = s.phase === 'open' ? tab('kitchen', '🍳', 'Kitchen') + tab('team', '📖', 'Team') + tab('tables', '🪑', 'Tables') + tab('decor', '🪴', 'Decor') + storage
+    : tab('hire', '🧑‍🍳', 'Hire') + tab('recipes', '🍽️', 'Menu') + tab('building', '🏠', 'Building') + storage + `<button class="go" data-a="day">Open<br>day ${s.day}</button>`;
   if (n !== lastNav) $('nav').innerHTML = lastNav = n;
 }
 function card(html) { $('card').firstElementChild.innerHTML = html; $('card').hidden = !html; if (html) $('card').firstElementChild.scrollTop = 0; }
@@ -100,13 +106,13 @@ function report() {
 }
 function intro(fresh) {
   paused = true;
-  card(`<h1>Super Chef</h1><div class="scene" aria-hidden="true">🥷🍕🧑‍🚀🍔🧑‍🌾</div><p>You own the restaurant. Your staff do the cooking and serving.</p><ul><li><b>Open:</b> a day lasts three minutes. Train staff, and buy equipment, tables and decorations.</li><li><b>Closed:</b> take your time. Hire staff, and buy recipes and a bigger building.</li><li>Tap anything on the floor to upgrade, move or sell it.</li></ul><button class="go" data-a="start">${fresh ? 'Start' : s.phase === 'open' ? `Continue day ${s.day}` : 'Continue'}</button>${fresh ? '' : `<div class="duo"><button data-a="reset">Start over</button><button data-a="sound">Sound: ${sound ? 'on' : 'off'}</button></div>`}`);
+  card(`<h1>Super Chef</h1><div class="scene" aria-hidden="true">🥷🍕🧑‍🚀🍔🧑‍🌾</div><p>You own the restaurant. Your staff do the cooking and serving.</p><ul><li><b>Open:</b> a day lasts three minutes. Train staff, and buy equipment, tables and decorations.</li><li><b>Closed:</b> take your time. Hire staff, and buy recipes and a bigger building.</li><li>Tap anything on the floor to upgrade, move, store or sell it.</li></ul><button class="go" data-a="start">${fresh ? 'Start' : s.phase === 'open' ? `Continue day ${s.day}` : 'Continue'}</button>${fresh ? '' : `<div class="duo"><button data-a="reset">Start over</button><button data-a="sound">Sound: ${sound ? 'on' : 'off'}</button></div>`}`);
 }
 
 // ---------- input ----------
-function startPlace(kind, t, moveId) {
+function startPlace(kind, t, moveId, storeId) {
   const it = moveId && s.items.find(i => i.id === moveId), at = it ? { x: it.x, y: it.y, rot: it.rot } : S.suggestSpot(s, kind) || { x: 0, y: 0, rot: false };
-  place = { kind, tier: t, moveId, ...at }; size(); sheet = null; $('toast').style.opacity = 0;
+  place = { kind, tier: t, moveId, storeId, ...at }; size(); sheet = null; $('toast').style.opacity = 0;
 }
 function size() { const c = S.spec(place.kind), w = c.w || 1, h = c.h || 1; place.w = place.rot ? h : w; place.h = place.rot ? w : h; }
 let sureReset = 0;
@@ -120,12 +126,15 @@ const ACTIONS = {
   up: id => act(S.upgrade(s, +id)), move: id => { const it = s.items.find(i => i.id === +id); const why = S.busy(s, it); if (why) return toast(why); startPlace(it.kind, it.tier, it.id); },
   sell: id => act(S.sellItem(s, +id)) && (sheet = null),
   turn: () => { place.rot = !place.rot; size(); }, cancel: () => { place = null; },
+  stash: id => act(S.stash(s, +id)) && (sheet = null, toast('Put in storage')), scrap: id => act(S.sellStored(s, +id)),
+  fetch: id => { const it = s.store.find(i => i.id === +id); startPlace(it.kind, it.tier, 0, it.id); },
   put: () => {
-    const why = place.moveId ? S.moveItem(s, place.moveId, place.x, place.y, place.rot) : S.buy(s, place.kind, place.tier, place.x, place.y, place.rot);
-    if (why) return toast(why); if (place.moveId) { place = null; return; }
+    const why = place.storeId ? S.unstash(s, place.storeId, place.x, place.y, place.rot) : place.moveId ? S.moveItem(s, place.moveId, place.x, place.y, place.rot) : S.buy(s, place.kind, place.tier, place.x, place.y, place.rot);
+    if (why) return toast(why); if (place.storeId && s.store.length) sheet = { k: 'store' };
+    if (place.moveId || place.storeId) { place = null; return; }
     const k = place.kind, t = place.tier; if (poor(S.priceOf(k, t)) || !S.suggestSpot(s, k)) { place = null; return; } startPlace(k, t, 0); place.bought = true; // ready to place another
   },
-  day: () => { sheet = null; S.openDay(s); toast('Open for business'); },
+  day: () => { const why = S.cannotOpen(s); if (why) return toast(why); sheet = null; S.openDay(s); toast('Open for business'); },
   shutcard: () => { card(''); paused = false; }, start: () => { card(''); paused = false; },
   sound: () => { sound = !sound; intro(false); },
   reset: () => { if (performance.now() - sureReset > 4000) { sureReset = performance.now(); $('card').querySelector('[data-a=reset]').textContent = 'Tap again to erase'; return; } s = S.newGame(Date.now() | 0); sheet = place = null; intro(true); },
@@ -170,7 +179,7 @@ function frame(now) {
   view.draw(s, place); requestAnimationFrame(frame);
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); if (s.phase === 'open' && !paused) intro(false); } });
-function start(d) { const old = d?.v === 1 ? d : load(); s = old || S.newGame(Date.now() | 0); intro(!old); refresh(); requestAnimationFrame(t => { last = t; frame(t); }); }
+function start(d) { const old = S.migrate(d) || load(); s = old || S.newGame(Date.now() | 0); intro(!old); refresh(); requestAnimationFrame(t => { last = t; frame(t); }); }
 window.claude?.hot?.snapshot?.(() => s);
 if (window.claude?.hot?.ready) window.claude.hot.ready(start); else start(window.claude?.hot?.data);
 window.superChef = { get state() { return s; }, clock };

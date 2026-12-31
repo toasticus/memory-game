@@ -20,17 +20,35 @@ const emit = (s, type, data) => { s.events.push({ type, ...data }); if (s.events
 
 export function newGame(seed = 1) {
   const s = {
-    v: 1, seed, nextId: 1, phase: 'closed', day: 1, t: 0, cash: START.cash, rep: REP.start, level: 0, grid: 1,
-    items: [], staff: [], groups: [], tickets: [], applicants: [], schedule: [], events: [],
+    v: 2, seed, nextId: 1, phase: 'closed', day: 1, t: 0, cash: START.cash, rep: REP.start, level: 0, grid: 1,
+    items: [], store: [], staff: [], groups: [], tickets: [], applicants: [], schedule: [], events: [],
     recipes: Object.keys(RECIPES).filter(r => !RECIPES[r].cost), stats: null, report: null, history: [],
   };
   const put = (kind, x, y) => s.items.push(makeItem(s, kind, 0, x, y, false));
-  put('fridge', 1, 0); put('stove', 2, 0); put('counter', 3, 0); put('sink', 5, 0);
-  put('table2', 1, 5); put('table2', 4, 5); put('table1', 1, 7);
+  put('fridge', 2, 0); put('stove', 3, 0); put('counter', 4, 0); put('sink', 6, 0);
+  put('table2', 2, 5); put('table2', 5, 5); put('table1', 2, 7);
   addStaff(s, { name: 'Remy', role: 'cook', level: 1 });
   addStaff(s, { name: 'Dot', role: 'waiter', level: 1 });
   resetStaff(s);
   refreshApplicants(s);
+  return s;
+}
+
+// Saves from before the buildings grew (version 1) keep their level and layout, shifted into the larger room.
+export function migrate(s) {
+  if (s?.v === 2) return s;
+  if (s?.v !== 1) return null;
+  const old = [{ w: 7, k: 3, h: 9 }, { w: 9, k: 3, h: 11 }, { w: 11, k: 4, h: 14 }][s.level], b = bld(s), dy = b.k - old.k;
+  for (const i of s.items) { i.x += 1; if (!isStation(i.kind)) i.y += dy; }
+  const shift = a => {
+    if (a.mv) [a.x, a.y] = a.mv;
+    if (a.x >= 0 && a.x < old.w) a.x += 1; else if (a.x >= old.w) a.x = b.w;
+    a.y += a.y >= old.h ? b.h - old.h : a.y > old.k ? dy : 0; a.mv = null; a.t = 0; a.path = []; a.key = '';
+  };
+  s.staff.forEach(shift);
+  for (const g of s.groups) { g.mem.forEach(shift); if (g.side > 0) g.side = b.w; }
+  for (const k of s.tickets) if (k.px > 0) k.px += 1;
+  s.store = []; s.grid++; s.v = 2;
   return s;
 }
 
@@ -202,11 +220,32 @@ export function moveItem(s, id, x, y, rot) {
   if (rot !== it.rot) { [it.w, it.h] = [it.h, it.w]; it.rot = rot; }
   it.x = x; it.y = y; changed(s); return '';
 }
+// A restaurant can't open, or stay open, without one of each of these on the floor.
+const NEEDED = ['fridge', 'counter', 'stove', 'sink'];
+export const cannotOpen = s => { const k = NEEDED.find(n => !s.items.some(i => i.kind === n)); return k ? `Place a ${spec(k).name.toLowerCase()} before you open` : ''; };
+function leaving(s, it) {
+  if (s.phase !== 'open' || !isStation(it.kind) || s.items.some(i => i !== it && i.kind === it.kind)) return '';
+  if (NEEDED.includes(it.kind)) return `You need a ${spec(it.kind).name.toLowerCase()} while open`;
+  return s.tickets.some(k => RECIPES[k.r].steps.some(x => x[0] === it.kind)) ? `An order still needs that ${spec(it.kind).name.toLowerCase()}` : '';
+}
+// ---------- storage: anything on the floor can be put away for free and placed again at any time ----------
+export function stash(s, id) {
+  const it = s.items.find(i => i.id === id), no = busy(s, it) || leaving(s, it); if (no) return no;
+  s.items = s.items.filter(i => i !== it); s.store.push({ id: it.id, kind: it.kind, tier: it.tier }); changed(s); return '';
+}
+export function unstash(s, id, x, y, rot) {
+  const it = s.store.find(i => i.id === id), no = canPlace(s, it.kind, x, y, rot); if (no) return no;
+  s.store = s.store.filter(i => i !== it); s.items.push({ ...makeItem(s, it.kind, it.tier, x, y, rot), id: it.id }); changed(s); return '';
+}
+export function sellStored(s, id) {
+  const it = s.store.find(i => i.id === id);
+  if (NEEDED.includes(it.kind) && [...s.items, ...s.store].filter(i => i.kind === it.kind).length < 2) return `You need at least one ${spec(it.kind).name.toLowerCase()}`;
+  s.store = s.store.filter(i => i !== it); s.cash += refundOf(it); return '';
+}
 export const refundOf = it => Math.round(priceOf(it.kind, it.tier) * REFUND);
 export function sellItem(s, id) {
-  const it = s.items.find(i => i.id === id), no = busy(s, it); if (no) return no;
-  if (isStation(it.kind) && it.kind !== 'oven' && s.items.filter(i => i.kind === it.kind).length < 2) return `You need at least one ${spec(it.kind).name.toLowerCase()}`;
-  if (it.kind === 'oven' && s.items.filter(i => i.kind === 'oven').length < 2 && s.tickets.some(k => RECIPES[k.r].steps.some(x => x[0] === 'oven'))) return 'An order still needs that oven';
+  const it = s.items.find(i => i.id === id), no = busy(s, it) || leaving(s, it); if (no) return no;
+  if (NEEDED.includes(it.kind) && [...s.items, ...s.store].filter(i => i.kind === it.kind).length < 2) return `You need at least one ${spec(it.kind).name.toLowerCase()}`;
   s.items = s.items.filter(i => i !== it); s.cash += refundOf(it); changed(s); return '';
 }
 export function buyRecipe(s, r) {

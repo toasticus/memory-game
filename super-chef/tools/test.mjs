@@ -19,6 +19,15 @@ assert.equal(put(s, 'oven'), ''); assert.equal(S.upgrade(s, 1), ''); assert.equa
     const p = S.suggestSpot(c, i.kind, i.id), r = n % 120 ? p && S.moveItem(c, i.id, p.x, p.y, p.rot) : S.sellItem(c, i.id); if (inUse) { assert.ok(r); refused++; } else if (r === '') moved++;
     for (const k of c.tickets) assert.ok(c.t - k.since < 95, 'order stranded'); for (const q of c.staff) assert.ok(q.stuck < 1, 'staff stuck'); } }
   assert.ok(refused > 20 && moved > 20 && c.report.groups > 3); }
+// storage is free both ways, keeps the item as it was, and never leaves an open restaurant without a kitchen
+{ const c = S.newGame(3), id = k => c.items.find(i => i.kind === k)?.id, cash = c.cash, look = S.appeal(c), size = c.items.length;
+  for (const k of ['fridge', 'stove', 'counter', 'sink', 'table1']) assert.equal(S.stash(c, id(k)), '');
+  assert.match(S.cannotOpen(c), /fridge/); assert.match(S.sellStored(c, c.store[0].id), /at least one/);
+  for (const i of [...c.store]) { const p = S.suggestSpot(c, i.kind); assert.equal(S.unstash(c, i.id, p.x, p.y, p.rot), ''); }
+  assert.equal(c.store.length, 0); assert.equal(c.items.length, size); assert.equal(c.cash, cash); assert.equal(S.cannotOpen(c), '');
+  S.openDay(c); assert.match(S.stash(c, id('fridge')), /while open/); c.cash = 5000; put(c, 'plant', 2); assert.ok(S.appeal(c) > look); S.stash(c, id('plant')); assert.equal(S.appeal(c), look);
+  c.cash = -50; const pl = c.store[0]; assert.equal(pl.tier, 2); const p = S.suggestSpot(c, 'plant'); assert.equal(S.unstash(c, pl.id, p.x, p.y, p.rot), '', 'free even in debt');
+  put(c, 'fridge'); run(c, 185); assert.ok(c.report.groups > 2); }
 // a saved game carries on exactly the same
 run(s, 40); const copy = JSON.parse(JSON.stringify(s)); run(s, 60); run(copy, 60); assert.deepEqual(JSON.parse(JSON.stringify(copy)), JSON.parse(JSON.stringify(s)));
 // rules that must hold every moment, over many busy days
