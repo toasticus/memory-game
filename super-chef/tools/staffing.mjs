@@ -5,10 +5,11 @@ export function trial(level, rep, cooks, waiters, train, runs = 12, host = false
   for (let r = 0; r < runs; r++) {
     const s = S.newGame(500 + r * 31); s.cash = 1e6; const put = (k, t, n) => { for (let i = 0; i < n; i++) { const p = S.suggestSpot(s, k); if (p) S.buy(s, k, t, p.x, p.y, p.rot); } };
     for (let i = 0; i < level; i++) S.upgradeBuilding(s);
-    put('stove', 1, level); put('counter', 1, level); put('oven', 1, level); if (level) put('fridge', 1, level - 1 || 0); S.buyRecipe(s, 'pizza'); if (level) S.buyRecipe(s, 'sushi');
-    s.rep = rep; S.openDay(s); put('table4', 1, 1 + level * 2); put('table2', 1, level * 4); put('plant', 2, level); put('art', 1, level); put('music', 1, level);
+    S.buyRecipe(s, 'pizza'); if (level) S.buyRecipe(s, 'sushi');
     while (s.staff.filter(p => p.role === 'cook').length < cooks) S.hire(s, s.applicants.find(a => a.role === 'cook').id);
     while (s.staff.filter(p => p.role !== 'cook').length < waiters) S.hire(s, s.applicants.find(a => a.role === 'waiter').id);
+    s.rep = rep; S.openDay(s);
+    put('stove', 1, level); put('counter', 1, level); put('oven', 1, level); put('oven', 1, level ? 0 : 1); put('fridge', 1, Math.max(0, level - 1)); put('table4', 1, 1 + level * 2); put('table2', 1, level * 4); put('plant', 2, level); put('art', 1, level); put('music', 1, level);
     s.staff.forEach(p => { p.level = train; }); if (host) S.setHost(s, s.staff.find(p => p.role === 'waiter').id, true);
     s.rep = rep; while (s.phase === 'open') S.step(s); // demand for the day was set at opening
     S.openDay(s); while (s.phase === 'open') S.step(s); // second day, with the full layout's appeal

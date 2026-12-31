@@ -45,27 +45,29 @@ const shop = (list, title, note) => head(title, note) + tiers() + Object.entries
 }).join('');
 
 const SHEETS = {
-  hire: () => head('Hire staff', "Nothing to pay now. Wages come out at closing, and a mid-day hire still earns a full day's pay.") + s.applicants.map(a =>
-    `<div class="row"><i>${face(a.role)}</i><div><b>${a.name}, ${role(a.role).toLowerCase()}</b><small>Training ${dots(a.level)} · ${money(S.wageOf(a))} a day</small></div>${btn(`hire ${a.id}`, 'Hire')}</div>`).join(''),
+  hire: () => head('Hire staff', "Nothing to pay now. New staff start when you next open, and wages come out at closing.") + s.applicants.map(a =>
+    `<div class="row"><i>${face(a.role)}</i><div><b>${a.name}, ${role(a.role).toLowerCase()}</b><small>Training ${dots(a.level)} · ${money(S.wageOf(a))} a day</small></div>${btn(`hire ${a.id}`, 'Hire')}</div>`).join('') +
+    `<h2 style="margin:16px 0 8px">Your team</h2><p>Wages are ${money(s.staff.reduce((n, p) => n + S.wageOf(p), 0))} a day.</p>` + s.staff.map(p =>
+    `<div class="row"><i>${face(p.role)}</i><div><b>${p.name}, ${role(p.role).toLowerCase()}</b><small>Training ${dots(p.level)} · ${money(S.wageOf(p))} a day</small></div>${btn(`fire ${p.id}`, 'Let go', false, '')}</div>`).join(''),
   team: () => head('Your team', `Training takes someone off the floor for ${STAFF.trainTime} seconds. Each level makes them 15% quicker at tasks and 3% quicker on foot.`) + s.staff.map(p => {
     const c = S.trainCost(p), learning = p.train || p.wantTrain;
-    return `<div class="row"><i>${face(p.role)}</i><div><b>${p.name}, ${role(p.role)}</b><small>Training ${dots(p.level)} · ${money(S.wageOf(p))} a day</small></div><span></span><div class="acts">${learning ? '<small>In training…</small>' : c === null ? '<small>Fully trained</small>' : btn(`train ${p.id}`, `Train ${money(c)}`, poor(c))}${p.role === 'cook' ? '' : btn(`host ${p.id} ${p.role === 'host' ? 0 : 1}`, p.role === 'host' ? 'Back to waiter' : 'Make Maitre D', false, '')}${btn(`fire ${p.id}`, 'Let go', false, '')}</div></div>`;
+    return `<div class="row"><i>${face(p.role)}</i><div><b>${p.name}, ${role(p.role).toLowerCase()}</b><small>Training ${dots(p.level)} · ${money(S.wageOf(p))} a day</small></div><span></span><div class="acts">${learning ? '<small>In training…</small>' : c === null ? '<small>Fully trained</small>' : btn(`train ${p.id}`, `Train ${money(c)}`, poor(c))}${p.role === 'cook' ? '' : btn(`host ${p.id} ${p.role === 'host' ? 0 : 1}`, p.role === 'host' ? 'Back to waiter' : 'Make Maitre D', false, '')}</div></div>`;
   }).join(''),
   tables: () => shop(TABLES, 'Tables', 'One group per table. Nicer tables add appeal, which brings more groups and keeps them patient.'),
   decor: () => shop(DECOR, 'Decorations', `Appeal is ${S.appeal(s)}. Higher appeal brings more groups tomorrow.`),
   kitchen: () => shop(STATIONS, 'Kitchen equipment', 'Food on a stove or oven cooks by itself, so cooks can step away. The fridge and countertop need a cook the whole time. To upgrade something you own, tap it on the floor.'),
   recipes: () => head('Menu', 'Guests order at random from everything you can cook.') + Object.entries(RECIPES).map(([k, r]) => {
     const own = s.recipes.includes(k), miss = S.missingFor(s, k), steps = r.steps.map(([st, t]) => `${STATIONS[st].name} ${t}s`).join(' → ');
-    return `<div class="row"><i>${r.icon}</i><div><b>${r.name}, sells for ${money(r.price)}</b><small>${steps}</small>${miss.length ? `<small>Needs ${miss.map(m => STATIONS[m].name.toLowerCase()).join(', ')}</small>` : ''}</div>${own ? '<small>On the menu</small>' : btn(`recipe ${k}`, money(r.cost), poor(r.cost))}</div>`;
+    return `<div class="row"><i>${r.icon}</i><div><b>${r.name}, sells for ${money(r.price)}</b><small>${steps}</small>${miss.length ? `<small>Needs ${miss.map(m => STATIONS[m].name.toLowerCase()).join(', ')}, sold while open</small>` : ''}</div>${own ? '<small>On the menu</small>' : btn(`recipe ${k}`, money(r.cost), poor(r.cost))}</div>`;
   }).join(''),
   building: () => head('Building', 'More space, and a busier street. Your layout moves with you.') + BUILDINGS.map((b, i) =>
     `<div class="row"><i>${['🏠', '🏬', '🏛️'][i]}</i><div><b>${b.name}</b><small>${b.w} by ${b.h - b.k - 1} dining tiles · rent ${money(b.rent)} a day</small></div>${i === s.level ? '<small>You are here</small>' : i < s.level ? '<small>Outgrown</small>' : i === s.level + 1 ? btn('build', money(b.cost), poor(b.cost)) : '<small>Later</small>'}</div>`).join(''),
   item: () => {
     const it = s.items.find(i => i.id === sheet.id); if (!it) return '';
-    const c = S.upgradeCost(it), st = S.isStation(it.kind), now = st === (s.phase === 'closed'), when = st ? 'closed' : 'open', use = S.isTable(it.kind) && S.busy(s, it);
+    const c = S.upgradeCost(it), now = s.phase === 'open', use = S.busy(s, it);
     return head(`${TIER[it.tier]} ${S.spec(it.kind).name.toLowerCase()}`, effect(it.kind, it.tier)) +
-      (c === null ? '<p>This is the best version.</p>' : `<div class="row"><i>⬆️</i><div><b>Upgrade to ${TIER[it.tier + 1]}</b><small>${effect(it.kind, it.tier + 1)}${now ? '' : ` · only while ${when}`}</small></div>${btn(`up ${it.id}`, money(c), !now || poor(c))}</div>`) +
-      `<div class="tiers" style="margin:10px 0 0">${btn(`move ${it.id}`, 'Move', use || st && !now, '')}${btn(`sell ${it.id}`, `Sell for ${money(S.refundOf(it))}`, use || st && !now, '')}</div>${use ? '<p style="margin-top:8px">In use. Wait until it has been cleared.</p>' : ''}`;
+      (c === null ? '<p>This is the best version.</p>' : `<div class="row"><i>⬆️</i><div><b>Upgrade to ${TIER[it.tier + 1]}</b><small>${effect(it.kind, it.tier + 1)}${now ? '' : ` · only while open`}</small></div>${btn(`up ${it.id}`, money(c), !now || poor(c))}</div>`) +
+      `<div class="tiers" style="margin:10px 0 0">${btn(`move ${it.id}`, 'Move', use, '')}${btn(`sell ${it.id}`, `Sell for ${money(S.refundOf(it))}`, use, '')}</div>${use ? `<p style="margin-top:8px">${use}. You can move or sell it once it's free.</p>` : ''}`;
   },
 };
 
@@ -85,8 +87,8 @@ function refresh() {
   if (place) {
     const c = place.moveId ? 0 : S.priceOf(place.kind, place.tier), bad = S.canPlace(s, place.kind, place.x, place.y, place.rot, place.moveId || 0) || (!place.moveId && poor(c) ? 'Not enough cash' : '');
     n = `<div><b>${S.spec(place.kind).name}${c ? ' · ' + money(c) : ''}</b>${bad || 'Tap or drag to choose a spot'}</div>${place.kind === 'table2' ? '<button data-a="turn">Turn</button>' : ''}<button data-a="cancel">${place.bought ? 'Done' : 'Cancel'}</button><button class="go${bad ? ' off' : ''}" data-a="put">${place.moveId ? 'Move' : 'Place'}</button>`;
-  } else n = s.phase === 'open' ? tab('hire', '🧑‍🍳', 'Hire') + tab('team', '📖', 'Team') + tab('tables', '🪑', 'Tables') + tab('decor', '🪴', 'Decor')
-    : tab('kitchen', '🍳', 'Kitchen') + tab('recipes', '🍽️', 'Menu') + tab('building', '🏠', 'Building') + `<button class="go" data-a="day">Open day ${s.day}</button>`;
+  } else n = s.phase === 'open' ? tab('kitchen', '🍳', 'Kitchen') + tab('team', '📖', 'Team') + tab('tables', '🪑', 'Tables') + tab('decor', '🪴', 'Decor')
+    : tab('hire', '🧑‍🍳', 'Hire') + tab('recipes', '🍽️', 'Menu') + tab('building', '🏠', 'Building') + `<button class="go" data-a="day">Open day ${s.day}</button>`;
   if (n !== lastNav) $('nav').innerHTML = lastNav = n;
 }
 function card(html) { $('card').firstElementChild.innerHTML = html; $('card').hidden = !html; if (html) $('card').firstElementChild.scrollTop = 0; }
@@ -94,28 +96,28 @@ function card(html) { $('card').firstElementChild.innerHTML = html; $('card').hi
 function report() {
   const r = s.report, [t, tip] = S.ADVICE[r.why], l = r.lost, lost = [[l.big, 'no table big enough'], [l.table, 'gave up at the table'], [l.line, 'gave up in line'], [l.full, 'line was full'], [r.arrived - r.groups - l.big - l.table - l.line - l.full, 'not served by closing']].filter(x => x[0] > 0);
   card(`<h2>Day ${r.day} is done</h2><dl><dt>Groups served</dt><dd>${r.groups} of ${r.arrived}</dd>${lost.map(([n, w]) => `<dt>Lost: ${w}</dt><dd>${n}</dd>`).join('')}<dt>Meals</dt><dd>${money(r.sales)}</dd><dt>Tips</dt><dd>${money(r.tips)}</dd><dt>Ingredients</dt><dd>${money(-r.ingredients)}</dd><dt>Wages</dt><dd>${money(-r.wages)}</dd><dt>Rent</dt><dd>${money(-r.rent)}</dd><dt class="sum">Profit</dt><dd class="sum">${money(r.profit)}</dd>${r.spent ? `<dt>Spent during the day</dt><dd>${money(-r.spent)}</dd>` : ''}<dt>Reputation</dt><dd>${r.repStart.toFixed(1)} → ${r.rep.toFixed(1)} ★</dd></dl>
-  <div class="tip"><b>${t}</b>${tip}</div>${r.cash < 0 ? `<p>You owe ${money(-r.cash)}. You can still hire, but you can't buy anything until it's paid off.</p>` : ''}<button class="go" data-a="shutcard">Go shopping</button>`);
+  <div class="tip"><b>${t}</b>${tip}</div>${r.cash < 0 ? `<p>You owe ${money(-r.cash)}. You can still hire, but you can't buy anything until it's paid off.</p>` : ''}<button class="go" data-a="shutcard">Plan tomorrow</button>`);
 }
 function intro(fresh) {
   paused = true;
-  card(`<h1>Super Chef</h1><div class="scene" aria-hidden="true">🥷🍕🧑‍🚀🍔🧑‍🌾</div><p>You own the restaurant. Your staff do the cooking and serving.</p><ul><li><b>Open:</b> a day lasts three minutes. Hire, train, and buy tables and decorations.</li><li><b>Closed:</b> take your time. Buy equipment, recipes and a bigger building.</li><li>Tap anything on the floor to upgrade, move or sell it.</li></ul><button class="go" data-a="start">${fresh ? 'Start' : s.phase === 'open' ? `Continue day ${s.day}` : 'Continue'}</button>${fresh ? '' : `<div class="duo"><button data-a="reset">Start over</button><button data-a="sound">Sound: ${sound ? 'on' : 'off'}</button></div>`}`);
+  card(`<h1>Super Chef</h1><div class="scene" aria-hidden="true">🥷🍕🧑‍🚀🍔🧑‍🌾</div><p>You own the restaurant. Your staff do the cooking and serving.</p><ul><li><b>Open:</b> a day lasts three minutes. Train staff, and buy equipment, tables and decorations.</li><li><b>Closed:</b> take your time. Hire staff, and buy recipes and a bigger building.</li><li>Tap anything on the floor to upgrade, move or sell it.</li></ul><button class="go" data-a="start">${fresh ? 'Start' : s.phase === 'open' ? `Continue day ${s.day}` : 'Continue'}</button>${fresh ? '' : `<div class="duo"><button data-a="reset">Start over</button><button data-a="sound">Sound: ${sound ? 'on' : 'off'}</button></div>`}`);
 }
 
 // ---------- input ----------
 function startPlace(kind, t, moveId) {
   const it = moveId && s.items.find(i => i.id === moveId), at = it ? { x: it.x, y: it.y, rot: it.rot } : S.suggestSpot(s, kind) || { x: 0, y: 0, rot: false };
-  place = { kind, tier: t, moveId, ...at }; size(); sheet = null;
+  place = { kind, tier: t, moveId, ...at }; size(); sheet = null; $('toast').style.opacity = 0;
 }
 function size() { const c = S.spec(place.kind), w = c.w || 1, h = c.h || 1; place.w = place.rot ? h : w; place.h = place.rot ? w : h; }
 let sureReset = 0;
 const ACTIONS = {
   open: k => { sheet = sheet?.k === k ? null : { k }; },
   shut: () => { sheet = null; }, tier: t => { tier = +t; },
-  hire: id => act(S.hire(s, +id)) && toast('Hired. They start right away'), fire: id => act(S.letGo(s, +id)),
+  hire: id => act(S.hire(s, +id)) && toast('Hired. They start when you open'), fire: id => act(S.letGo(s, +id)),
   train: id => act(S.train(s, +id)), host: (id, on) => act(S.setHost(s, +id, on === '1')),
   place: k => { const c = S.priceOf(k, tier); if (poor(c)) return toast(s.cash < 0 ? 'Pay off your debt first' : 'Not enough cash'); startPlace(k, tier, 0); },
   recipe: k => act(S.buyRecipe(s, k)), build: () => act(S.upgradeBuilding(s)) && (sheet = null, toast(`Welcome to your new ${BUILDINGS[s.level].name}`)),
-  up: id => act(S.upgrade(s, +id)), move: id => { const it = s.items.find(i => i.id === +id); if (S.isStation(it.kind) && s.phase === 'open') return toast('Only while closed'); if (S.busy(s, it)) return toast('That table is in use'); startPlace(it.kind, it.tier, it.id); },
+  up: id => act(S.upgrade(s, +id)), move: id => { const it = s.items.find(i => i.id === +id); const why = S.busy(s, it); if (why) return toast(why); startPlace(it.kind, it.tier, it.id); },
   sell: id => act(S.sellItem(s, +id)) && (sheet = null),
   turn: () => { place.rot = !place.rot; size(); }, cancel: () => { place = null; },
   put: () => {

@@ -2,23 +2,32 @@ import assert from 'node:assert/strict';
 import * as S from '../js/sim.js';
 import { STATIONS } from '../js/config.js';
 const run = (s, secs) => { for (let i = 0; i < secs * 30 && s.phase === 'open'; i++) S.step(s); };
-const put = (s, k, t = 0) => { const p = S.suggestSpot(s, k); return S.buy(s, k, t, p.x, p.y, p.rot); };
+const put = (s, k, t = 0) => { const p = S.suggestSpot(s, k); return p ? S.buy(s, k, t, p.x, p.y, p.rot) : 'no space'; };
 let s = S.newGame(5); s.cash = 9999;
 // what can be bought when
-assert.match(put(s, 'table2'), /while open/); assert.match(put(s, 'plant'), /while open/); assert.match(S.hire(s, s.applicants[0].id), /while open/); assert.match(S.train(s, s.staff[0].id), /while open/);
-assert.equal(put(s, 'oven'), ''); assert.equal(S.buyRecipe(s, 'pizza'), '');
-S.openDay(s);
-assert.match(put(s, 'fridge'), /while closed/); assert.match(S.upgradeBuilding(s), /while closed/); assert.match(S.buyRecipe(s, 'sushi'), /while closed/); assert.match(S.upgrade(s, 1), /while closed/);
-let cash = s.cash; assert.equal(S.hire(s, s.applicants[0].id), ''); assert.equal(s.cash, cash, 'hiring is free up front');
-assert.equal(put(s, 'table4', 1), ''); assert.equal(put(s, 'table2', 2), '');
+for (const k of ['table2', 'plant', 'oven', 'fridge']) assert.match(put(s, k), /while open/);
+assert.match(S.train(s, s.staff[0].id), /while open/); assert.match(S.upgrade(s, 1), /while open/);
+const team = s.staff.length; assert.equal(S.hire(s, s.applicants[0].id), ''); assert.equal(s.cash, 9999, 'hiring is free up front'); assert.equal(s.staff.length, team + 1);
+assert.equal(S.buyRecipe(s, 'pizza'), '');
+S.openDay(s); assert.equal(s.stats.wages, s.staff.reduce((n, p) => n + S.wageOf(p), 0));
+assert.match(S.hire(s, s.applicants[0].id), /while closed/); assert.match(S.letGo(s, s.staff[0].id), /while closed/); assert.match(S.upgradeBuilding(s), /while closed/); assert.match(S.buyRecipe(s, 'sushi'), /while closed/);
+assert.equal(put(s, 'oven'), ''); assert.equal(S.upgrade(s, 1), ''); assert.equal(put(s, 'table4', 1), ''); assert.equal(put(s, 'table2', 2), '');
+// equipment in use stays put, and changing the kitchen mid-service never strands an order
+{ const c = S.newGame(9); c.cash = 1e5; S.buyRecipe(c, 'pizza'); S.hire(c, c.applicants.find(a => a.role === 'cook').id); let refused = 0, moved = 0, n = 0;
+  for (let d = 0; d < 6; d++) { S.openDay(c); while (c.phase === 'open') { S.step(c); if (++n % 40 || c.phase !== 'open') continue; const own = c.items.filter(i => S.isStation(i.kind)), i = own[n / 40 % own.length], inUse = S.busy(c, i);
+    if (n % 200 === 0 && own.length < 8) put(c, ['oven', 'stove', 'fridge', 'counter', 'sink'][n / 200 % 5]);
+    const p = S.suggestSpot(c, i.kind, i.id), r = n % 120 ? p && S.moveItem(c, i.id, p.x, p.y, p.rot) : S.sellItem(c, i.id); if (inUse) { assert.ok(r); refused++; } else if (r === '') moved++;
+    for (const k of c.tickets) assert.ok(c.t - k.since < 95, 'order stranded'); for (const q of c.staff) assert.ok(q.stuck < 1, 'staff stuck'); } }
+  assert.ok(refused > 20 && moved > 20 && c.report.groups > 3); }
 // a saved game carries on exactly the same
 run(s, 40); const copy = JSON.parse(JSON.stringify(s)); run(s, 60); run(copy, 60); assert.deepEqual(JSON.parse(JSON.stringify(copy)), JSON.parse(JSON.stringify(s)));
 // rules that must hold every moment, over many busy days
 let washed = 0, full = 0, singles4 = [0, 0], length = 0, away = 0, oldest = 0;
 for (let seed = 1; seed <= 12; seed++) for (const host of [false, true]) {
-  s = S.newGame(seed); s.cash = 1e5; S.upgradeBuilding(s); put(s, 'oven'); S.buyRecipe(s, 'pizza'); S.buyRecipe(s, 'sushi'); s.rep = 4; S.openDay(s);
-  for (const k of ['table4', 'table4', 'table2', 'table2', 'table1', 'plant', 'music']) put(s, k, 1);
+  s = S.newGame(seed); s.cash = 1e5; S.upgradeBuilding(s); S.buyRecipe(s, 'pizza'); S.buyRecipe(s, 'sushi'); s.rep = 4;
   for (const r of ['cook', 'waiter', 'waiter']) S.hire(s, s.applicants.find(a => a.role === r).id);
+  S.openDay(s); put(s, 'oven');
+  for (const k of ['table4', 'table4', 'table2', 'table2', 'table1', 'plant', 'music']) put(s, k, 1);
   if (host) S.setHost(s, s.staff.find(p => p.role === 'waiter').id, true);
   let prev = {}; const seen = new Set();
   while (s.phase === 'open') {
