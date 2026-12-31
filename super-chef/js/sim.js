@@ -175,13 +175,17 @@ export function suggestSpot(s, kind, ignoreId = 0) {
 
 // ---------- owner actions. Each returns '' on success or the reason it failed ----------
 export const priceOf = (kind, tier) => spec(kind).cost[tier];
-const timing = (s, kind) => isStation(kind) ? (s.phase === 'closed' ? '' : 'Only while closed') : (s.phase === 'open' ? '' : 'Only while open');
+const timing = s => s.phase === 'open' ? '' : 'Only while open'; // everything on the floor is bought during the day
 const afford = (s, cost) => s.cash < 0 ? 'Pay off your debt first' : s.cash < cost ? 'Not enough cash' : '';
 const changed = s => { s.grid++; };
-export const busy = (s, it) => isTable(it.kind) && (it.gid || it.dirt || it.busBy) ? 'That table is in use' : '';
+export const busy = (s, it) => {
+  if (isTable(it.kind)) return it.gid || it.dirt || it.busBy ? 'That table is in use' : '';
+  if (it.kind === 'sink' && (it.dirty || it.due)) return 'That sink has dirty dishes in it';
+  return isStation(it.kind) && (it.user || it.rsv || it.cook) ? `That ${spec(it.kind).name.toLowerCase()} is in use` : '';
+};
 
 export function buy(s, kind, tier, x, y, rot) {
-  const cost = priceOf(kind, tier), no = timing(s, kind) || afford(s, cost) || canPlace(s, kind, x, y, rot);
+  const cost = priceOf(kind, tier), no = timing(s) || afford(s, cost) || canPlace(s, kind, x, y, rot);
   if (no) return no;
   s.cash -= cost; s.items.push(makeItem(s, kind, tier, x, y, rot)); changed(s); track(s, cost); emit(s, 'buy', {}); return '';
 }
@@ -189,20 +193,20 @@ export function upgradeCost(it) { return it.tier >= 2 ? null : priceOf(it.kind, 
 export function upgrade(s, id) {
   const it = s.items.find(i => i.id === id), cost = upgradeCost(it);
   if (cost === null) return 'Already the best version';
-  const no = timing(s, it.kind) || afford(s, cost); if (no) return no;
+  const no = timing(s) || afford(s, cost); if (no) return no;
   s.cash -= cost; it.tier++; track(s, cost); emit(s, 'buy', {}); return '';
 }
-const canShift = (s, it) => (isStation(it.kind) && s.phase === 'open' ? 'Only while closed' : '') || busy(s, it);
 export function moveItem(s, id, x, y, rot) {
-  const it = s.items.find(i => i.id === id), no = canShift(s, it) || canPlace(s, it.kind, x, y, rot, id);
+  const it = s.items.find(i => i.id === id), no = busy(s, it) || canPlace(s, it.kind, x, y, rot, id);
   if (no) return no;
   if (rot !== it.rot) { [it.w, it.h] = [it.h, it.w]; it.rot = rot; }
   it.x = x; it.y = y; changed(s); return '';
 }
 export const refundOf = it => Math.round(priceOf(it.kind, it.tier) * REFUND);
 export function sellItem(s, id) {
-  const it = s.items.find(i => i.id === id), no = canShift(s, it); if (no) return no;
+  const it = s.items.find(i => i.id === id), no = busy(s, it); if (no) return no;
   if (isStation(it.kind) && it.kind !== 'oven' && s.items.filter(i => i.kind === it.kind).length < 2) return `You need at least one ${spec(it.kind).name.toLowerCase()}`;
+  if (it.kind === 'oven' && s.items.filter(i => i.kind === 'oven').length < 2 && s.tickets.some(k => RECIPES[k.r].steps.some(x => x[0] === 'oven'))) return 'An order still needs that oven';
   s.items = s.items.filter(i => i !== it); s.cash += refundOf(it); changed(s); return '';
 }
 export function buyRecipe(s, r) {
@@ -235,15 +239,14 @@ function refreshApplicants(s) {
   for (const role of ['cook', 'waiter', rnd(s) < 0.6 ? 'waiter' : 'cook']) s.applicants.push(newApplicant(s, role));
 }
 export function hire(s, id) {
-  if (s.phase !== 'open') return 'Only while open';
+  if (s.phase !== 'closed') return 'Only while closed';
   if (s.staff.length >= 12) return 'The team is full';
   const i = s.applicants.findIndex(a => a.id === id), a = s.applicants[i];
-  addStaff(s, a); s.stats.wages += wageOf(a); s.applicants.splice(i, 1, newApplicant(s, a.role)); emit(s, 'hire', {}); return '';
+  addStaff(s, a); s.applicants.splice(i, 1, newApplicant(s, a.role)); resetStaff(s); emit(s, 'hire', {}); return '';
 }
 export function letGo(s, id) {
-  if (s.phase !== 'open') return 'Only while open';
+  if (s.phase !== 'closed') return 'Only while closed';
   const p = s.staff.find(q => q.id === id);
-  if (p.job || p.train || p.wantTrain) return `${p.name} is busy. Try again in a moment`;
   s.staff = s.staff.filter(q => q !== p); return '';
 }
 export function setHost(s, id, on) {
@@ -271,7 +274,7 @@ export function openDay(s) {
   s.phase = 'open'; s.t = 0; s.report = null; s.groups = []; s.tickets = []; s.events = [];
   s.stats = { sales: 0, tips: 0, wages: s.staff.reduce((n, p) => n + wageOf(p), 0), ingredients: 0, spent: 0, guests: 0, groups: 0, arrived: 0,
     lost: { full: 0, line: 0, table: 0, big: 0 }, repStart: s.rep, wait: { table: 0, big: 0, waiter: 0, cook: 0, sink: 0, fridge: 0, counter: 0, stove: 0, oven: 0 } };
-  resetStaff(s); refreshApplicants(s);
+  resetStaff(s);
   // lunch and dinner rushes
   const n = Math.round(demand(s) + (rnd(s) - 0.5)), curve = t => 0.55 + Math.exp(-(((t - 45) / 20) ** 2)) + 1.15 * Math.exp(-(((t - 118) / 24) ** 2));
   const cum = [0]; for (let t = 0; t < DAY.lastArrival; t++) cum.push(cum[t] + curve(t));
@@ -560,6 +563,6 @@ function closeDay(s) {
   s.report = { day: s.day, ...st, rent, due, profit: st.sales + st.tips - due, cash: s.cash, rep: s.rep, why: bottleneck(st) };
   s.history.push({ day: s.day, profit: s.report.profit, groups: st.groups }); s.history = s.history.slice(-14);
   s.phase = 'closed'; s.day++; s.groups = []; s.tickets = []; s.schedule = []; s.stats = null;
-  resetStaff(s); emit(s, 'closed', {});
+  resetStaff(s); refreshApplicants(s); emit(s, 'closed', {});
 }
 export { TIER };

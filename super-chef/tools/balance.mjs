@@ -7,14 +7,13 @@ const place = (s, kind, tier = 0) => { const p = S.suggestSpot(s, kind); return 
 for (let r = 0; r < runs; r++) {
   const s = S.newGame(1000 + r * 77); let why = 'none';
   for (let d = 0; d < days; d++) {
-    if (!passive) { // closed
+    if (!passive) { // closed: hire, recipes, building
+      if (['waiter', 'sink'].includes(why)) S.hire(s, s.applicants.find(a => a.role === 'waiter').id);
+      if (why === 'cook') S.hire(s, s.applicants.find(a => a.role === 'cook').id);
       const n = role => s.staff.filter(p => p.role === role).length, keep = 60;
-      if (['fridge', 'counter', 'stove', 'oven'].includes(why)) place(s, why);
-      if (why === 'sink') { const k = s.items.find(i => i.kind === 'sink'); S.upgrade(s, k.id); }
       if (s.cash > (BUILDINGS[s.level + 1]?.cost ?? 1e9) + keep) S.upgradeBuilding(s);
-      if (s.cash > 550 && !s.items.some(i => i.kind === 'oven')) { place(s, 'oven'); S.buyRecipe(s, 'pizza'); }
+      if (s.cash > 550) S.buyRecipe(s, 'pizza');
       if (s.cash > 600) S.buyRecipe(s, 'sushi');
-      for (const i of s.items) if ((s.level === 2 || d % 9 > 5) && S.isStation(i.kind) && i.tier < 2 && s.cash > S.upgradeCost(i) + 150 + 250 * s.level) S.upgrade(s, i.id);
     }
     S.openDay(s); let acted = false, steps = 0;
     while (s.phase === 'open') {
@@ -22,8 +21,10 @@ for (let r = 0; r < runs; r++) {
       if (++steps % 150 === 0 && !passive) {
         const save = s.cash - S.dueAtClose(s) * 0.5;
         if (!acted && steps < 1200) {
-          if (why === 'waiter' || why === 'sink') { const a = s.applicants.find(a => a.role === 'waiter'); S.hire(s, a.id); acted = true; }
-          if (why === 'cook') { S.hire(s, s.applicants.find(a => a.role === 'cook').id); acted = true; }
+          if (['fridge', 'counter', 'stove', 'oven'].includes(why)) { place(s, why); acted = true; }
+          if (why === 'sink') { S.upgrade(s, s.items.find(i => i.kind === 'sink').id); acted = true; }
+          if (s.recipes.includes('pizza') && !s.items.some(i => i.kind === 'oven')) place(s, 'oven');
+          for (const i of s.items) if ((s.level === 2 || d % 9 > 5) && S.isStation(i.kind) && i.tier < 2 && s.cash > S.upgradeCost(i) + 150 + 250 * s.level) { S.upgrade(s, i.id); break; }
           if ((why === 'table' || why === 'big') && save > 60) { for (let i = 0; i <= s.level; i++) place(s, why === 'big' ? 'table4' : 'table2'); acted = true; }
           if (why === 'none' && save > 90 && (d % 2 || s.level === 2) && s.cash < (BUILDINGS[s.level + 1]?.cost ?? 1e9) * 0.4) { place(s, ['plant', 'light', 'art', 'music'][d % 4], Math.min(2, s.level)); acted = true; }
         }
