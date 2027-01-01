@@ -1,5 +1,5 @@
 // Screen, shops, input, sound and saving.
-import { BUILDINGS, DAY, DECOR, RECIPES, STAFF, STATIONS, TABLES, TIER } from './config.js';
+import { BUILDINGS, DAY, DECOR, MIN_MENU, RECIPES, STAFF, STATIONS, TABLES, TIER } from './config.js';
 import * as S from './sim.js';
 import { makeView } from './view.js';
 
@@ -20,7 +20,7 @@ function beep(notes, type = 'triangle', vol = 0.07) {
   notes.forEach(([f, at, len]) => { const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at; o.type = type; o.frequency.value = f; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + len); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + len); });
 }
 addEventListener('pointerdown', () => { try { ac ??= new AudioContext(); if (ac.state === 'suspended') ac.resume(); } catch {} });
-const SFX = { pay: () => beep([[880, 0, 0.12], [1320, 0.07, 0.25]]), ready: () => beep([[1568, 0, 0.3]], 'sine', 0.05), lost: () => beep([[260, 0, 0.18], [180, 0.14, 0.3]], 'sawtooth', 0.04), buy: () => beep([[520, 0, 0.08], [700, 0.06, 0.12]]), hire: () => beep([[520, 0, 0.1], [660, 0.09, 0.1], [880, 0.18, 0.2]]), trained: () => beep([[660, 0, 0.1], [880, 0.1, 0.1], [1100, 0.2, 0.3]]), build: () => beep([[330, 0, 0.15], [440, 0.12, 0.15], [660, 0.24, 0.4]]), closed: () => beep([[784, 0, 0.3], [587, 0.25, 0.5]], 'sine') };
+const SFX = { restock: () => beep([[330, 0, 0.1], [440, 0.08, 0.14]]), pay: () => beep([[880, 0, 0.12], [1320, 0.07, 0.25]]), ready: () => beep([[1568, 0, 0.3]], 'sine', 0.05), lost: () => beep([[260, 0, 0.18], [180, 0.14, 0.3]], 'sawtooth', 0.04), buy: () => beep([[520, 0, 0.08], [700, 0.06, 0.12]]), hire: () => beep([[520, 0, 0.1], [660, 0.09, 0.1], [880, 0.18, 0.2]]), trained: () => beep([[660, 0, 0.1], [880, 0.1, 0.1], [1100, 0.2, 0.3]]), build: () => beep([[330, 0, 0.15], [440, 0.12, 0.15], [660, 0.24, 0.4]]), closed: () => beep([[784, 0, 0.3], [587, 0.25, 0.5]], 'sine') };
 
 let toastAt = 0;
 function toast(text) { $('toast').textContent = text; $('toast').style.opacity = 1; toastAt = performance.now(); }
@@ -35,6 +35,7 @@ const tiers = () => `<div class="tiers">${TIER.map((t, i) => `<button data-a="ti
 const pct = q => Math.round(q * 100) + '%';
 function effect(kind, t) {
   if (kind === 'sink') return `Holds ${STATIONS.sink.room[t]} dishes, ${STATIONS.sink.wash[t]}s to wash each`;
+  if (kind === 'fridge') return `Food quality ${pct(STATIONS.fridge.q[t])} · holds ${STATIONS.fridge.meals[t]} meals, ${money(STATIONS.fridge.fill[t])} to fill`;
   if (S.isStation(kind)) return `Food quality ${pct(STATIONS[kind].q[t])}`;
   const a = S.spec(kind).appeal[t]; return a ? `+${a} appeal` : 'No appeal';
 }
@@ -49,16 +50,16 @@ const SHEETS = {
     `<div class="row"><i>${face(a.role)}</i><div><b>${a.name}, ${role(a.role).toLowerCase()}</b><small>Training ${dots(a.level)} · ${money(S.wageOf(a))} a day</small></div>${btn(`hire ${a.id}`, 'Hire')}</div>`).join('') +
     `<h2 style="margin:16px 0 8px">Your team</h2><p>Wages are ${money(s.staff.reduce((n, p) => n + S.wageOf(p), 0))} a day.</p>` + s.staff.map(p =>
     `<div class="row"><i>${face(p.role)}</i><div><b>${p.name}, ${role(p.role).toLowerCase()}</b><small>Training ${dots(p.level)} · ${money(S.wageOf(p))} a day</small></div>${btn(`fire ${p.id}`, 'Let go', false, '')}</div>`).join(''),
-  team: () => head('Your team', `Training takes someone off the floor for ${STAFF.trainTime} seconds. Each level makes them 15% quicker at tasks and 3% quicker on foot.`) + s.staff.map(p => {
+  team: () => head('Your team', `Training takes someone off the floor for ${STAFF.trainTime} seconds. Each level makes them 15% quicker at tasks and 3% quicker on foot. A Maitre D walks each group to the smallest open table that fits.`) + s.staff.map(p => {
     const c = S.trainCost(p), learning = p.train || p.wantTrain;
     return `<div class="row"><i>${face(p.role)}</i><div><b>${p.name}, ${role(p.role).toLowerCase()}</b><small>Training ${dots(p.level)} · ${money(S.wageOf(p))} a day</small></div><span></span><div class="acts">${learning ? '<small>In training…</small>' : c === null ? '<small>Fully trained</small>' : btn(`train ${p.id}`, `Train ${money(c)}`, poor(c))}${p.role === 'cook' ? '' : btn(`host ${p.id} ${p.role === 'host' ? 0 : 1}`, p.role === 'host' ? 'Back to waiter' : 'Make Maitre D', false, '')}</div></div>`;
   }).join(''),
   tables: () => shop(TABLES, 'Tables', 'One group per table. Nicer tables add appeal, which brings more groups and keeps them patient.'),
   decor: () => shop(DECOR, 'Decorations', `Appeal is ${S.appeal(s)}. Higher appeal brings more groups tomorrow.`),
-  kitchen: () => shop(STATIONS, 'Kitchen equipment', 'Food on a stove or oven cooks by itself, so cooks can step away. The fridge and countertop need a cook the whole time. To upgrade something you own, tap it on the floor.'),
-  recipes: () => head('Menu', 'Guests order at random from everything you can cook.') + Object.entries(RECIPES).map(([k, r]) => {
-    const own = s.recipes.includes(k), miss = S.missingFor(s, k), steps = r.steps.map(([st, t]) => `${STATIONS[st].name} ${t}s`).join(' → ');
-    return `<div class="row"><i>${r.icon}</i><div><b>${r.name}, sells for ${money(r.price)}</b><small>${steps}</small>${miss.length ? `<small>Needs ${miss.map(m => STATIONS[m].name.toLowerCase()).join(', ')}, sold while open</small>` : ''}</div>${own ? '<small>On the menu</small>' : btn(`recipe ${k}`, money(r.cost), poor(r.cost))}</div>`;
+  kitchen: () => shop(STATIONS, 'Kitchen equipment', 'Food on a stove or oven cooks by itself, so cooks can step away. The fridge and countertop need a cook the whole time. Every fridge on the floor is filled when you open, and a cook refills it when it runs out. Tap something you own to upgrade it.'),
+  recipes: () => head('Menu', `Guests order at random from whatever is on. Slower meals earn more, but guests wait longer. Keep at least ${MIN_MENU} on.`) + Object.entries(RECIPES).map(([k, r]) => {
+    const own = s.recipes.includes(k), miss = S.missingFor(s, k), steps = r.steps.map(([st, t]) => `${STATIONS[st].name} ${t}s`).join(' → '), on = S.isOn(s, k), secs = r.steps.reduce((n, x) => n + x[1], 0);
+    return `<div class="row"><i>${r.icon}</i><div><b>${r.name}, ${money(r.price)}</b><small>${secs}s to make: ${steps}</small>${miss.length ? `<small>Needs ${miss.map(m => STATIONS[m].name.toLowerCase()).join(', ')}, sold while open</small>` : ''}</div>${own ? btn(`toggle ${k}`, on ? 'On' : 'Off', false, on ? 'on' : '') : btn(`recipe ${k}`, money(r.cost), poor(r.cost))}</div>`;
   }).join(''),
   building: () => head('Building', 'More space, and a busier street. Your layout moves with you.') + BUILDINGS.map((b, i) =>
     `<div class="row"><i>${['🏠', '🏬', '🏛️'][i]}</i><div><b>${b.name}</b><small>${b.w} by ${b.h - b.k - 1} dining tiles · rent ${money(b.rent)} a day</small></div>${i === s.level ? '<small>You are here</small>' : i < s.level ? '<small>Outgrown</small>' : i === s.level + 1 ? btn('build', money(b.cost), poor(b.cost)) : '<small>Later</small>'}</div>`).join(''),
@@ -101,12 +102,12 @@ function card(html) { $('card').firstElementChild.innerHTML = html; $('card').hi
 
 function report() {
   const r = s.report, [t, tip] = S.ADVICE[r.why], l = r.lost, lost = [[l.big, 'no table big enough'], [l.table, 'gave up at the table'], [l.line, 'gave up in line'], [l.full, 'line was full'], [r.arrived - r.groups - l.big - l.table - l.line - l.full, 'not served by closing']].filter(x => x[0] > 0);
-  card(`<h2>Day ${r.day} is done</h2><dl><dt>Groups served</dt><dd>${r.groups} of ${r.arrived}</dd>${lost.map(([n, w]) => `<dt>Lost: ${w}</dt><dd>${n}</dd>`).join('')}<dt>Meals</dt><dd>${money(r.sales)}</dd><dt>Tips</dt><dd>${money(r.tips)}</dd><dt>Ingredients</dt><dd>${money(-r.ingredients)}</dd><dt>Wages</dt><dd>${money(-r.wages)}</dd><dt>Rent</dt><dd>${money(-r.rent)}</dd><dt class="sum">Profit</dt><dd class="sum">${money(r.profit)}</dd>${r.spent ? `<dt>Spent during the day</dt><dd>${money(-r.spent)}</dd>` : ''}<dt>Reputation</dt><dd>${r.repStart.toFixed(1)} → ${r.rep.toFixed(1)} ★</dd></dl>
+  card(`<h2>Day ${r.day} is done</h2><dl><dt>Groups served</dt><dd>${r.groups} of ${r.arrived}</dd>${lost.map(([n, w]) => `<dt>Lost: ${w}</dt><dd>${n}</dd>`).join('')}<dt>Meals</dt><dd>${money(r.sales)}</dd><dt>Tips</dt><dd>${money(r.tips)}</dd><dt>Food supplies${r.restocks ? `, ${r.restocks} refill${r.restocks > 1 ? 's' : ''}` : ''}</dt><dd>${money(-r.ingredients)}</dd><dt>Wages</dt><dd>${money(-r.wages)}</dd><dt>Rent</dt><dd>${money(-r.rent)}</dd><dt class="sum">Profit</dt><dd class="sum">${money(r.profit)}</dd>${r.spent ? `<dt>Spent during the day</dt><dd>${money(-r.spent)}</dd>` : ''}<dt>Reputation</dt><dd>${r.repStart.toFixed(1)} → ${r.rep.toFixed(1)} ★</dd></dl>
   <div class="tip"><b>${t}</b>${tip}</div>${r.cash < 0 ? `<p>You owe ${money(-r.cash)}. You can still hire, but you can't buy anything until it's paid off.</p>` : ''}<button class="go" data-a="shutcard">Plan tomorrow</button>`);
 }
 function intro(fresh) {
   paused = true;
-  card(`<h1>Super Chef</h1><div class="scene" aria-hidden="true">🥷🍕🧑‍🚀🍔🧑‍🌾</div><p>You own the restaurant. Your staff do the cooking and serving.</p><ul><li><b>Open:</b> a day lasts three minutes. Train staff, and buy equipment, tables and decorations.</li><li><b>Closed:</b> take your time. Hire staff, and buy recipes and a bigger building.</li><li>Tap anything on the floor to upgrade, move, store or sell it.</li></ul><button class="go" data-a="start">${fresh ? 'Start' : s.phase === 'open' ? `Continue day ${s.day}` : 'Continue'}</button>${fresh ? '' : `<div class="duo"><button data-a="reset">Start over</button><button data-a="sound">Sound: ${sound ? 'on' : 'off'}</button></div>`}`);
+  card(`<h1>Super Chef</h1><div class="scene" aria-hidden="true">🥷🍕🧑‍🚀🍔🧑‍🌾</div><p>You own the restaurant. Your staff do the cooking and serving.</p><ul><li><b>Open:</b> a day lasts three minutes. Train staff, and buy equipment, tables and decorations.</li><li><b>Closed:</b> take your time. Hire staff, plan the menu, and buy recipes and a bigger building.</li><li>Tap anything on the floor to upgrade, move, store or sell it.</li></ul><button class="go" data-a="start">${fresh ? 'Start' : s.phase === 'open' ? `Continue day ${s.day}` : 'Continue'}</button>${fresh ? '' : `<div class="duo"><button data-a="reset">Start over</button><button data-a="sound">Sound: ${sound ? 'on' : 'off'}</button></div>`}`);
 }
 
 // ---------- input ----------
@@ -122,7 +123,7 @@ const ACTIONS = {
   hire: id => act(S.hire(s, +id)) && toast('Hired. They start when you open'), fire: id => act(S.letGo(s, +id)),
   train: id => act(S.train(s, +id)), host: (id, on) => act(S.setHost(s, +id, on === '1')),
   place: k => { const c = S.priceOf(k, tier); if (poor(c)) return toast(s.cash < 0 ? 'Pay off your debt first' : 'Not enough cash'); startPlace(k, tier, 0); },
-  recipe: k => act(S.buyRecipe(s, k)), build: () => act(S.upgradeBuilding(s)) && (sheet = null, toast(`Welcome to your new ${BUILDINGS[s.level].name}`)),
+  recipe: k => act(S.buyRecipe(s, k)), toggle: k => act(S.toggleRecipe(s, k)), build: () => act(S.upgradeBuilding(s)) && (sheet = null, toast(`Welcome to your new ${BUILDINGS[s.level].name}`)),
   up: id => act(S.upgrade(s, +id)), move: id => { const it = s.items.find(i => i.id === +id); const why = S.busy(s, it); if (why) return toast(why); startPlace(it.kind, it.tier, it.id); },
   sell: id => act(S.sellItem(s, +id)) && (sheet = null),
   turn: () => { place.rot = !place.rot; size(); }, cancel: () => { place = null; },
@@ -162,6 +163,7 @@ function listen() {
   for (const e of s.events) {
     SFX[e.type]?.();
     if (e.type === 'pay') view.float(e.x, e.y, '+' + money(e.amount), '#ffe08a');
+    if (e.type === 'restock') view.float(e.x, e.y + 0.6, '-' + money(e.cost), '#fff');
     if (e.type === 'trained') { view.float(e.x, e.y, 'Level up', '#fff'); toast(`${e.name} finished training`); }
     if (e.type === 'lost') toast(WHY[e.why](e.n));
     if (e.type === 'closed') { sheet = place = null; paused = true; save(); refresh(); report(); }

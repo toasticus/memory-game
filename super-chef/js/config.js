@@ -5,14 +5,15 @@ export const DAY = { length: 180, lastArrival: 145, opensAt: 11, closesAt: 21 };
 
 // k = kitchen rows. The pass (serving counter) is row k. Dining is every row below it.
 export const BUILDINGS = [
-  { name: 'Bistro', w: 9, k: 3, h: 11, rent: 25, cost: 0, demand: 1, appealCap: 4 },
-  { name: 'Dining Room', w: 11, k: 4, h: 14, rent: 70, cost: 600, demand: 1.6, appealCap: 8 },
-  { name: 'Landmark', w: 13, k: 4, h: 16, rent: 150, cost: 2000, demand: 2, appealCap: 12 },
+  { name: 'Bistro', w: 9, k: 3, h: 11, rent: 20, cost: 0, demand: 1, appealCap: 4 },
+  { name: 'Dining Room', w: 11, k: 4, h: 14, rent: 60, cost: 600, demand: 1.6, appealCap: 8 },
+  { name: 'Landmark', w: 13, k: 4, h: 16, rent: 130, cost: 2000, demand: 2, appealCap: 12 },
 ];
 
 // q = food quality from 0 to 1 at each tier. alone = food cooks without a cook standing there.
 export const STATIONS = {
-  fridge: { name: 'Fridge', cost: [120, 260, 560], q: [0.35, 0.65, 1] },
+  // A fridge holds food for `meals` meals. Filling it always costs the full `fill`, however much was left.
+  fridge: { name: 'Fridge', cost: [120, 260, 560], q: [0.35, 0.65, 1], meals: [12, 20, 32], fill: [45, 70, 100] },
   counter: { name: 'Countertop', cost: [80, 190, 420], q: [0.35, 0.65, 1] },
   stove: { name: 'Stove', alone: true, cost: [140, 300, 640], q: [0.35, 0.65, 1] },
   oven: { name: 'Oven', alone: true, cost: [200, 400, 800], q: [0.35, 0.65, 1] },
@@ -32,23 +33,32 @@ export const DECOR = {
   music: { name: 'Music', cost: [90, 220, 520], appeal: [6, 15, 32], icon: ['📻', '🎸', '🎹'] },
 };
 
-// Steps are [station, seconds]. Every meal starts at the fridge.
+// Steps are [station, seconds]. Every meal starts at the fridge. Recipes with no cost are known from the start.
+// Paid recipes take longer to make, but earn a little more for each second of preparation.
+// Use one stove or oven step at most in each recipe: that station is held for the order from the start.
 export const RECIPES = {
-  salad: { name: 'Salad', icon: '🥗', price: 18, cost: 0, steps: [['fridge', 1.5], ['counter', 4]] },
-  burger: { name: 'Burger', icon: '🍔', price: 23, cost: 0, steps: [['fridge', 1.5], ['stove', 6], ['counter', 1.5]] },
-  pasta: { name: 'Pasta', icon: '🍝', price: 26, cost: 0, steps: [['fridge', 1.5], ['stove', 8]] },
-  pizza: { name: 'Pizza', icon: '🍕', price: 35, cost: 180, steps: [['fridge', 1.5], ['counter', 2.5], ['oven', 8]] },
-  sushi: { name: 'Sushi', icon: '🍣', price: 46, cost: 450, steps: [['fridge', 1.5], ['stove', 6], ['counter', 5]] },
+  salad: { name: 'Salad', icon: '🥗', price: 15, cost: 0, steps: [['fridge', 1.5], ['counter', 5]] },
+  burger: { name: 'Burger', icon: '🍔', price: 21, cost: 0, steps: [['fridge', 1.5], ['stove', 6], ['counter', 1.5]] },
+  pasta: { name: 'Pasta', icon: '🍝', price: 22, cost: 0, steps: [['fridge', 1.5], ['stove', 8]] },
+  tacos: { name: 'Tacos', icon: '🌮', price: 25, cost: 60, steps: [['fridge', 1.5], ['stove', 5], ['counter', 4]] },
+  pizza: { name: 'Pizza', icon: '🍕', price: 29, cost: 90, steps: [['fridge', 1.5], ['counter', 2.5], ['oven', 8]] },
+  curry: { name: 'Curry', icon: '🍛', price: 30, cost: 120, steps: [['fridge', 1.5], ['counter', 2], ['stove', 9]] },
+  ramen: { name: 'Ramen', icon: '🍜', price: 34, cost: 160, steps: [['fridge', 1.5], ['stove', 10], ['counter', 2.5]] },
+  sushi: { name: 'Sushi', icon: '🍣', price: 36, cost: 200, steps: [['fridge', 1.5], ['stove', 7], ['counter', 6]] },
+  pie: { name: 'Pie', icon: '🥧', price: 38, cost: 240, steps: [['fridge', 1.5], ['counter', 4], ['oven', 10]] },
+  roast: { name: 'Roast chicken', icon: '🍗', price: 41, cost: 300, steps: [['fridge', 1.5], ['counter', 3], ['oven', 12]] },
 };
-export const INGREDIENTS = 0.25; // share of the menu price
+export const MIN_MENU = Object.values(RECIPES).filter(r => !r.cost).length; // recipes that must stay switched on
 
 export const STAFF = {
   move: 3.4, // tiles a second
   movePerLevel: 0.03, actionPerLevel: 0.15, maxLevel: 5,
-  wage: { cook: 36, waiter: 30 }, wagePerLevel: 5,
+  wage: { cook: 32, waiter: 26 }, wagePerLevel: 4,
   trainCost: [40, 80, 140, 220], trainTime: 20,
   carry: 2,
-  orderTime: 3, orderPerGuest: 0.8, busTime: 1.4, dropTime: 0.4, seatTime: 0.8,
+  orderTime: 3, orderPerGuest: 0.8, busTime: 1.4, dropTime: 0.4, restockTime: 6,
+  hurry: 1.6, // how much faster a Maitre D walks back to the door
+  escortGap: 0.1, // seconds a group waits before following the Maitre D
 };
 
 export const GUESTS = {
@@ -62,7 +72,8 @@ export const GUESTS = {
 };
 
 export const REP = { start: 2, step: 0.065, walkout: 0.05, leaveLine: 0.02 };
-export const DEMAND = { base: 3.7, perStar: 3.4, appealScale: 45 };
+// stars[n] = extra groups a day at a rating of n+1, multiplied by the building's demand
+export const DEMAND = { base: 3.7, stars: [0, 3.6, 9.2, 11.8, 14.4], appealScale: 45 };
 export const REFUND = 0.5;
 export const START = { cash: 200 };
 export const NAMES = ['Ada', 'Bo', 'Cleo', 'Dev', 'Eli', 'Fern', 'Gus', 'Hana', 'Iris', 'Jun', 'Kit', 'Lou', 'Mina', 'Nico', 'Opal', 'Pax', 'Quinn', 'Rosa', 'Sol', 'Tess', 'Uma', 'Vic', 'Wren', 'Yuki', 'Zane'];

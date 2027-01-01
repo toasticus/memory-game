@@ -12,8 +12,7 @@ for (let r = 0; r < runs; r++) {
       if (why === 'cook') S.hire(s, s.applicants.find(a => a.role === 'cook').id);
       const n = role => s.staff.filter(p => p.role === role).length, keep = 60;
       if (s.cash > (BUILDINGS[s.level + 1]?.cost ?? 1e9) + keep) S.upgradeBuilding(s);
-      if (s.cash > 550) S.buyRecipe(s, 'pizza');
-      if (s.cash > 600) S.buyRecipe(s, 'sushi');
+      const next = Object.keys(RECIPES).find(k => !s.recipes.includes(k)); if (next && s.cash > RECIPES[next].cost + 180) S.buyRecipe(s, next);
     }
     S.openDay(s); let acted = false, steps = 0;
     while (s.phase === 'open') {
@@ -23,6 +22,8 @@ for (let r = 0; r < runs; r++) {
         if (!acted && steps < 1200) {
           if (['fridge', 'counter', 'stove', 'oven'].includes(why)) { place(s, why); acted = true; }
           if (why === 'sink') { S.upgrade(s, s.items.find(i => i.kind === 'sink').id); acted = true; }
+          if (why === 'stock') { const f = s.items.find(i => i.kind === 'fridge' && i.tier < 2); if (!f || S.upgrade(s, f.id)) place(s, 'fridge'); acted = true; }
+          if (why === 'host' && save > 150) { S.train(s, s.staff.find(p => p.role === 'host').id); acted = true; }
           if (s.recipes.includes('pizza') && !s.items.some(i => i.kind === 'oven')) place(s, 'oven');
           for (const i of s.items) if ((s.level === 2 || d % 9 > 5) && S.isStation(i.kind) && i.tier < 2 && s.cash > S.upgradeCost(i) + 150 + 250 * s.level) { S.upgrade(s, i.id); break; }
           if ((why === 'table' || why === 'big') && save > 60) { for (let i = 0; i <= s.level; i++) place(s, why === 'big' ? 'table4' : 'table2'); acted = true; }
