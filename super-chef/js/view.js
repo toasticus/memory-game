@@ -1,6 +1,6 @@
 // Draws the floor from the game state. Never changes the state.
 import { DECOR, GUESTS, RECIPES, STAFF, STATIONS } from './config.js';
-import { bld, canPlace, cells, doorX, isStation, isTable, pos } from './sim.js';
+import { bars, bld, canPlace, cells, doorX, isStation, isTable, pos } from './sim.js';
 
 const C = { wall: '#4a1f3d', wallTop: '#6b3158', wood: '#e9b36a', wood2: '#e2a85c', seam: '#cf9348', tile: '#f7fbfc', tile2: '#cfe3e8', walk: '#b7b1c4', walk2: '#a9a2b8', road: '#5d5470', pass: '#8c4a2b', passTop: '#b8693f', ink: '#321329', good: '#2fa84f', warn: '#ffb81c', bad: '#e02d2d' };
 const sprites = new Map();
@@ -42,7 +42,7 @@ export function makeView(canvas) {
     // door and mat
     f.fillStyle = C.wood; f.fillRect(X(doorX(s)), Y(b.h) - 2, T, w + 4); box(f, X(doorX(s)) + T * 0.08, Y(b.h) + w + 2, T * 0.84, T * 0.34, 3, '#d8352a');
     // the pass
-    box(f, X(1), Y(b.k) + T * 0.16, (b.w - 2) * T, T * 0.8, 6, 'rgba(50,19,41,.25)'); box(f, X(1), Y(b.k) + T * 0.08, (b.w - 2) * T, T * 0.78, 6, C.pass); box(f, X(1) + 3, Y(b.k) + T * 0.12, (b.w - 2) * T - 6, T * 0.6, 4, C.passTop);
+    for (const [x, n] of bars(s)) { const px = X(x) + (x ? 0 : -1), w = n * T + (x ? 0 : 1); box(f, px, Y(b.k) + T * 0.16, w, T * 0.8, 6, 'rgba(50,19,41,.25)'); box(f, px, Y(b.k) + T * 0.08, w, T * 0.78, 6, C.pass); box(f, px + 3, Y(b.k) + T * 0.12, w - 6, T * 0.6, 4, C.passTop); }
   }
 
   const METAL = [['#eef1f3', '#c3ccd2'], ['#b9c7d3', '#8296a6'], ['#3b3a48', '#c99a2e']];

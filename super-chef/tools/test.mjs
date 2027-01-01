@@ -40,6 +40,14 @@ assert.equal(put(s, 'oven'), ''); assert.equal(S.upgrade(s, 1), ''); assert.equa
   c.cash = 5000; assert.match(S.toggleRecipe(c, 'salad'), /at least 3/); S.buyRecipe(c, 'pizza'); assert.match(S.toggleRecipe(c, 'salad'), /at least 3/, 'no oven yet, so pizza does not count');
   S.buyRecipe(c, 'tacos'); assert.equal(S.toggleRecipe(c, 'salad'), ''); assert.ok(!S.menu(c).includes('salad')); S.openDay(c); assert.match(S.toggleRecipe(c, 'salad'), /while closed/);
   while (c.phase === 'open') { S.step(c); for (const k of c.tickets) assert.notEqual(k.r, 'salad'); } assert.equal(S.toggleRecipe(c, 'salad'), ''); assert.ok(S.menu(c).includes('salad')); }
+// tables need a gap, diagonals included, unless both are single tables
+{ const c = S.newGame(4); c.items = c.items.filter(i => !S.isTable(i.kind)); c.grid++; c.cash = 9999; S.openDay(c);
+  assert.equal(S.buy(c, 'table1', 0, 2, 6, false), ''); assert.equal(S.buy(c, 'table1', 0, 3, 7, false), ''); assert.equal(S.buy(c, 'table1', 0, 3, 6, false), '');
+  for (const [k, x, y] of [['table2', 4, 6], ['table2', 4, 8], ['table4', 0, 7], ['table4', 1, 8]]) assert.match(S.buy(c, k, 0, x, y, false), /single tables/, k + x + y);
+  assert.equal(S.buy(c, 'table2', 0, 5, 6, false), ''); assert.match(S.buy(c, 'table2', 0, 7, 7, false), /gap/); assert.match(S.buy(c, 'table1', 0, 7, 7, false), /single/); assert.equal(S.buy(c, 'plant', 0, 7, 6, false), '', 'decorations may touch');
+  const t = c.items.find(i => i.kind === 'table2'); assert.equal(S.moveItem(c, t.id, 5, 7, false), '', 'a table may move next to where it was'); }
+// three serving bars with two one-tile walkways, in every building
+{ const c = S.newGame(4); c.cash = 1e5; for (let l = 0; l < 3; l++) { const w = S.bld(c).w, b = S.bars(c); assert.equal(b.length, 3); assert.equal(b.reduce((n, x) => n + x[1], 0), w - 2); assert.ok(b.every(x => x[1] >= 2)); assert.equal(b[1][0] - b[0][1], 1); assert.equal(b[0][1], b[2][1]); S.upgradeBuilding(c); } }
 // a saved game carries on exactly the same
 run(s, 40); const copy = JSON.parse(JSON.stringify(s)); run(s, 60); run(copy, 60); assert.deepEqual(JSON.parse(JSON.stringify(copy)), JSON.parse(JSON.stringify(s)));
 // rules that must hold every moment, over many busy days
@@ -50,13 +58,14 @@ for (let seed = 1; seed <= 12; seed++) for (const host of [false, true]) {
   S.openDay(s); put(s, 'oven');
   for (const k of ['table4', 'table4', 'table2', 'table2', 'table1', 'plant', 'music']) put(s, k, 1);
   if (host) S.setHost(s, s.staff.find(p => p.role === 'waiter').id, true);
-  let prev = {}; const seen = new Set(), led = new Set();
+  let prev = {}; const bar = S.bars(s).flatMap(([x, n]) => Array.from({ length: n }, (_, i) => x + i)), seen = new Set(), led = new Set();
   while (s.phase === 'open') {
     S.step(s); length = Math.max(length, s.t);
     if (s.phase !== 'open') break;
-    const using = s.staff.filter(p => p.job?.t === 'cook' && p.job.sid).map(p => p.job.sid); assert.equal(new Set(using).size, using.length, 'one cook per station');
+    const using = s.staff.filter(p => p.role === 'cook' && p.job?.sid).map(p => p.job.sid); assert.equal(new Set(using).size, using.length, 'one cook per station');
     for (const i of s.items) if (i.cook) { assert.ok(STATIONS[i.kind].alone); away += !s.staff.some(p => p.role === 'cook' && Math.abs(p.x - i.x) + Math.abs(p.y - i.y) < 2); }
     for (const p of s.staff) if (p.job?.ph === 'work') assert.ok(['fridge', 'counter', 'stove', 'oven'].includes(s.items.find(i => i.id === p.job.sid).kind));
+    for (const k of s.tickets) if (k.st === 'pass') assert.ok(bar.includes(k.px), 'plates only go on a bar');
     for (const k of s.tickets) if (k.st === 'wait' || k.st === 'done') oldest = Math.max(oldest, s.t - k.since);
     for (const i of s.items) if (i.kind === 'sink') { assert.ok(i.dirty >= 0 && i.dirty + i.due <= STATIONS.sink.room[i.tier]); if (i.dirty < prev.d) washed++; prev.d = i.dirty; if (i.dirty > 5) full++; }
     const tabs = s.groups.filter(g => g.st !== 'leave' && g.tid).map(g => g.tid); assert.equal(new Set(tabs).size, tabs.length, 'one group per table');

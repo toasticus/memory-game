@@ -4,6 +4,10 @@ import { BUILDINGS, DAY, DECOR, DEMAND, GUESTS, MIN_MENU, NAMES, RECIPES, REFUND
 export const DT = 1 / 30;
 export const bld = s => BUILDINGS[s.level];
 export const doorX = s => (bld(s).w - 1) / 2;
+// Two walkways split the pass into three bars, and are the only way between kitchen and dining area.
+export const walkways = s => [doorX(s) - 2, doorX(s) + 2];
+export const bars = s => { const [a, c] = walkways(s); return [[0, a], [a + 1, c - a - 1], [c + 1, bld(s).w - c - 1]]; }; // [x, width]
+const barTiles = s => bars(s).flatMap(([x, n]) => Array.from({ length: n }, (_, i) => x + i));
 export const spec = kind => STATIONS[kind] || TABLES[kind] || DECOR[kind];
 export const isTable = kind => kind in TABLES;
 export const isStation = kind => kind in STATIONS;
@@ -20,7 +24,7 @@ const emit = (s, type, data) => { s.events.push({ type, ...data }); if (s.events
 
 export function newGame(seed = 1) {
   const s = {
-    v: 3, seed, nextId: 1, phase: 'closed', day: 1, t: 0, cash: START.cash, rep: REP.start, level: 0, grid: 1,
+    v: 4, seed, nextId: 1, phase: 'closed', day: 1, t: 0, cash: START.cash, rep: REP.start, level: 0, grid: 1,
     items: [], store: [], staff: [], groups: [], tickets: [], applicants: [], schedule: [], events: [],
     recipes: Object.keys(RECIPES).filter(r => !RECIPES[r].cost), off: [], stats: null, report: null, history: [],
   };
@@ -43,7 +47,27 @@ export function migrate(s) {
     for (const p of s.staff) if (p.role === 'host') p.job = null;
     s.off = []; s.v = 3;
   }
-  return s?.v === 3 ? s : null;
+  if (s?.v === 3) { newWalkways(s); s.v = 4; }
+  return s?.v === 4 ? s : null;
+}
+// The ways into the kitchen moved from the walls toward the middle. Anything now in the way goes to storage.
+function newWalkways(s) {
+  s.grid++;
+  for (const a of [...s.staff, ...s.groups.flatMap(g => g.mem)]) { a.path = []; a.key = ''; }
+  for (const k of s.tickets) if (walkways(s).includes(k.px)) k.px--;
+  const y = bld(s).k + 1, far = i => Math.min(...cells(i).flatMap(([cx, cy]) => walkways(s).map(x => Math.abs(cx - x) + cy - y))); let moved = 0;
+  while (layoutProblem(s, s.items)) {
+    const list = s.items.filter(i => !isStation(i.kind)).sort((a, c) => far(a) - far(c)), it = list.find(i => !layoutProblem(s, s.items.filter(j => j !== i))) || list[0];
+    if (!it) break;
+    const g = it.gid && s.groups.find(q => q.id === it.gid); if (g) leave(s, g);
+    s.items = s.items.filter(i => i !== it); s.store.push({ id: it.id, kind: it.kind, tier: it.tier }); moved++; s.grid++;
+  }
+  if (!moved) return;
+  s.notice = `The kitchen walkways moved, so ${moved === 1 ? 'one item that was in the way is' : `${moved} items that were in the way are`} now in Storage.`;
+  for (const p of s.staff) if (p.role !== 'cook') { p.job = null; p.carry = null; } // waiters pick their jobs again
+  for (const i of s.items) { if (isTable(i.kind)) i.busBy = 0; if (i.kind === 'sink') { i.user = 0; i.due = 0; } }
+  for (const g of s.groups) { g.by = 0; g.esc = 0; }
+  for (const k of s.tickets) { k.by = 0; if (k.st === 'carried') { k.st = 'pass'; k.px = barTiles(s)[0]; } }
 }
 function grow(s) {
   const old = [{ w: 7, k: 3, h: 9 }, { w: 9, k: 3, h: 11 }, { w: 11, k: 4, h: 14 }][s.level], b = bld(s), dy = b.k - old.k;
@@ -76,7 +100,7 @@ function blocked(s) {
   const map = new Map();
   for (const it of s.items) for (const [x, y] of cells(it)) map.set(y * 100 + x, it.id);
   const b = bld(s);
-  for (let x = 1; x < b.w - 1; x++) map.set(b.k * 100 + x, -1);
+  for (const x of barTiles(s)) map.set(b.k * 100 + x, -1);
   cache = { s, grid: s.grid, level: s.level, map };
   return map;
 }
@@ -160,12 +184,14 @@ export function canPlace(s, kind, x, y, rot, ignoreId = 0) {
       if (cx === doorX(s) && cy === b.h - 1) return 'Keep the door clear';
     }
   }
+  if (isTable(kind)) for (const i of others) if (isTable(i.kind) && x <= i.x + i.w && i.x <= x + probe.w && y <= i.y + i.h && i.y <= y + probe.h && !(kind === 'table1' && i.kind === 'table1'))
+    return kind === 'table1' || i.kind === 'table1' ? 'Only single tables can touch each other' : 'Leave a gap between tables';
   return layoutProblem(s, [...others, probe]);
 }
 function layoutProblem(s, items) {
   const b = bld(s), map = new Map();
   for (const it of items) for (const [x, y] of cells(it)) map.set(y * 100 + x, it.id);
-  for (let x = 1; x < b.w - 1; x++) map.set(b.k * 100 + x, -1);
+  for (const x of barTiles(s)) map.set(b.k * 100 + x, -1);
   const flood = guest => {
     const start = [doorX(s), b.h - 1], seen = new Set([start[1] * 100 + start[0]]), q = [start];
     for (const [x, y] of q) for (const [dx, dy] of STEP) {
@@ -193,6 +219,7 @@ export function suggestSpot(s, kind, ignoreId = 0) {
     let v = -y * 0.1 - x * 0.01;
     for (const [cx, cy] of cells({ x, y, w: rot ? spec(kind).h || 1 : spec(kind).w || 1, h: rot ? spec(kind).w || 1 : spec(kind).h || 1 }))
       for (const [dx, dy] of STEP) if (near.has((cy + dy) * 100 + cx + dx)) v -= isStation(kind) ? -0.05 : 1;
+    if (!isStation(kind) && walkways(s).some(g => y === b.k + 1 && g >= x && g < x + (rot ? 1 : spec(kind).w || 1))) v -= 3; // keep walkways open
     if (kind in DECOR) v = (x === 0 || x === b.w - 1 ? 5 : 0) - Math.abs(y - b.h) * 0.05 + v * 0.2;
     if (v > score) { score = v; best = { x, y, rot }; }
   }
@@ -449,7 +476,7 @@ function stepStaff(s, p, dt) {
   if (!p.job) p.job = p.role === 'host' ? hostJob(s, p) : waiterJob(s, p);
   if (p.job) return stepJob(s, p, dt);
   const b = bld(s), n = s.staff.filter(q => q.role !== 'cook').indexOf(p), map = blocked(s);
-  const spot = p.role === 'host' ? post(s, p) : (() => { for (let i = 0; i < b.w; i++) { const x = (n * 2 + 1 + i) % b.w; if (!map.has((b.k + 1) * 100 + x)) return [x, b.k + 1]; } return [0, b.k]; })();
+  const spot = p.role === 'host' ? post(s, p) : (() => { for (let i = 0; i < b.w; i++) { const x = (n * 2 + 1 + i) % b.w; if (!map.has((b.k + 1) * 100 + x)) return [x, b.k + 1]; } return [walkways(s)[0], b.k]; })();
   goTo(s, p, [spot], dt, moveSpeed(p) * (p.role === 'host' ? STAFF.hurry : 1));
 }
 const post = (s, p) => { const b = bld(s), d = doorX(s), map = blocked(s), free = [[d + 1, b.h - 1], [d - 1, b.h - 1]].filter(([x, y]) => !map.has(y * 100 + x)), n = s.staff.filter(q => q.role === 'host').indexOf(p); return free[Math.max(0, n) % free.length] || [d, b.h - 1]; };
@@ -485,8 +512,22 @@ function restockJob(s, p) {
   f.user = p.id; return { t: 'restock', sid: f.id, ph: 'walk' };
 }
 
+function asideSpot(s, p) {
+  const inUse = s.items.filter(i => i.user && i.user !== p.id), near = (x, y) => inUse.some(i => Math.abs(i.x - x) + Math.abs(i.y - y) === 1);
+  if (!near(p.x, p.y)) return null;
+  const b = bld(s), map = blocked(s), away = (x, y) => Math.abs(x - p.x) + Math.abs(y - p.y), others = s.staff.filter(q => q !== p && q.role === 'cook'); let best = null;
+  for (let y = 0; y < b.k; y++) for (let x = 0; x < b.w; x++) {
+    if (map.has(y * 100 + x) || near(x, y) || others.some(q => (q.park ? q.park[0] === x && q.park[1] === y : q.x === x && q.y === y))) continue;
+    if (!best || away(x, y) < away(...best)) best = [x, y];
+  }
+  return best;
+}
 function stepCook(s, p, dt) {
-  const settle = () => { if (p.mv) goTo(s, p, [p.mv], dt, moveSpeed(p)); };
+  const park = p.park; p.park = null;
+  const settle = () => { // nothing to do yet: stay put, or step aside if another cook needs this spot
+    if (!park && p.mv) return goTo(s, p, [p.mv], dt, moveSpeed(p));
+    const spot = park || asideSpot(s, p); if (spot && !goTo(s, p, [spot], dt, moveSpeed(p))) p.park = spot;
+  };
   if (!p.job && !(p.job = cookJob(s, p))) return settle();
   const j = p.job, k = s.tickets.find(q => q.id === j.k), st = j.sid && s.items.find(i => i.id === j.sid);
   if (j.t === 'restock') {
@@ -497,8 +538,8 @@ function stepCook(s, p, dt) {
   if (!k) { if (st) st.user = 0; p.job = null; p.carry = null; return; } // the group left
   const steps = RECIPES[k.r].steps, next = () => {
     if (j.step < steps.length) { j.ph = 'seek'; return; }
-    const b = bld(s), load = x => s.tickets.filter(q => q.px === x).length; let best = 1;
-    for (let x = 1; x < b.w - 1; x++) if (load(x) * 20 + Math.abs(x - p.x) < load(best) * 20 + Math.abs(best - p.x)) best = x;
+    const load = x => s.tickets.filter(q => q.px === x).length, tiles = barTiles(s); let best = tiles[0];
+    for (const x of tiles) if (load(x) * 20 + Math.abs(x - p.x) < load(best) * 20 + Math.abs(best - p.x)) best = x;
     j.ph = 'pass'; k.px = best;
   };
   if (j.ph === 'seek') {
