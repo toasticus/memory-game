@@ -54,7 +54,7 @@ const SHEETS = {
     const c = S.trainCost(p), learning = p.train || p.wantTrain;
     return `<div class="row"><i>${face(p.role)}</i><div><b>${p.name}, ${role(p.role).toLowerCase()}</b><small>Training ${dots(p.level)} · ${money(S.wageOf(p))} a day</small></div><span></span><div class="acts">${learning ? '<small>In training…</small>' : c === null ? '<small>Fully trained</small>' : btn(`train ${p.id}`, `Train ${money(c)}`, poor(c))}${p.role === 'cook' ? '' : btn(`host ${p.id} ${p.role === 'host' ? 0 : 1}`, p.role === 'host' ? 'Back to waiter' : 'Make Maitre D', false, '')}</div></div>`;
   }).join(''),
-  tables: () => shop(TABLES, 'Tables', 'One group per table. Nicer tables add appeal, which brings more groups and keeps them patient.'),
+  tables: () => shop(TABLES, 'Tables', 'One group per table. Leave a gap around each one, except that single tables can touch each other. Nicer tables add appeal, which brings more groups and keeps them patient.'),
   decor: () => shop(DECOR, 'Decorations', `Appeal is ${S.appeal(s)}. Higher appeal brings more groups tomorrow.`),
   kitchen: () => shop(STATIONS, 'Kitchen equipment', 'Food on a stove or oven cooks by itself, so cooks can step away. The fridge and countertop need a cook the whole time. Every fridge on the floor is filled when you open, and a cook refills it when it runs out. Tap something you own to upgrade it.'),
   recipes: () => head('Menu', `Guests order at random from whatever is on. Slower meals earn more, but guests wait longer. Keep at least ${MIN_MENU} on.`) + Object.entries(RECIPES).map(([k, r]) => {
@@ -107,7 +107,7 @@ function report() {
 }
 function intro(fresh) {
   paused = true;
-  card(`<h1>Super Chef</h1><div class="scene" aria-hidden="true">🥷🍕🧑‍🚀🍔🧑‍🌾</div><p>You own the restaurant. Your staff do the cooking and serving.</p><ul><li><b>Open:</b> a day lasts three minutes. Train staff, and buy equipment, tables and decorations.</li><li><b>Closed:</b> take your time. Hire staff, plan the menu, and buy recipes and a bigger building.</li><li>Tap anything on the floor to upgrade, move, store or sell it.</li></ul><button class="go" data-a="start">${fresh ? 'Start' : s.phase === 'open' ? `Continue day ${s.day}` : 'Continue'}</button>${fresh ? '' : `<div class="duo"><button data-a="reset">Start over</button><button data-a="sound">Sound: ${sound ? 'on' : 'off'}</button></div>`}`);
+  card(`<h1>Super Chef</h1><div class="scene" aria-hidden="true">🥷🍕🧑‍🚀🍔🧑‍🌾</div>${s.notice ? `<div class="tip">${s.notice}</div>` : ''}<p>You own the restaurant. Your staff do the cooking and serving.</p><ul><li><b>Open:</b> a day lasts three minutes. Train staff, and buy equipment, tables and decorations.</li><li><b>Closed:</b> take your time. Hire staff, plan the menu, and buy recipes and a bigger building.</li><li>Tap anything on the floor to upgrade, move, store or sell it.</li></ul><button class="go" data-a="start">${fresh ? 'Start' : s.phase === 'open' ? `Continue day ${s.day}` : 'Continue'}</button>${fresh ? '' : `<div class="duo"><button data-a="reset">Start over</button><button data-a="sound">Sound: ${sound ? 'on' : 'off'}</button></div>`}`);
 }
 
 // ---------- input ----------
@@ -136,7 +136,7 @@ const ACTIONS = {
     const k = place.kind, t = place.tier; if (poor(S.priceOf(k, t)) || !S.suggestSpot(s, k)) { place = null; return; } startPlace(k, t, 0); place.bought = true; // ready to place another
   },
   day: () => { const why = S.cannotOpen(s); if (why) return toast(why); sheet = null; S.openDay(s); toast('Open for business'); },
-  shutcard: () => { card(''); paused = false; }, start: () => { card(''); paused = false; },
+  shutcard: () => { card(''); paused = false; }, start: () => { card(''); paused = false; delete s.notice; },
   sound: () => { sound = !sound; intro(false); },
   reset: () => { if (performance.now() - sureReset > 4000) { sureReset = performance.now(); $('card').querySelector('[data-a=reset]').textContent = 'Tap again to erase'; return; } s = S.newGame(Date.now() | 0); sheet = place = null; intro(true); },
 };

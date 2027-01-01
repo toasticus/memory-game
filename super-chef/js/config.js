@@ -3,7 +3,7 @@ export const TIER = ['Basic', 'Quality', 'Premium'];
 
 export const DAY = { length: 180, lastArrival: 145, opensAt: 11, closesAt: 21 };
 
-// k = kitchen rows. The pass (serving counter) is row k. Dining is every row below it.
+// k = kitchen rows. Row k is the pass: three serving bars with a walkway between each. Dining is every row below it.
 export const BUILDINGS = [
   { name: 'Bistro', w: 9, k: 3, h: 11, rent: 20, cost: 0, demand: 1, appealCap: 4 },
   { name: 'Dining Room', w: 11, k: 4, h: 14, rent: 60, cost: 600, demand: 1.6, appealCap: 8 },
@@ -56,7 +56,7 @@ export const STAFF = {
   wage: { cook: 32, waiter: 26 }, wagePerLevel: 4,
   trainCost: [40, 80, 140, 220], trainTime: 20,
   carry: 2,
-  orderTime: 3, orderPerGuest: 0.8, busTime: 1.4, dropTime: 0.4, restockTime: 6,
+  orderTime: 3, orderPerGuest: 0.8, busTime: 1.4, dropTime: 0.4, restockTime: 9,
   hurry: 1.6, // how much faster a Maitre D walks back to the door
   escortGap: 0.1, // seconds a group waits before following the Maitre D
 };
@@ -71,7 +71,7 @@ export const GUESTS = {
   icons: ['👷', '🧑‍🔧', '🧑‍⚕️', '🧑‍🌾', '🥷', '🧑‍✈️', '🧑‍🏭', '🧑‍🎨', '🧑‍🚀', '🧑‍🚒', '🕵️', '🧑‍🎤', '🧑‍🏫', '🧑‍🔬', '🧙'],
 };
 
-export const REP = { start: 2, step: 0.065, walkout: 0.05, leaveLine: 0.02 };
+export const REP = { start: 2, step: 0.065, walkout: 0.05, leaveLine: 0.005 };
 // stars[n] = extra groups a day at a rating of n+1, multiplied by the building's demand
 export const DEMAND = { base: 3.7, stars: [0, 3.6, 9.2, 11.8, 14.4], appealScale: 45 };
 export const REFUND = 0.5;
