@@ -49,7 +49,7 @@ export function makeView(canvas) {
   function station(i) {
     const x = X(i.x), y = Y(i.y), p = T * 0.05, [face, trim] = METAL[i.tier], on = i.user || i.cook?.t > 0; box(g, x + p, y + p + T * 0.07, T - 2 * p, T - 2 * p, 6, 'rgba(50,19,41,.3)'); box(g, x + p, y + p, T - 2 * p, T - 2.6 * p, 6, trim); box(g, x + p * 2, y + p * 2, T - 4 * p, T - 4.8 * p, 4, face);
     const u = T, cx = x + u / 2, cy = y + u * 0.48;
-    if (i.kind === 'fridge') { g.strokeStyle = trim; g.lineWidth = 2; g.beginPath(); g.moveTo(x + u * 0.14, y + u * 0.4); g.lineTo(x + u * 0.86, y + u * 0.4); g.stroke(); box(g, x + u * 0.2, y + u * 0.2, u * 0.08, u * 0.13, 2, trim); box(g, x + u * 0.2, y + u * 0.48, u * 0.08, u * 0.24, 2, trim); emoji(g, '❄️', cx + u * 0.12, cy + u * 0.12, u * 0.32); }
+    if (i.kind === 'fridge') { g.strokeStyle = trim; g.lineWidth = 2; g.beginPath(); g.moveTo(x + u * 0.14, y + u * 0.4); g.lineTo(x + u * 0.86, y + u * 0.4); g.stroke(); box(g, x + u * 0.2, y + u * 0.2, u * 0.08, u * 0.13, 2, trim); box(g, x + u * 0.2, y + u * 0.48, u * 0.08, u * 0.24, 2, trim); emoji(g, '❄️', cx + u * 0.12, cy + u * 0.12, u * 0.32); if (i.stock !== undefined) { const m = STATIONS.fridge.meals[i.tier]; label(cx, y + u * 0.95, `${i.stock}/${m}`, i.stock <= m * 0.2 ? C.bad : C.ink); } }
     else if (i.kind === 'stove') for (const [a, b] of [[0.32, 0.31], [0.68, 0.31], [0.32, 0.67], [0.68, 0.67]]) { dot(g, x + u * a, y + u * b, u * 0.13, '#2b2733'); dot(g, x + u * a, y + u * b, u * 0.075, on ? '#ff6a2b' : '#5a5466'); }
     else if (i.kind === 'counter') { box(g, x + u * 0.2, y + u * 0.24, u * 0.6, u * 0.46, 4, '#d9a05b'); box(g, x + u * 0.26, y + u * 0.3, u * 0.34, u * 0.34, 3, '#c98c46'); emoji(g, '🔪', x + u * 0.66, cy, u * 0.34); }
     else if (i.kind === 'oven') { box(g, x + u * 0.18, y + u * 0.34, u * 0.64, u * 0.4, 4, '#2b2733'); box(g, x + u * 0.24, y + u * 0.4, u * 0.52, u * 0.28, 3, on ? '#ff8a2b' : '#6a5866'); for (const a of [0.28, 0.5, 0.72]) dot(g, x + u * a, y + u * 0.23, u * 0.05, trim); }
@@ -111,7 +111,8 @@ export function makeView(canvas) {
       if (p.carry?.food) { for (let n = 0; n < (p.carry.n || 1); n++) { plate(x + T * (0.24 - n * 0.48), y + T * 0.16, T * 0.2); emoji(g, RECIPES[p.carry.food].icon, x + T * (0.24 - n * 0.48), y + T * 0.16, T * 0.27); } }
       if (p.carry?.dirty) for (let n = 0; n < p.carry.dirty; n++) plate(x + T * 0.22, y + T * (0.2 - n * 0.06), T * 0.17, true);
       if (p.train) { emoji(g, '📖', x, y + T * 0.24, T * 0.4); ring(x + T * 0.28, y - T * 0.32, 1 - p.train.t / STAFF.trainTime); }
-      if (j?.ph === 'work') { emoji(g, RECIPES[s.tickets.find(k => k.id === j.k)?.r]?.icon || '🍽️', x - T * 0.28, y - T * 0.3, T * 0.32); ring(x + T * 0.28, y - T * 0.32, 1 - j.t / j.len); }
+      if (j?.t === 'restock' && j.ph === 'work') { emoji(g, '📦', x - T * 0.28, y - T * 0.3, T * 0.36); ring(x + T * 0.28, y - T * 0.32, 1 - j.t2 / j.len); }
+      else if (j?.ph === 'work') { emoji(g, RECIPES[s.tickets.find(k => k.id === j.k)?.r]?.icon || '🍽️', x - T * 0.28, y - T * 0.3, T * 0.32); ring(x + T * 0.28, y - T * 0.32, 1 - j.t / j.len); }
       else if (j?.left) ring(x + T * 0.28, y - T * 0.32, 1 - j.left / j.len);
     }]);
     people.sort((a, c) => a[0] - c[0]).forEach(p => p[1]());

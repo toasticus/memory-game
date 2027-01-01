@@ -1,5 +1,5 @@
 // The whole game with no drawing. State is plain JSON, so it can be saved at any moment.
-import { BUILDINGS, DAY, DECOR, DEMAND, GUESTS, INGREDIENTS, NAMES, RECIPES, REFUND, REP, STAFF, START, STATIONS, TABLES, TIER } from './config.js';
+import { BUILDINGS, DAY, DECOR, DEMAND, GUESTS, MIN_MENU, NAMES, RECIPES, REFUND, REP, STAFF, START, STATIONS, TABLES, TIER } from './config.js';
 
 export const DT = 1 / 30;
 export const bld = s => BUILDINGS[s.level];
@@ -20,9 +20,9 @@ const emit = (s, type, data) => { s.events.push({ type, ...data }); if (s.events
 
 export function newGame(seed = 1) {
   const s = {
-    v: 2, seed, nextId: 1, phase: 'closed', day: 1, t: 0, cash: START.cash, rep: REP.start, level: 0, grid: 1,
+    v: 3, seed, nextId: 1, phase: 'closed', day: 1, t: 0, cash: START.cash, rep: REP.start, level: 0, grid: 1,
     items: [], store: [], staff: [], groups: [], tickets: [], applicants: [], schedule: [], events: [],
-    recipes: Object.keys(RECIPES).filter(r => !RECIPES[r].cost), stats: null, report: null, history: [],
+    recipes: Object.keys(RECIPES).filter(r => !RECIPES[r].cost), off: [], stats: null, report: null, history: [],
   };
   const put = (kind, x, y) => s.items.push(makeItem(s, kind, 0, x, y, false));
   put('fridge', 2, 0); put('stove', 3, 0); put('counter', 4, 0); put('sink', 6, 0);
@@ -36,8 +36,16 @@ export function newGame(seed = 1) {
 
 // Saves from before the buildings grew (version 1) keep their level and layout, shifted into the larger room.
 export function migrate(s) {
-  if (s?.v === 2) return s;
-  if (s?.v !== 1) return null;
+  if (s?.v === 1) grow(s);
+  if (s?.v === 2) { // before fridges ran out and recipes could be switched off
+    for (const i of s.items) if (i.kind === 'fridge') i.stock = STATIONS.fridge.meals[i.tier];
+    if (s.stats) { s.stats.restocks = 0; Object.assign(s.stats.wait, { stock: 0, host: 0 }); }
+    for (const p of s.staff) if (p.role === 'host') p.job = null;
+    s.off = []; s.v = 3;
+  }
+  return s?.v === 3 ? s : null;
+}
+function grow(s) {
   const old = [{ w: 7, k: 3, h: 9 }, { w: 9, k: 3, h: 11 }, { w: 11, k: 4, h: 14 }][s.level], b = bld(s), dy = b.k - old.k;
   for (const i of s.items) { i.x += 1; if (!isStation(i.kind)) i.y += dy; }
   const shift = a => {
@@ -49,7 +57,6 @@ export function migrate(s) {
   for (const g of s.groups) { g.mem.forEach(shift); if (g.side > 0) g.side = b.w; }
   for (const k of s.tickets) if (k.px > 0) k.px += 1;
   s.store = []; s.grid++; s.v = 2;
-  return s;
 }
 
 function makeItem(s, kind, tier, x, y, rot) {
@@ -57,6 +64,7 @@ function makeItem(s, kind, tier, x, y, rot) {
   if (isTable(kind)) { it.w = rot ? c.h : c.w; it.h = rot ? c.w : c.h; it.gid = 0; it.dirt = 0; it.busBy = 0; }
   if (isStation(kind)) { it.user = 0; it.rsv = 0; it.cook = null; } // rsv = the order it is held for, cook = food left on it
   if (kind === 'sink') { it.dirty = 0; it.due = 0; }
+  if (kind === 'fridge') it.stock = c.meals[tier]; // a new fridge comes full
   return it;
 }
 export const cells = it => { const r = []; for (let y = 0; y < it.h; y++) for (let x = 0; x < it.w; x++) r.push([it.x + x, it.y + y]); return r; };
@@ -222,11 +230,13 @@ export function moveItem(s, id, x, y, rot) {
 }
 // A restaurant can't open, or stay open, without one of each of these on the floor.
 const NEEDED = ['fridge', 'counter', 'stove', 'sink'];
-export const cannotOpen = s => { const k = NEEDED.find(n => !s.items.some(i => i.kind === n)); return k ? `Place a ${spec(k).name.toLowerCase()} before you open` : ''; };
+export const cannotOpen = s => { const k = NEEDED.find(n => !s.items.some(i => i.kind === n)); return k ? `Place a ${spec(k).name.toLowerCase()} before you open` : menu(s).length < MIN_MENU ? `Switch on at least ${MIN_MENU} recipes you can cook` : ''; };
 function leaving(s, it) {
   if (s.phase !== 'open' || !isStation(it.kind) || s.items.some(i => i !== it && i.kind === it.kind)) return '';
   if (NEEDED.includes(it.kind)) return `You need a ${spec(it.kind).name.toLowerCase()} while open`;
-  return s.tickets.some(k => RECIPES[k.r].steps.some(x => x[0] === it.kind)) ? `An order still needs that ${spec(it.kind).name.toLowerCase()}` : '';
+  const uses = r => RECIPES[r].steps.some(x => x[0] === it.kind);
+  if (menu(s).filter(r => !uses(r)).length < MIN_MENU) return `Your menu needs that ${spec(it.kind).name.toLowerCase()}`;
+  return s.tickets.some(k => uses(k.r)) ? `An order still needs that ${spec(it.kind).name.toLowerCase()}` : '';
 }
 // ---------- storage: anything on the floor can be put away for free and placed again at any time ----------
 export function stash(s, id) {
@@ -235,7 +245,8 @@ export function stash(s, id) {
 }
 export function unstash(s, id, x, y, rot) {
   const it = s.store.find(i => i.id === id), no = canPlace(s, it.kind, x, y, rot); if (no) return no;
-  s.store = s.store.filter(i => i !== it); s.items.push({ ...makeItem(s, it.kind, it.tier, x, y, rot), id: it.id }); changed(s); return '';
+  s.store = s.store.filter(i => i !== it); s.items.push({ ...makeItem(s, it.kind, it.tier, x, y, rot), id: it.id, ...(it.kind === 'fridge' && { stock: 0 }) }); // food doesn't keep in storage
+  changed(s); return '';
 }
 export function sellStored(s, id) {
   const it = s.store.find(i => i.id === id);
@@ -254,7 +265,14 @@ export function buyRecipe(s, r) {
   s.cash -= RECIPES[r].cost; s.recipes.push(r); emit(s, 'buy', {}); return '';
 }
 export const missingFor = (s, r) => RECIPES[r].steps.map(x => x[0]).filter(k => !s.items.some(i => i.kind === k));
-export const menu = s => s.recipes.filter(r => !missingFor(s, r).length);
+export const isOn = (s, r) => s.recipes.includes(r) && !s.off.includes(r);
+export const menu = s => s.recipes.filter(r => isOn(s, r) && !missingFor(s, r).length);
+export function toggleRecipe(s, r) {
+  if (s.phase !== 'closed') return 'Only while closed';
+  if (!isOn(s, r)) { s.off = s.off.filter(x => x !== r); return ''; }
+  if (menu(s).filter(x => x !== r).length < MIN_MENU) return `Keep at least ${MIN_MENU} recipes you can cook`;
+  s.off.push(r); return '';
+}
 export function upgradeBuilding(s) {
   const next = BUILDINGS[s.level + 1]; if (!next) return 'This is the largest building';
   const no = (s.phase !== 'closed' ? 'Only while closed' : '') || afford(s, next.cost); if (no) return no;
@@ -279,7 +297,7 @@ function refreshApplicants(s) {
 }
 export function hire(s, id) {
   if (s.phase !== 'closed') return 'Only while closed';
-  if (s.staff.length >= 12) return 'The team is full';
+  if (s.staff.length >= 16) return 'The team is full';
   const i = s.applicants.findIndex(a => a.id === id), a = s.applicants[i];
   addStaff(s, a); s.applicants.splice(i, 1, newApplicant(s, a.role)); resetStaff(s); emit(s, 'hire', {}); return '';
 }
@@ -305,15 +323,17 @@ export function train(s, id) {
 // ---------- the business day ----------
 export function appeal(s) { return s.items.reduce((n, i) => n + (spec(i.kind).appeal?.[i.tier] || 0), 0); }
 const appealShare = s => 1 - Math.exp(-appeal(s) / (DEMAND.appealScale * bld(s).demand));
-export const demand = s => DEMAND.base + DEMAND.perStar * (s.rep - 1) * bld(s).demand + bld(s).appealCap * appealShare(s);
+const starDemand = r => { const n = Math.min(3, Math.floor(r - 1)), d = DEMAND.stars; return d[n] + (d[n + 1] - d[n]) * (r - 1 - n); };
+export const demand = s => DEMAND.base + starDemand(s.rep) * bld(s).demand + bld(s).appealCap * appealShare(s);
 export const dueAtClose = s => s.stats ? s.stats.wages + s.stats.ingredients + bld(s).rent : 0;
 const track = (s, cost) => { if (s.stats) s.stats.spent += cost; };
 
 export function openDay(s) {
   s.phase = 'open'; s.t = 0; s.report = null; s.groups = []; s.tickets = []; s.events = [];
-  s.stats = { sales: 0, tips: 0, wages: s.staff.reduce((n, p) => n + wageOf(p), 0), ingredients: 0, spent: 0, guests: 0, groups: 0, arrived: 0,
-    lost: { full: 0, line: 0, table: 0, big: 0 }, repStart: s.rep, wait: { table: 0, big: 0, waiter: 0, cook: 0, sink: 0, fridge: 0, counter: 0, stove: 0, oven: 0 } };
+  s.stats = { sales: 0, tips: 0, wages: s.staff.reduce((n, p) => n + wageOf(p), 0), ingredients: 0, restocks: 0, spent: 0, guests: 0, groups: 0, arrived: 0,
+    lost: { full: 0, line: 0, table: 0, big: 0 }, repStart: s.rep, wait: { table: 0, big: 0, waiter: 0, cook: 0, sink: 0, fridge: 0, counter: 0, stove: 0, oven: 0, stock: 0, host: 0 } };
   resetStaff(s);
+  for (const i of s.items) if (i.kind === 'fridge') fill(s, i);
   // lunch and dinner rushes
   const n = Math.round(demand(s) + (rnd(s) - 0.5)), curve = t => 0.55 + Math.exp(-(((t - 45) / 20) ** 2)) + 1.15 * Math.exp(-(((t - 118) / 24) ** 2));
   const cum = [0]; for (let t = 0; t < DAY.lastArrival; t++) cum.push(cum[t] + curve(t));
@@ -323,6 +343,8 @@ export function openDay(s) {
     s.schedule.push(Math.max(1.5, cum.findIndex(c => c >= want)));
   }
 }
+// Food is paid for at closing, with wages and rent.
+function fill(s, i) { i.stock = STATIONS.fridge.meals[i.tier]; s.stats.ingredients += STATIONS.fridge.fill[i.tier]; }
 function resetStaff(s) {
   const b = bld(s); let c = 0, w = 0;
   for (const p of s.staff) {
@@ -363,11 +385,11 @@ function spawn(s) {
 }
 const fits = (s, g) => s.items.filter(i => isTable(i.kind) && spec(i.kind).seats >= g.mem.length);
 const isOpen = t => !t.gid && !t.dirt && !t.busBy;
-function seat(s, g, t) { t.gid = g.id; g.tid = t.id; g.st = 'toTable'; g.pat = Math.min(1, g.pat + GUESTS.seatedBonus); }
-function hostReady(s) { const h = s.staff.find(p => p.role === 'host'); return h || null; }
+function seat(s, g, t, v = GUESTS.move) { g.v = v; g.t = v === GUESTS.move ? 0 : STAFF.escortGap; t.gid = g.id; g.tid = t.id; g.st = 'toTable'; g.pat = Math.min(1, g.pat + GUESTS.seatedBonus); }
+const hostReady = s => s.staff.some(p => p.role === 'host' && !p.train); // guests seat themselves while the only Maitre D trains
 function seatGuests(s) {
   if (hostReady(s)) return; // the Maitre D does it, see stepHost
-  for (const g of queue(s)) if (g.here) {
+  for (const g of queue(s)) if (g.here && !g.esc) {
     const open = fits(s, g).filter(isOpen);
     if (open.length) seat(s, g, pick(s, open));
   }
@@ -400,8 +422,9 @@ function stepGroup(s, g, dt) {
     if (!fits(s, g).length) return leave(s, g, 'big');
     if (drain(hostReady(s) ? GUESTS.hostDrain : 1)) leave(s, g, 'line');
   } else if (g.st === 'toTable') {
+    if (g.t > 0) { g.t -= dt; return; } // let the Maitre D lead the way
     const seats = cells(table);
-    if (g.mem.map((m, i) => goTo(s, m, [seats[i]], dt, v, true, table.id)).every(Boolean)) { g.st = 'think'; g.t = GUESTS.think; }
+    if (g.mem.map((m, i) => goTo(s, m, [seats[i]], dt, g.v || v, true, table.id)).every(Boolean)) { g.st = 'think'; g.t = GUESTS.think; }
   } else if (g.st === 'think') { if ((g.t -= dt) <= 0) { g.st = 'order'; g.since = s.t; } }
   else if (g.st === 'order') { if (drain()) leave(s, g, 'table'); }
   else if (g.st === 'food') {
@@ -426,10 +449,10 @@ function stepStaff(s, p, dt) {
   if (!p.job) p.job = p.role === 'host' ? hostJob(s, p) : waiterJob(s, p);
   if (p.job) return stepJob(s, p, dt);
   const b = bld(s), n = s.staff.filter(q => q.role !== 'cook').indexOf(p), map = blocked(s);
-  const spot = p.role === 'host' ? post(s) : (() => { for (let i = 0; i < b.w; i++) { const x = (n * 2 + 1 + i) % b.w; if (!map.has((b.k + 1) * 100 + x)) return [x, b.k + 1]; } return [0, b.k]; })();
-  goTo(s, p, [spot], dt, moveSpeed(p));
+  const spot = p.role === 'host' ? post(s, p) : (() => { for (let i = 0; i < b.w; i++) { const x = (n * 2 + 1 + i) % b.w; if (!map.has((b.k + 1) * 100 + x)) return [x, b.k + 1]; } return [0, b.k]; })();
+  goTo(s, p, [spot], dt, moveSpeed(p) * (p.role === 'host' ? STAFF.hurry : 1));
 }
-const post = s => { const b = bld(s), d = doorX(s), map = blocked(s); return [[d + 1, b.h - 1], [d - 1, b.h - 1]].find(([x, y]) => !map.has(y * 100 + x)) || [d, b.h - 1]; };
+const post = (s, p) => { const b = bld(s), d = doorX(s), map = blocked(s), free = [[d + 1, b.h - 1], [d - 1, b.h - 1]].filter(([x, y]) => !map.has(y * 100 + x)), n = s.staff.filter(q => q.role === 'host').indexOf(p); return free[Math.max(0, n) % free.length] || [d, b.h - 1]; };
 
 // Food on a stove or oven cooks by itself, then waits there until any cook collects it.
 function stepHeat(s, dt) {
@@ -443,21 +466,34 @@ const isFree = i => !i.user && !i.rsv && !i.cook;
 const nearest = p => (a, c) => c.tier - a.tier || Math.abs(a.x - p.x) - Math.abs(c.x - p.x);
 // Stoves and ovens are held from the start of a meal, so nobody ends up stuck carrying food with nowhere to cook it.
 const heatKind = r => RECIPES[r].steps.map(x => x[0]).find(k => STATIONS[k].alone);
-const canStart = (s, k) => { const h = heatKind(k.r); return s.items.some(i => i.kind === 'fridge' && isFree(i)) && (!h || s.items.some(i => i.kind === h && isFree(i))); };
+const stocked = s => s.items.filter(i => i.kind === 'fridge' && i.stock > 0);
+const canStart = (s, k) => { const h = heatKind(k.r); return stocked(s).some(isFree) && (!h || s.items.some(i => i.kind === h && isFree(i))); };
 
 function cookJob(s, p) {
   const done = s.tickets.find(q => q.st === 'done' && !q.cb);
   if (done) { done.cb = p.id; return { t: 'cook', k: done.id, step: done.step, ph: 'fetch', sid: s.items.find(i => i.cook?.k === done.id).id, q: done.q }; }
-  const k = s.tickets.find(q => q.st === 'wait' && canStart(s, q)); if (!k) return null;
+  const k = s.tickets.find(q => q.st === 'wait' && canStart(s, q)); if (!k) return restockJob(s, p);
   const h = heatKind(k.r); if (h) s.items.filter(i => i.kind === h && isFree(i)).sort(nearest(p))[0].rsv = k.id;
-  k.st = 'cooking'; s.stats.ingredients += Math.round(RECIPES[k.r].price * INGREDIENTS);
-  return { t: 'cook', k: k.id, step: 0, ph: 'seek', sid: 0, q: 0 };
+  const f = stocked(s).filter(isFree).sort(nearest(p))[0]; f.user = p.id; f.stock--; k.st = 'cooking';
+  return { t: 'cook', k: k.id, step: 0, ph: 'walk', sid: f.id, q: 0 };
+}
+// An empty fridge is refilled by a cook, unless the day is nearly over and nobody is waiting for food.
+function restockJob(s, p) {
+  const waiting = s.tickets.some(k => k.st === 'wait');
+  if (waiting ? s.t > DAY.length - 20 : s.t > DAY.lastArrival) return null;
+  const f = s.items.filter(i => i.kind === 'fridge' && i.stock <= 0 && isFree(i)).sort(nearest(p))[0]; if (!f) return null;
+  f.user = p.id; return { t: 'restock', sid: f.id, ph: 'walk' };
 }
 
 function stepCook(s, p, dt) {
   const settle = () => { if (p.mv) goTo(s, p, [p.mv], dt, moveSpeed(p)); };
   if (!p.job && !(p.job = cookJob(s, p))) return settle();
   const j = p.job, k = s.tickets.find(q => q.id === j.k), st = j.sid && s.items.find(i => i.id === j.sid);
+  if (j.t === 'restock') {
+    if (j.ph === 'walk') { if (goTo(s, p, around(s, st), dt, moveSpeed(p))) { j.ph = 'work'; j.t2 = j.len = STAFF.restockTime; } }
+    else if ((j.t2 -= dt * actionSpeed(p)) <= 0) { fill(s, st); st.user = 0; p.job = null; s.stats.restocks++; emit(s, 'restock', { x: st.x, y: st.y, cost: STATIONS.fridge.fill[st.tier] }); }
+    return;
+  }
   if (!k) { if (st) st.user = 0; p.job = null; p.carry = null; return; } // the group left
   const steps = RECIPES[k.r].steps, next = () => {
     if (j.step < steps.length) { j.ph = 'seek'; return; }
@@ -504,12 +540,10 @@ function waiterJob(s, p) {
   }
   return wash();
 }
+const bestTable = (s, g) => fits(s, g).filter(isOpen).sort((a, b) => spec(a.kind).seats - spec(b.kind).seats || b.tier - a.tier || a.y - b.y)[0];
 function hostJob(s, p) {
-  for (const g of queue(s)) if (g.here) {
-    const t = fits(s, g).filter(isOpen).sort((a, b) => spec(a.kind).seats - spec(b.kind).seats || b.tier - a.tier || a.y - b.y)[0];
-    if (t) return { t: 'seat', gid: g.id, ph: 0 };
-  }
-  return null;
+  const g = queue(s).find(q => q.here && !q.esc && bestTable(s, q)); if (!g) return null;
+  g.esc = p.id; return { t: 'escort', gid: g.id, ph: 0 };
 }
 function work(p, dt, len) { const j = p.job; if (j.left === undefined || j.left === null) j.left = j.len = len; j.left -= dt * actionSpeed(p); if (j.left <= 0) { j.left = null; return true; } return false; }
 
@@ -547,13 +581,13 @@ function stepJob(s, p, dt) {
       // in a rush, clear at least half the sink before going back to the tables
       if (!k.dirty || plates || !j.rush || p.wantTrain || k.dirty <= STATIONS.sink.room[k.tier] / 2) { k.user = 0; end(); }
     }
-  } else if (j.t === 'seat') {
-    if (!group || group.st !== 'queue') return end();
-    if (j.ph === 0) { if (goTo(s, p, [post(s)], dt, v)) j.ph = 1; }
-    else if (work(p, dt, STAFF.seatTime)) {
-      const t = fits(s, group).filter(isOpen).sort((a, b) => spec(a.kind).seats - spec(b.kind).seats || b.tier - a.tier || a.y - b.y)[0];
-      if (t) seat(s, group, t); end();
-    }
+  } else if (j.t === 'escort') {
+    if (!group || (j.ph === 0 && group.st !== 'queue') || (j.ph === 1 && group.tid !== j.tid)) return end();
+    if (j.ph === 0) {
+      if (!goTo(s, p, [post(s, p)], dt, v * STAFF.hurry)) return;
+      const t = bestTable(s, group); if (!t) { group.esc = 0; return end(); }
+      seat(s, group, t, v * 0.97); j.tid = t.id; j.ph = 1; // they follow at the Maitre D's pace
+    } else if (goTo(s, p, around(s, item(j.tid)), dt, v)) end();
   }
 }
 
@@ -562,7 +596,7 @@ function measure(s, dt) {
   const w = s.stats.wait, sinks = s.items.filter(i => i.kind === 'sink');
   for (const g of queue(s)) if (g.here) {
     const t = fits(s, g);
-    if (t.some(isOpen)) continue;
+    if (t.some(isOpen)) { if (!g.esc && hostReady(s)) w.host += dt * 0.3; continue; }
     const dirty = t.filter(i => i.dirt);
     if (dirty.length) { if (dirty.some(i => !i.busBy && !sinks.some(k => sinkRoom(k) >= i.dirt))) w.sink += dt; else w.waiter += dt; }
     else if (g.mem.length > 2 && s.items.some(i => isTable(i.kind) && isOpen(i))) w.big += dt;
@@ -571,7 +605,7 @@ function measure(s, dt) {
   for (const g of s.groups) if (g.st === 'order' && s.t - g.since > 6) w.waiter += dt;
   const spare = s.staff.some(p => p.role === 'cook' && !p.job && !p.train);
   for (const k of s.tickets) if (k.st === 'wait' && s.t - k.since > 8) {
-    const h = heatKind(k.r), why = !spare ? 'cook' : h && !s.items.some(i => i.kind === h && isFree(i)) ? h : 'fridge';
+    const h = heatKind(k.r), why = !stocked(s).length ? 'stock' : !spare ? 'cook' : h && !s.items.some(i => i.kind === h && isFree(i)) ? h : 'fridge';
     w[why] += dt * 0.5;
   }
   for (const k of s.tickets) if (k.st === 'pass' && !k.by) w.waiter += dt;
@@ -583,6 +617,8 @@ export const ADVICE = {
   waiter: ['Guests waited on your waiters', 'Hire or train a waiter.'],
   cook: ['Orders waited for a free cook', 'Hire or train a cook.'],
   sink: ['A full sink kept tables dirty', 'Upgrade the sink or add another waiter.'],
+  stock: ['Orders waited while fridges were empty', 'A bigger fridge or a second one would help.'],
+  host: ['The line waited on your Maitre D', 'Training would help them walk groups in faster.'],
   fridge: ['Cooks lined up for the fridge', 'A second fridge would help.'],
   counter: ['Cooks lined up for the countertop', 'A second countertop would help.'],
   stove: ['Cooks lined up for the stove', 'A second stove would help.'],

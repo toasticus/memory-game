@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import * as S from '../js/sim.js';
-import { STATIONS } from '../js/config.js';
+import { MIN_MENU, RECIPES, STATIONS } from '../js/config.js';
 const run = (s, secs) => { for (let i = 0; i < secs * 30 && s.phase === 'open'; i++) S.step(s); };
 const put = (s, k, t = 0) => { const p = S.suggestSpot(s, k); return p ? S.buy(s, k, t, p.x, p.y, p.rot) : 'no space'; };
 let s = S.newGame(5); s.cash = 9999;
@@ -28,6 +28,18 @@ assert.equal(put(s, 'oven'), ''); assert.equal(S.upgrade(s, 1), ''); assert.equa
   S.openDay(c); assert.match(S.stash(c, id('fridge')), /while open/); c.cash = 5000; put(c, 'plant', 2); assert.ok(S.appeal(c) > look); S.stash(c, id('plant')); assert.equal(S.appeal(c), look);
   c.cash = -50; const pl = c.store[0]; assert.equal(pl.tier, 2); const p = S.suggestSpot(c, 'plant'); assert.equal(S.unstash(c, pl.id, p.x, p.y, p.rot), '', 'free even in debt');
   put(c, 'fridge'); run(c, 185); assert.ok(c.report.groups > 2); }
+// fridges: full at opening for the full price, one meal a use, refilled only when empty, and billed at closing
+{ const c = S.newGame(12); c.cash = 5000; c.rep = 3.5; const F = STATIONS.fridge, f = c.items.find(i => i.kind === 'fridge'); f.stock = 7; S.hire(c, c.applicants.find(a => a.role === 'waiter').id); S.openDay(c);
+  assert.equal(f.stock, F.meals[0]); assert.equal(c.stats.ingredients, F.fill[0]); const cash = c.cash; put(c, 'table4'); const paid = cash - c.cash; let last = f.stock, used = 0, before = 0;
+  while (c.phase === 'open') { before = c.stats.ingredients; const n = c.stats.restocks; S.step(c); if (c.phase !== 'open') break; if (f.stock > last) { assert.equal(last, 0); assert.equal(f.stock, F.meals[0]); assert.equal(c.stats.restocks, n + 1); assert.equal(c.stats.ingredients, before + F.fill[0]); } else used += last - f.stock; assert.ok(f.stock >= 0); last = f.stock; }
+  assert.ok(c.report.restocks >= 1 && used > F.meals[0]); assert.equal(c.report.ingredients, F.fill[0] * (1 + c.report.restocks)); assert.equal(c.cash, cash - paid + c.report.sales + c.report.tips - c.report.due); }
+// recipes: twice as many, three to start, and never fewer than three cookable ones switched on
+{ const c = S.newGame(2), all = Object.entries(RECIPES), rate = r => r.price / secs(r), secs = r => r.steps.reduce((n, x) => n + x[1], 0), free = all.filter(([, r]) => !r.cost).map(x => x[1]), paid = all.filter(([, r]) => r.cost).map(x => x[1]);
+  assert.equal(all.length, 10); assert.equal(free.length, 3); assert.equal(MIN_MENU, 3);
+  for (const r of paid) { assert.ok(Math.min(secs(r)) > Math.max(...free.map(secs))); assert.ok(rate(r) > Math.max(...free.map(rate))); } for (const [, r] of all) { assert.equal(r.steps[0][0], 'fridge'); assert.ok(r.steps.filter(x => STATIONS[x[0]].alone).length <= 1); }
+  c.cash = 5000; assert.match(S.toggleRecipe(c, 'salad'), /at least 3/); S.buyRecipe(c, 'pizza'); assert.match(S.toggleRecipe(c, 'salad'), /at least 3/, 'no oven yet, so pizza does not count');
+  S.buyRecipe(c, 'tacos'); assert.equal(S.toggleRecipe(c, 'salad'), ''); assert.ok(!S.menu(c).includes('salad')); S.openDay(c); assert.match(S.toggleRecipe(c, 'salad'), /while closed/);
+  while (c.phase === 'open') { S.step(c); for (const k of c.tickets) assert.notEqual(k.r, 'salad'); } assert.equal(S.toggleRecipe(c, 'salad'), ''); assert.ok(S.menu(c).includes('salad')); }
 // a saved game carries on exactly the same
 run(s, 40); const copy = JSON.parse(JSON.stringify(s)); run(s, 60); run(copy, 60); assert.deepEqual(JSON.parse(JSON.stringify(copy)), JSON.parse(JSON.stringify(s)));
 // rules that must hold every moment, over many busy days
@@ -38,7 +50,7 @@ for (let seed = 1; seed <= 12; seed++) for (const host of [false, true]) {
   S.openDay(s); put(s, 'oven');
   for (const k of ['table4', 'table4', 'table2', 'table2', 'table1', 'plant', 'music']) put(s, k, 1);
   if (host) S.setHost(s, s.staff.find(p => p.role === 'waiter').id, true);
-  let prev = {}; const seen = new Set();
+  let prev = {}; const seen = new Set(), led = new Set();
   while (s.phase === 'open') {
     S.step(s); length = Math.max(length, s.t);
     if (s.phase !== 'open') break;
@@ -48,6 +60,8 @@ for (let seed = 1; seed <= 12; seed++) for (const host of [false, true]) {
     for (const k of s.tickets) if (k.st === 'wait' || k.st === 'done') oldest = Math.max(oldest, s.t - k.since);
     for (const i of s.items) if (i.kind === 'sink') { assert.ok(i.dirty >= 0 && i.dirty + i.due <= STATIONS.sink.room[i.tier]); if (i.dirty < prev.d) washed++; prev.d = i.dirty; if (i.dirty > 5) full++; }
     const tabs = s.groups.filter(g => g.st !== 'leave' && g.tid).map(g => g.tid); assert.equal(new Set(tabs).size, tabs.length, 'one group per table');
+    for (const p of s.staff) if (p.job?.t === 'escort' && p.job.ph === 1) led.add(p.job.gid);
+    for (const g of s.groups) if (host && g.st === 'think' && s.t > 5) assert.ok(led.has(g.id), 'every group is walked in');
     for (const g of s.groups) if (g.st === 'toTable' && !seen.has(g.id)) { seen.add(g.id); const t = s.items.find(i => i.id === g.tid); assert.equal(t.dirt, 0); assert.ok(S.spec(t.kind).seats >= g.mem.length); if (g.mem.length === 1 && t.kind === 'table4') singles4[+host]++; }
   }
 }
