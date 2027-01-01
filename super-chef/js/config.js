@@ -17,7 +17,7 @@ export const STATIONS = {
   counter: { name: 'Countertop', cost: [80, 190, 420], q: [0.35, 0.65, 1] },
   stove: { name: 'Stove', alone: true, cost: [140, 300, 640], q: [0.35, 0.65, 1] },
   oven: { name: 'Oven', alone: true, cost: [200, 400, 800], q: [0.35, 0.65, 1] },
-  sink: { name: 'Sink', cost: [90, 200, 420], room: [8, 14, 20], wash: [3, 2.2, 1.6] },
+  sink: { name: 'Sink', cost: [90, 200, 420], room: [6, 12, 18], wash: [3, 2.2, 1.6] },
 };
 
 export const TABLES = {
@@ -56,7 +56,7 @@ export const STAFF = {
   wage: { cook: 32, waiter: 26 }, wagePerLevel: 4,
   trainCost: [40, 80, 140, 220], trainTime: 20,
   carry: 2,
-  orderTime: 3, orderPerGuest: 0.8, busTime: 1.4, dropTime: 0.4, restockTime: 9,
+  orderTime: 3, orderPerGuest: 0.8, busTime: 1.75, dropTime: 0.4, restockTime: 9,
   hurry: 1.6, // how much faster a Maitre D walks back to the door
   escortGap: 0.1, // seconds a group waits before following the Maitre D
 };
